@@ -15,6 +15,7 @@ final class WindowView: NSView {
     // Keys saltty ate, so their keyUp and auto-repeats don't reach the terminal.
     private var swallowed: Set<UInt16> = []
     private var holdNumbers = false
+    private var saving = true
     // The wait state the which-key panel was last scheduled or shown for.
     private var whichKeyFor = LeaderController.Waiting.none
 
@@ -29,7 +30,7 @@ final class WindowView: NSView {
         addSubview(whichKey)
         bar.onSelect = { [weak self] index in self?.show(index) }
         bar.onRename = { [weak self] index in self?.rename(index) }
-        addTab(parent: nil)
+        restoreTabs()
         for name in [NSApplication.didResignActiveNotification, NSApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 self?.resetLeader()
@@ -92,8 +93,22 @@ final class WindowView: NSView {
 
     // MARK: Tabs
 
-    private func addTab(parent: ghostty_surface_t?) {
-        let tab = PaneContainerView(app: app, parent: parent)
+    // Pinned tabs first, then the last session; a plain tab if there is neither.
+    private func restoreTabs() {
+        let pinned = TabStore.loadPinned()
+        let session = settings.restore ? TabStore.loadSession() : nil
+        for (file, spec) in pinned { addTab(spec: spec, pinnedFile: file) }
+        for spec in session?.tabs ?? [] { addTab(spec: spec) }
+        if tabs.isEmpty {
+            addTab(parent: nil)
+        } else {
+            show(pinned.count + (session?.current ?? 0))
+        }
+    }
+
+    private func addTab(parent: ghostty_surface_t? = nil, spec: TabSpec? = nil, pinnedFile: String? = nil) {
+        let tab = PaneContainerView(app: app, parent: parent, spec: spec)
+        tab.pinnedFile = pinnedFile
         tab.onChange = { [weak self] in self?.refreshBar() }
         tab.onEmpty = { [weak self, weak tab] in
             guard let self, let tab else { return }
@@ -126,6 +141,9 @@ final class WindowView: NSView {
         tab.removeFromSuperview()
         tabs.remove(at: index)
         if tabs.isEmpty {
+            // Closing every tab on purpose starts fresh next time.
+            TabStore.saveSession(nil)
+            saving = false
             NSApp.terminate(nil)
         } else if wasCurrent {
             show(min(index, tabs.count - 1))
@@ -155,6 +173,49 @@ final class WindowView: NSView {
         refreshBar()
     }
 
+    // MARK: Session and pinned tabs
+
+    private func scheduleSave() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(saveSession), object: nil)
+        perform(#selector(saveSession), with: nil, afterDelay: 1)
+    }
+
+    // Pinned tabs are left out: they reopen from their own files.
+    @objc private func saveSession() {
+        guard saving, !tabs.isEmpty else { return }
+        let plain = tabs.filter { $0.pinnedFile == nil }
+        TabStore.saveSession(plain.isEmpty ? nil : SessionSpec(
+            tabs: plain.map(\.spec),
+            current: plain.firstIndex { $0 === tabs[current] } ?? 0
+        ))
+    }
+
+    // Called at quit; later closes of the dying surfaces must not overwrite the session.
+    func saveAndStop() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(saveSession), object: nil)
+        saveSession()
+        saving = false
+    }
+
+    private func togglePin(_ index: Int) {
+        guard tabs.indices.contains(index) else { return }
+        let tab = tabs[index]
+        if let file = tab.pinnedFile {
+            TabStore.unpin(file: file)
+            tab.pinnedFile = nil
+        } else {
+            // Keeps an existing command; otherwise the running program, unless it's a shell.
+            let shells = ["zsh", "bash", "fish", "sh", "dash", "nu", "login"]
+            for pane in tab.panes where pane.command == nil {
+                pane.command = pane.processName.flatMap { shells.contains($0) ? nil : $0 }
+            }
+            let file = name(of: tab).replacingOccurrences(of: "/", with: "-")
+            TabStore.pin(tab.spec, file: file)
+            tab.pinnedFile = file
+        }
+        refreshBar()
+    }
+
     private func name(of tab: PaneContainerView) -> String {
         tab.customName
             ?? tab.mainPane.pwd.map { ($0 as NSString).lastPathComponent }
@@ -163,8 +224,9 @@ final class WindowView: NSView {
 
     private func refreshBar() {
         guard !tabs.isEmpty else { return }
+        scheduleSave()
         bar.show(
-            tabs: tabs.map { name(of: $0) },
+            tabs: tabs.map { (name(of: $0), $0.pinnedFile != nil) },
             current: current,
             branch: (panes.focused ?? panes.mainPane).pwd.flatMap(gitBranch)
         )
@@ -236,6 +298,9 @@ final class WindowView: NSView {
             let index = current
             DispatchQueue.main.async { [weak self] in self?.rename(index) }
         case .copyMode: panes.copyMode = panes.focused.flatMap(CopyModeView.init)
+        case .pinTab:
+            let index = current
+            DispatchQueue.main.async { [weak self] in self?.togglePin(index) }
         }
     }
 
@@ -320,8 +385,8 @@ final class TopBar: NSView {
         }
     }
 
-    func show(tabs names: [String], current: Int, branch: String?) {
-        while tabs.count < names.count {
+    func show(tabs items: [(name: String, pinned: Bool)], current: Int, branch: String?) {
+        while tabs.count < items.count {
             let tab = TabView()
             let index = tabs.count
             tab.onClick = { [weak self] in self?.onSelect(index) }
@@ -329,11 +394,11 @@ final class TopBar: NSView {
             addSubview(tab)
             tabs.append(tab)
         }
-        while tabs.count > names.count {
+        while tabs.count > items.count {
             tabs.removeLast().removeFromSuperview()
         }
         for (i, tab) in tabs.enumerated() {
-            tab.set(number: i + 1, name: names[i], current: i == current)
+            tab.set(number: i + 1, name: items[i].name, pinned: items[i].pinned, current: i == current)
         }
         self.branch.stringValue = branch ?? ""
         self.branch.isHidden = branch == nil
@@ -370,6 +435,7 @@ final class TopBar: NSView {
 final class TabView: NSView {
     private let number = NSTextField(labelWithString: "")
     private let name = NSTextField(labelWithString: "")
+    private let pin = NSImageView()
     var onClick: () -> Void = {}
     var onDoubleClick: () -> Void = {}
 
@@ -381,6 +447,9 @@ final class TabView: NSView {
         name.font = .systemFont(ofSize: 12, weight: .medium)
         addSubview(number)
         addSubview(name)
+        pin.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "pinned")?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .regular))
+        addSubview(pin)
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
@@ -392,9 +461,11 @@ final class TabView: NSView {
         if event.clickCount == 2 { onDoubleClick() } else { onClick() }
     }
 
-    func set(number n: Int, name text: String, current: Bool) {
+    func set(number n: Int, name text: String, pinned: Bool, current: Bool) {
         number.stringValue = "\(n)"
         name.stringValue = text
+        pin.isHidden = !pinned
+        pin.contentTintColor = current ? Theme.accent : Theme.faint
         number.font = .monospacedSystemFont(ofSize: 11, weight: current ? .bold : .regular)
         number.textColor = current ? Theme.accent : Theme.faint
         name.textColor = current ? Theme.text : Theme.muted
@@ -406,7 +477,7 @@ final class TabView: NSView {
     override var fittingSize: NSSize {
         number.sizeToFit()
         name.sizeToFit()
-        return NSSize(width: 10 + number.frame.width + 8 + name.frame.width + 10, height: 26)
+        return NSSize(width: 10 + number.frame.width + 8 + name.frame.width + pinWidth + 10, height: 26)
     }
 
     override func layout() {
@@ -415,7 +486,12 @@ final class TabView: NSView {
         name.sizeToFit()
         number.setFrameOrigin(NSPoint(x: 10, y: (bounds.height - number.frame.height) / 2))
         name.setFrameOrigin(NSPoint(x: number.frame.maxX + 8, y: (bounds.height - name.frame.height) / 2))
+        let icon = pin.image?.size ?? .zero
+        pin.frame = NSRect(x: name.frame.maxX + 6, y: (bounds.height - icon.height) / 2, width: icon.width, height: icon.height)
     }
+
+    // Room for the pin icon, only while pinned.
+    private var pinWidth: CGFloat { pin.isHidden ? 0 : 6 + (pin.image?.size.width ?? 0) }
 }
 
 // The branch checked out at `dir`, or a short hash when detached. Reads `.git` directly, no `git` process.
