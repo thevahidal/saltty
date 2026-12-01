@@ -8,6 +8,7 @@ enum Theme {
     static let raisedBorder = NSColor(hex: 0x2A2A2F)
     static let text = NSColor(hex: 0xF4F4F5)
     static let muted = NSColor(hex: 0xA1A1AA)
+    static let faint = NSColor(hex: 0x82828A)
     static let accent = NSColor(hex: 0xE5B567)
 }
 

@@ -21,8 +21,6 @@ app.delegate = delegate
 app.setActivationPolicy(.regular)
 
 GhosttyApp.shared = GhosttyApp()
-let panes = PaneContainerView(app: GhosttyApp.shared.app)
-
 let window = NSWindow(
     contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
     styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
@@ -37,8 +35,9 @@ window.toolbar = NSToolbar(identifier: "saltty")
 window.toolbarStyle = .unifiedCompact
 window.appearance = NSAppearance(named: .darkAqua)
 window.backgroundColor = Theme.window
-window.contentView = WindowView(panes: panes)
-window.makeFirstResponder(panes.firstPane)
+let content = WindowView(app: GhosttyApp.shared.app)
+window.contentView = content
+content.panes.restoreFocus()
 window.center()
 window.makeKeyAndOrderFront(nil)
 
