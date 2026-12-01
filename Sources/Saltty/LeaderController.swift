@@ -40,6 +40,12 @@ struct LeaderController {
         }
     }
 
+    mutating func reset() {
+        waiting = .none
+        cmdDownAt = nil
+        tapClean = false
+    }
+
     // A click while ⌘ is down means it wasn't a tap.
     mutating func otherInput() { tapClean = false }
 
