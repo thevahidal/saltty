@@ -7,10 +7,12 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     // Non-nil only during keyDown, so insertText knows to collect instead of send.
     private var keyTextAccumulator: [String]?
 
-    init(app: ghostty_app_t) {
+    init(app: ghostty_app_t, parent: ghostty_surface_t? = nil) {
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         let me = Unmanaged.passUnretained(self).toOpaque()
-        var config = ghostty_surface_config_new()
+        // Inherits cwd and font size. Ghostty's app also never frees the copied working_directory.
+        var config = parent.map { ghostty_surface_inherited_config($0, GHOSTTY_SURFACE_CONTEXT_SPLIT) }
+            ?? ghostty_surface_config_new()
         config.userdata = me
         config.platform_tag = GHOSTTY_PLATFORM_MACOS
         config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(nsview: me))
@@ -19,6 +21,11 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
+
+    func close() {
+        if let surface { ghostty_surface_free(surface) }
+        surface = nil
+    }
 
     // MARK: Size, scale, focus
 

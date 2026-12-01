@@ -21,7 +21,7 @@ app.delegate = delegate
 app.setActivationPolicy(.regular)
 
 GhosttyApp.shared = GhosttyApp()
-let terminal = TerminalView(app: GhosttyApp.shared.app)
+let panes = PaneContainerView(app: GhosttyApp.shared.app)
 
 let window = NSWindow(
     contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
@@ -30,8 +30,8 @@ let window = NSWindow(
     defer: false
 )
 window.title = "saltty"
-window.contentView = terminal
-window.makeFirstResponder(terminal)
+window.contentView = panes
+window.makeFirstResponder(panes.firstPane)
 window.center()
 window.makeKeyAndOrderFront(nil)
 

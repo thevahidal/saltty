@@ -45,9 +45,14 @@ final class GhosttyApp {
             write_clipboard_cb: { _, location, content, len, confirm in
                 GhosttyApp.writeClipboard(location, content, len, confirm)
             },
-            // One surface for now, so closing it quits.
-            close_surface_cb: { _, _ in
-                DispatchQueue.main.async { NSApp.terminate(nil) }
+            close_surface_cb: { userdata, processAlive in
+                nonisolated(unsafe) let userdata = userdata
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        let pane = Unmanaged<TerminalView>.fromOpaque(userdata!).takeUnretainedValue()
+                        (pane.superview as? PaneContainerView)?.close(pane, confirm: processAlive)
+                    }
+                }
             }
         )
     }
