@@ -1,28 +1,35 @@
 import AppKit
 import GhosttyKit
 
-// The window's content: the top bar, then the current workspace. Also routes saltty's keys.
+// The window's content: top bar, the current tab, status bar. Also routes saltty's keys.
 final class WindowView: NSView {
     private let app: ghostty_app_t
     private let settings = Settings.load()
     private let bar = TopBar()
-    // Every workspace stays in the view tree; only the current one is visible.
-    private var workspaces: [PaneContainerView] = []
+    private let status = StatusBar()
+    private let whichKey = WhichKeyView()
+    // Every tab stays in the view tree; only the current one is visible.
+    private var tabs: [PaneContainerView] = []
     private var current = 0
     private var leader = LeaderController()
     // Keys saltty ate, so their keyUp and auto-repeats don't reach the terminal.
     private var swallowed: Set<UInt16> = []
     private var holdNumbers = false
+    // The wait state the which-key panel was last scheduled or shown for.
+    private var whichKeyFor = LeaderController.Waiting.none
 
-    var panes: PaneContainerView { workspaces[current] }
+    var panes: PaneContainerView { tabs[current] }
 
     init(app: ghostty_app_t) {
         self.app = app
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         addSubview(bar)
+        addSubview(status)
+        whichKey.isHidden = true
+        addSubview(whichKey)
         bar.onSelect = { [weak self] index in self?.show(index) }
         bar.onRename = { [weak self] index in self?.rename(index) }
-        addWorkspace(parent: nil)
+        addTab(parent: nil)
         // Lives as long as the app; the window is never torn down.
         NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown]
@@ -43,31 +50,40 @@ final class WindowView: NSView {
         let barHeight = window.map { $0.frame.height - $0.contentLayoutRect.height } ?? 36
         bar.leftInset = (window?.standardWindowButton(.zoomButton)?.frame.maxX ?? 64) + 14
         bar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: barHeight)
-        for workspace in workspaces {
-            workspace.frame = NSRect(x: 0, y: barHeight, width: bounds.width, height: bounds.height - barHeight)
+        let statusHeight: CGFloat = 24
+        status.frame = NSRect(x: 0, y: bounds.height - statusHeight, width: bounds.width, height: statusHeight)
+        let area = NSRect(x: 0, y: barHeight, width: bounds.width, height: bounds.height - barHeight - statusHeight)
+        for tab in tabs {
+            tab.frame = area
         }
+        let width = min(880, area.width - 32)
+        let height = whichKey.preferredHeight
+        whichKey.frame = NSRect(x: area.midX - width / 2, y: area.maxY - 16 - height, width: width, height: height)
     }
 
-    // MARK: Workspaces
+    // MARK: Tabs
 
-    private func addWorkspace(parent: ghostty_surface_t?) {
-        let workspace = PaneContainerView(app: app, parent: parent)
-        workspace.onChange = { [weak self] in self?.refreshBar() }
-        workspace.onEmpty = { [weak self, weak workspace] in
-            guard let self, let workspace else { return }
-            self.remove(workspace)
+    private func addTab(parent: ghostty_surface_t?) {
+        let tab = PaneContainerView(app: app, parent: parent)
+        tab.onChange = { [weak self] in self?.refreshBar() }
+        tab.onEmpty = { [weak self, weak tab] in
+            guard let self, let tab else { return }
+            self.remove(tab)
         }
-        addSubview(workspace, positioned: .below, relativeTo: bar)
-        workspaces.append(workspace)
-        show(workspaces.count - 1)
+        addSubview(tab, positioned: .below, relativeTo: bar)
+        tabs.append(tab)
+        show(tabs.count - 1)
     }
 
     private func show(_ index: Int) {
-        guard workspaces.indices.contains(index) else { return }
+        guard tabs.indices.contains(index) else { return }
         current = index
-        for (i, workspace) in workspaces.enumerated() {
-            workspace.isHidden = i != index
-            if i != index { workspace.showNumbers = false }
+        for (i, tab) in tabs.enumerated() {
+            tab.isHidden = i != index
+            if i != index {
+                tab.showNumbers = false
+                tab.faded = false
+            }
         }
         needsLayout = true
         layoutSubtreeIfNeeded()
@@ -75,15 +91,15 @@ final class WindowView: NSView {
         refreshBar()
     }
 
-    private func remove(_ workspace: PaneContainerView) {
-        guard let index = workspaces.firstIndex(where: { $0 === workspace }) else { return }
+    private func remove(_ tab: PaneContainerView) {
+        guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         let wasCurrent = index == current
-        workspace.removeFromSuperview()
-        workspaces.remove(at: index)
-        if workspaces.isEmpty {
+        tab.removeFromSuperview()
+        tabs.remove(at: index)
+        if tabs.isEmpty {
             NSApp.terminate(nil)
         } else if wasCurrent {
-            show(min(index, workspaces.count - 1))
+            show(min(index, tabs.count - 1))
         } else {
             if index < current { current -= 1 }
             refreshBar()
@@ -91,12 +107,12 @@ final class WindowView: NSView {
     }
 
     private func rename(_ index: Int) {
-        guard workspaces.indices.contains(index) else { return }
-        let workspace = workspaces[index]
+        guard tabs.indices.contains(index) else { return }
+        let tab = tabs[index]
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
-        field.stringValue = name(of: workspace)
+        field.stringValue = name(of: tab)
         let alert = NSAlert()
-        alert.messageText = "Rename workspace \(index + 1)"
+        alert.messageText = "Rename tab \(index + 1)"
         alert.informativeText = "Leave it empty to use the folder name."
         alert.accessoryView = field
         alert.addButton(withTitle: "Rename")
@@ -104,26 +120,26 @@ final class WindowView: NSView {
         alert.window.initialFirstResponder = field
         if alert.runModal() == .alertFirstButtonReturn {
             let name = field.stringValue.trimmingCharacters(in: .whitespaces)
-            workspace.customName = name.isEmpty ? nil : name
+            tab.customName = name.isEmpty ? nil : name
         }
         panes.restoreFocus()
         refreshBar()
     }
 
-    private func name(of workspace: PaneContainerView) -> String {
-        workspace.customName
-            ?? workspace.mainPane.pwd.map { ($0 as NSString).lastPathComponent }
+    private func name(of tab: PaneContainerView) -> String {
+        tab.customName
+            ?? tab.mainPane.pwd.map { ($0 as NSString).lastPathComponent }
             ?? "~"
     }
 
     private func refreshBar() {
-        guard !workspaces.isEmpty else { return }
-        let dir = (panes.focused ?? panes.mainPane).pwd
+        guard !tabs.isEmpty else { return }
         bar.show(
-            tabs: workspaces.map { name(of: $0) },
+            tabs: tabs.map { name(of: $0) },
             current: current,
-            cwd: dir.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? ""
+            branch: (panes.focused ?? panes.mainPane).pwd.flatMap(gitBranch)
         )
+        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount)
     }
 
     // MARK: Keys
@@ -175,64 +191,75 @@ final class WindowView: NSView {
         case .split(let direction): panes.split(direction)
         case .goToPane(let number): panes.focus(number: number)
         case .close: panes.closeFocused()
-        case .newWorkspace: addWorkspace(parent: (panes.focused ?? panes.mainPane).surface)
-        case .goToWorkspace(let number): show(number - 1)
-        case .renameWorkspace:
+        case .newTab: addTab(parent: (panes.focused ?? panes.mainPane).surface)
+        case .goToTab(let number): show(number - 1)
+        case .renameTab:
             // After the key event finishes, so the modal alert doesn't run inside the monitor.
             let index = current
             DispatchQueue.main.async { [weak self] in self?.rename(index) }
         }
     }
 
-    private func refreshWaiting() {
-        panes.showNumbers = holdNumbers || leader.waiting == .go
-        bar.waiting = switch leader.waiting {
+    private var mode: String? {
+        switch leader.waiting {
         case .none: nil
         case .leader: "LEADER"
-        case .split: "SPLIT  h j k l"
-        case .go: "GO  1–9"
+        case .split: "SPLIT"
+        case .go: "GO"
         }
+    }
+
+    private func refreshWaiting() {
+        let waiting = leader.waiting
+        panes.showNumbers = holdNumbers || waiting == .go
+        panes.faded = waiting != .none
+        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount)
+        guard waiting != whichKeyFor else { return }
+        whichKeyFor = waiting
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(showWhichKey), object: nil)
+        if waiting == .none {
+            whichKey.isHidden = true
+        } else if whichKey.isHidden {
+            // Only after a pause, so it never flashes for someone typing fast.
+            perform(#selector(showWhichKey), with: nil, afterDelay: 0.4)
+        } else {
+            showWhichKey()
+        }
+    }
+
+    @objc private func showWhichKey() {
+        let (key, title) = switch leader.waiting {
+        case .none, .leader: ("⌘", "leader")
+        case .split: ("⌘ s", "split")
+        case .go: ("⌘ g", "go to pane")
+        }
+        whichKey.show(key: key, title: title, hints: LeaderController.hints(for: leader.waiting))
+        whichKey.isHidden = false
+        needsLayout = true
     }
 }
 
-// Workspace tabs on the left, the focused pane's cwd on the right.
+// Tabs on the left, the focused pane's git branch on the right.
 final class TopBar: NSView {
     private var tabs: [TabView] = []
-    private let cwd = NSTextField(labelWithString: "")
-    private let chip = NSView()
-    private let chipLabel = NSTextField(labelWithString: "")
+    private let branchIcon = NSImageView()
+    private let branch = NSTextField.mono("")
     private let line = NSView()
     var leftInset: CGFloat = 78 { didSet { needsLayout = true } }
     var onSelect: (Int) -> Void = { _ in }
     var onRename: (Int) -> Void = { _ in }
-    // Shown as an amber chip while saltty waits for the next key.
-    var waiting: String? {
-        didSet {
-            guard waiting != oldValue else { return }
-            chipLabel.stringValue = waiting ?? ""
-            chip.isHidden = waiting == nil
-            needsLayout = true
-        }
-    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = Theme.window.cgColor
 
-        cwd.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        cwd.textColor = Theme.muted
-        cwd.lineBreakMode = .byTruncatingHead
-        addSubview(cwd)
-
-        chip.wantsLayer = true
-        chip.layer?.backgroundColor = Theme.accent.cgColor
-        chip.layer?.cornerRadius = 4
-        chip.isHidden = true
-        chipLabel.font = .monospacedSystemFont(ofSize: 11, weight: .bold)
-        chipLabel.textColor = Theme.window
-        chip.addSubview(chipLabel)
-        addSubview(chip)
+        branchIcon.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: "git branch")?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .regular))
+        branchIcon.contentTintColor = Theme.muted
+        branch.lineBreakMode = .byTruncatingTail
+        addSubview(branchIcon)
+        addSubview(branch)
 
         line.wantsLayer = true
         line.layer?.backgroundColor = Theme.line.cgColor
@@ -243,7 +270,7 @@ final class TopBar: NSView {
 
     override var isFlipped: Bool { true }
 
-    func show(tabs names: [String], current: Int, cwd: String) {
+    func show(tabs names: [String], current: Int, branch: String?) {
         while tabs.count < names.count {
             let tab = TabView()
             let index = tabs.count
@@ -258,7 +285,9 @@ final class TopBar: NSView {
         for (i, tab) in tabs.enumerated() {
             tab.set(number: i + 1, name: names[i], current: i == current)
         }
-        self.cwd.stringValue = cwd
+        self.branch.stringValue = branch ?? ""
+        self.branch.isHidden = branch == nil
+        branchIcon.isHidden = branch == nil
         needsLayout = true
     }
 
@@ -272,23 +301,22 @@ final class TopBar: NSView {
             x = tab.frame.maxX + 2
         }
 
-        chipLabel.sizeToFit()
-        let chipSize = NSSize(width: chipLabel.frame.width + 14, height: 20)
-        chip.frame = NSRect(x: x + 10, y: (height - chipSize.height) / 2, width: chipSize.width, height: chipSize.height)
-        chipLabel.setFrameOrigin(NSPoint(x: 7, y: (chipSize.height - chipLabel.frame.height) / 2))
-
-        cwd.sizeToFit()
-        let cwdLeft = chip.isHidden ? x : chip.frame.maxX
-        let cwdWidth = max(0, min(cwd.frame.width, bounds.width - cwdLeft - 28))
-        cwd.frame = NSRect(
-            x: bounds.width - 14 - cwdWidth, y: (height - cwd.frame.height) / 2,
-            width: cwdWidth, height: cwd.frame.height
+        branch.sizeToFit()
+        let branchWidth = max(0, min(branch.frame.width, bounds.width - x - 40))
+        branch.frame = NSRect(
+            x: bounds.width - 14 - branchWidth, y: (height - branch.frame.height) / 2,
+            width: branchWidth, height: branch.frame.height
+        )
+        let icon = branchIcon.image?.size ?? .zero
+        branchIcon.frame = NSRect(
+            x: branch.frame.minX - 5 - icon.width, y: (height - icon.height) / 2,
+            width: icon.width, height: icon.height
         )
         line.frame = NSRect(x: 0, y: height - 1, width: bounds.width, height: 1)
     }
 }
 
-// One workspace tab: its number and name. Click switches, double-click renames.
+// One tab: its number and name. Click switches, double-click renames.
 final class TabView: NSView {
     private let number = NSTextField(labelWithString: "")
     private let name = NSTextField(labelWithString: "")
@@ -337,5 +365,24 @@ final class TabView: NSView {
         name.sizeToFit()
         number.setFrameOrigin(NSPoint(x: 10, y: (bounds.height - number.frame.height) / 2))
         name.setFrameOrigin(NSPoint(x: number.frame.maxX + 8, y: (bounds.height - name.frame.height) / 2))
+    }
+}
+
+// The branch checked out at `dir`, or a short hash when detached. Reads `.git` directly, no `git` process.
+func gitBranch(in dir: String) -> String? {
+    var url = URL(filePath: dir)
+    while true {
+        var git = url.appending(path: ".git")
+        // Worktrees and submodules have a `.git` file pointing at the real git dir.
+        if let file = try? String(contentsOf: git, encoding: .utf8), file.hasPrefix("gitdir: ") {
+            let path = file.dropFirst(8).trimmingCharacters(in: .whitespacesAndNewlines)
+            git = path.hasPrefix("/") ? URL(filePath: path) : url.appending(path: path)
+        }
+        if let head = try? String(contentsOf: git.appending(path: "HEAD"), encoding: .utf8) {
+            let ref = head.trimmingCharacters(in: .whitespacesAndNewlines)
+            return ref.hasPrefix("ref: refs/heads/") ? String(ref.dropFirst(16)) : String(ref.prefix(7))
+        }
+        if url.path == "/" { return nil }
+        url.deleteLastPathComponent()
     }
 }

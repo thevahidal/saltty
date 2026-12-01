@@ -1,0 +1,24 @@
+# saltty's default terminal colors, from the design canvas.
+# Loaded before your Ghostty config, so anything set there wins.
+background = #0F0F11
+foreground = #E4E4E7
+cursor-color = #A1A1AA
+selection-background = #26262B
+selection-foreground = #F4F4F5
+
+palette = 0=#1A1A1D
+palette = 1=#E39A9A
+palette = 2=#A8C79A
+palette = 3=#E5B567
+palette = 4=#9DB8D9
+palette = 5=#C9B6E4
+palette = 6=#9CCFC8
+palette = 7=#A1A1AA
+palette = 8=#82828A
+palette = 9=#EDB0B0
+palette = 10=#BDD6B1
+palette = 11=#F0CA88
+palette = 12=#B5CAE4
+palette = 13=#D8CAEC
+palette = 14=#B4DCD6
+palette = 15=#F4F4F5

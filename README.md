@@ -7,10 +7,10 @@ A keyboard-first macOS terminal built on [libghostty](https://github.com/ghostty
 ## Ideas
 
 - **Thumb on ⌘, fingers on the home row.** Every saltty key works two ways with the same letters: hold ⌘ and type, or tap ⌘ alone and then type. Cmd is never seen by the shell or Neovim, so saltty can't clash with LazyVim or zsh vi mode.
-- **Workspaces.** One per project or task, switched with `⌘1–9` or a fuzzy project switcher (`⌘P`).
+- **Tabs.** One per project or task, switched with `⌘1–9` or a fuzzy project switcher (`⌘P`).
 - **Copy mode.** Vim motions over scrollback: `hjkl`, `w`/`b`, `v`, `y`, `/`.
 - **Hint mode.** Labels on URLs, paths, `file:line` and git hashes. Type the label to open or copy.
-- **Agent tools on top, not instead.** Agent state on workspace tabs, a key to jump to the next agent waiting for you, and a `saltty` CLI over a local socket that agents and hooks can call.
+- **Agent tools on top, not instead.** Agent state on tabs, a key to jump to the next agent waiting for you, and a `saltty` CLI over a local socket that agents and hooks can call.
 
 ## Rules
 
@@ -39,11 +39,11 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `s` then `h j k l` | split that way |
 | `g` then `1–9` | go to pane N (numbers show while ⌘ is held) |
 | `w` | close the pane |
-| `t` | new workspace |
-| `1–9` | go to workspace N |
-| `r` (tap only) | rename the workspace |
+| `t` | new tab |
+| `1–9` | go to tab N |
+| `r` (tap only) | rename the tab |
 
-Tabs in the top bar also take a click to switch and a double-click to rename.
+Tabs in the top bar also take a click to switch and a double-click to rename. Tap ⌘ and pause to see the keys.
 
 ## Config
 
@@ -53,8 +53,8 @@ Optional `~/.config/saltty/config`, read at launch, Ghostty-style:
 pane-edge = stop    # what h/j/k/l do at the edge: stop (default), wrap, or split
 ```
 
-Terminal settings (fonts, colors, shell) stay in your Ghostty config.
+Terminal settings (fonts, colors, shell) stay in your Ghostty config. saltty ships default colors from its design; anything you set there wins.
 
 ## Status
 
-Early. Splits, workspaces and the keys above work. See [PLAN.md](PLAN.md).
+Early. Splits, tabs and the keys above work. See [PLAN.md](PLAN.md).

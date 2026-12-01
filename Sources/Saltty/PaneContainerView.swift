@@ -1,7 +1,7 @@
 import AppKit
 import GhosttyKit
 
-// One workspace: a split tree of terminals. Knows nothing about keys.
+// One tab: a split tree of terminals. Knows nothing about keys.
 final class PaneContainerView: NSView {
     private let app: ghostty_app_t
     private var tree: SplitTree<TerminalView>
@@ -17,6 +17,10 @@ final class PaneContainerView: NSView {
     var showNumbers = false {
         didSet { if showNumbers != oldValue { needsLayout = true } }
     }
+    // While saltty waits for a key.
+    var faded = false {
+        didSet { if faded != oldValue { needsLayout = true } }
+    }
 
     init(app: ghostty_app_t, parent: ghostty_surface_t? = nil) {
         self.app = app
@@ -25,7 +29,7 @@ final class PaneContainerView: NSView {
         lastFocused = first
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         wantsLayer = true
-        layer?.backgroundColor = NSColor.separatorColor.cgColor
+        layer?.backgroundColor = Theme.line.cgColor
         addSubview(first)
     }
 
@@ -35,13 +39,15 @@ final class PaneContainerView: NSView {
 
     var firstPane: TerminalView { tree.panes[0] }
 
-    // Only a pane of this workspace; another workspace's focus doesn't count.
+    var paneCount: Int { tree.panes.count }
+
+    // Only a pane of this tab; another tab's focus doesn't count.
     var focused: TerminalView? {
         guard let pane = window?.firstResponder as? TerminalView, pane.superview === self else { return nil }
         return pane
     }
 
-    // The pane to show this workspace's folder and to focus when switching back to it.
+    // The pane to show this tab's folder and to focus when switching back to it.
     var mainPane: TerminalView { lastFocused ?? firstPane }
 
     func restoreFocus() {
@@ -62,13 +68,19 @@ final class PaneContainerView: NSView {
         overlays = []
         let focused = focused
         if let focused { lastFocused = focused }
+        let alpha: CGFloat = faded ? 0.35 : 1
         for (i, pane) in tree.panes.enumerated() {
-            if pane !== focused {
-                let dim = PassThroughView(frame: pane.frame)
-                dim.wantsLayer = true
-                dim.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.35).cgColor
-                add(dim, above: pane)
+            pane.alphaValue = alpha
+            if pane === focused {
+                let line = PassThroughView(frame: NSRect(x: pane.frame.minX, y: pane.frame.minY, width: pane.frame.width, height: 1))
+                line.wantsLayer = true
+                line.layer?.backgroundColor = Theme.accent.cgColor
+                line.alphaValue = alpha
+                add(line, above: pane)
             }
+            let label = nameLabel("\(i + 1) · \(pane.processName ?? "")", in: pane.frame)
+            label.alphaValue = alpha
+            add(label, above: pane)
             if showNumbers, i < 9 {
                 add(numberBadge(i + 1, at: pane.frame.origin), above: pane)
             }
@@ -78,6 +90,17 @@ final class PaneContainerView: NSView {
     private func add(_ overlay: NSView, above pane: NSView) {
         addSubview(overlay, positioned: .above, relativeTo: pane)
         overlays.append(overlay)
+    }
+
+    private func nameLabel(_ text: String, in frame: NSRect) -> NSView {
+        let label = NSTextField(labelWithString: text)
+        label.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        label.textColor = Theme.faint
+        label.sizeToFit()
+        let size = label.frame.size
+        let view = PassThroughView(frame: NSRect(x: frame.maxX - 10 - size.width, y: frame.minY + 6, width: size.width, height: size.height))
+        view.addSubview(label)
+        return view
     }
 
     private func numberBadge(_ n: Int, at origin: CGPoint) -> NSView {

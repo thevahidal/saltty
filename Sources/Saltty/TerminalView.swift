@@ -24,6 +24,17 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
+    // The program in the foreground, e.g. zsh or nvim.
+    var processName: String? {
+        guard let surface else { return nil }
+        let pid = ghostty_surface_foreground_pid(surface)
+        guard pid > 0 else { return nil }
+        var name = [UInt8](repeating: 0, count: 256)
+        let length = proc_name(pid_t(pid), &name, UInt32(name.count))
+        guard length > 0 else { return nil }
+        return String(decoding: name.prefix(Int(length)), as: UTF8.self)
+    }
+
     func close() {
         if let surface { ghostty_surface_free(surface) }
         surface = nil
