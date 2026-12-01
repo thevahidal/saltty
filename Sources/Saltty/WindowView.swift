@@ -238,15 +238,15 @@ final class WindowView: NSView {
     private func refreshWaiting() {
         let waiting = leader.waiting
         panes.showNumbers = holdNumbers || waiting == .go
-        panes.faded = waiting != .none
         status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount, detail: panes.copyMode?.status)
         guard waiting != whichKeyFor else { return }
         whichKeyFor = waiting
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(showWhichKey), object: nil)
         if waiting == .none {
             whichKey.isHidden = true
+            panes.faded = false
         } else if whichKey.isHidden {
-            // Only after a pause, so it never flashes for someone typing fast.
+            // Only after a pause, so the panel and fade never flash for someone typing fast.
             perform(#selector(showWhichKey), with: nil, afterDelay: 0.4)
         } else {
             showWhichKey()
@@ -261,6 +261,7 @@ final class WindowView: NSView {
         }
         whichKey.show(key: key, title: title, hints: LeaderController.hints(for: leader.waiting))
         whichKey.isHidden = false
+        panes.faded = true
         needsLayout = true
     }
 }
