@@ -21,22 +21,27 @@ Done when: Neovim with LazyVim runs in it and looks right.
 ## 2. Splits and the leader key
 
 - Panes as a split tree.
-- `LeaderController` with a key tree: `⌘; v` split right, `⌘; s` split down, `⌘; x` close, `⌘; hjkl` focus.
+- Every saltty key works two ways, with the same letters: hold ⌘ and type, or tap ⌘ alone and then type. Thumb on ⌘, fingers on the home row; no Ctrl, Option or pinky chords. Chosen after trying five schemes in a prototype.
+- `h j k l` focus, `s` + `h j k l` split that way, `g` + number go to pane (numbers show while ⌘ is held), `w` close.
+- Something on screen shows while a tap or `s` / `g` is waiting, so a stray tap is never invisible.
+- Later keys are tap-first. They get a held form only when it doesn't steal a macOS shortcut (`⌘a`, `⌘f`, `⌘o`…).
+- Done so far: splits, close and `hjkl` focus, on an interim `⌘;` leader. Next: the hold / tap keys.
 
 Done when: saltty is good enough to use daily. Keep a friction log from here.
 
 ## 3. Workspaces
 
 - Slim top bar with workspace tabs.
-- `⌘1–9` switch, `⌘; n` new, `⌘; r` rename.
+- `t` new, `1–9` switch. Held, these are macOS's own tab keys (`⌘t`, `⌘1–9`).
+- Tap ⌘, `r` rename.
 
 ## 4. Which-key popup
 
-- Pressing the leader and pausing shows the next keys.
+- Tapping ⌘ and pausing shows the next keys.
 
 ## 5. Copy mode
 
-- `⌘; [` freezes the pane and moves through scrollback with Vim motions.
+- Tap ⌘, `[` freezes the pane and moves through scrollback with Vim motions.
 - `v` / `V` select, `y` yank, `/` search, `n` next, `esc` exit.
 
 ## 6. Control socket and CLI
@@ -49,12 +54,12 @@ Done when: saltty is good enough to use daily. Keep a friction log from here.
 
 - Claude Code hooks call `saltty set-status`: running, waiting for you, done.
 - State dots on workspace tabs.
-- `⌘; a` jumps to the next agent waiting for you, `⌘; o` jumps back.
+- Tap ⌘, `a` jumps to the next agent waiting for you; tap ⌘, `o` jumps back.
 - `saltty setup claude` installs the hooks after showing what it will write.
 
 ## 8. Hint mode
 
-- `⌘; f` labels URLs, paths, `file:line` and git hashes across panes.
+- Tap ⌘, `f` labels URLs, paths, `file:line` and git hashes across panes.
 - Label opens, `⇧` + label copies.
 
 ## Later
@@ -72,5 +77,5 @@ Done when: saltty is good enough to use daily. Keep a friction log from here.
 
 ## Risks
 
-- Keyboard focus between AppKit and libghostty: Cmd keys must reach the leader, everything else the terminal. Step 2 tests this early.
+- Keyboard focus between AppKit and libghostty: ⌘ keys and ⌘ taps must reach saltty, everything else the terminal. Step 2 tests this early.
 - Ghostty API changes. The pinned submodule handles it.
