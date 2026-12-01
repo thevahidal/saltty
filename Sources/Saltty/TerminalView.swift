@@ -59,6 +59,77 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         ghostty_surface_set_size(surface, UInt32(px.width), UInt32(px.height))
     }
 
+    // MARK: Mouse
+
+    override func updateTrackingAreas() {
+        trackingAreas.forEach { removeTrackingArea($0) }
+        addTrackingArea(NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .mouseMoved, .inVisibleRect, .activeAlways],
+            owner: self,
+            userInfo: nil
+        ))
+        super.updateTrackingAreas()
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard let surface else { return }
+        let pos = convert(event.locationInWindow, from: nil)
+        ghostty_surface_mouse_pos(surface, pos.x, bounds.height - pos.y, ghosttyMods(event.modifierFlags))
+    }
+
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseDragged(with event: NSEvent) { mouseMoved(with: event) }
+    override func rightMouseDragged(with event: NSEvent) { mouseMoved(with: event) }
+    override func otherMouseDragged(with event: NSEvent) { mouseMoved(with: event) }
+
+    override func mouseExited(with event: NSEvent) {
+        // Drags keep reporting outside the view.
+        guard let surface, NSEvent.pressedMouseButtons == 0 else { return }
+        ghostty_surface_mouse_pos(surface, -1, -1, ghosttyMods(event.modifierFlags))
+    }
+
+    override func mouseDown(with event: NSEvent) { sendButton(GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, event) }
+    override func mouseUp(with event: NSEvent) { sendButton(GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, event) }
+    override func rightMouseDown(with event: NSEvent) { sendButton(GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, event) }
+    override func rightMouseUp(with event: NSEvent) { sendButton(GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT, event) }
+
+    override func otherMouseDown(with event: NSEvent) {
+        if event.buttonNumber == 2 { sendButton(GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_MIDDLE, event) }
+    }
+
+    override func otherMouseUp(with event: NSEvent) {
+        if event.buttonNumber == 2 { sendButton(GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_MIDDLE, event) }
+    }
+
+    private func sendButton(_ state: ghostty_input_mouse_state_e, _ button: ghostty_input_mouse_button_e, _ event: NSEvent) {
+        guard let surface else { return }
+        _ = ghostty_surface_mouse_button(surface, state, button, ghosttyMods(event.modifierFlags))
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard let surface else { return }
+        var x = event.scrollingDeltaX
+        var y = event.scrollingDeltaY
+        var mods: Int32 = 0
+        if event.hasPreciseScrollingDeltas {
+            x *= 2
+            y *= 2
+            mods |= 1
+        }
+        let momentum: ghostty_input_mouse_momentum_e = switch event.momentumPhase {
+        case .began: GHOSTTY_MOUSE_MOMENTUM_BEGAN
+        case .stationary: GHOSTTY_MOUSE_MOMENTUM_STATIONARY
+        case .changed: GHOSTTY_MOUSE_MOMENTUM_CHANGED
+        case .ended: GHOSTTY_MOUSE_MOMENTUM_ENDED
+        case .cancelled: GHOSTTY_MOUSE_MOMENTUM_CANCELLED
+        case .mayBegin: GHOSTTY_MOUSE_MOMENTUM_MAY_BEGIN
+        default: GHOSTTY_MOUSE_MOMENTUM_NONE
+        }
+        mods |= Int32(momentum.rawValue) << 1
+        ghostty_surface_mouse_scroll(surface, x, y, mods)
+    }
+
     // MARK: Keyboard
 
     override func keyDown(with event: NSEvent) {

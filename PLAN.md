@@ -10,9 +10,11 @@ Small steps. Each one ends with something usable.
 
 Done when: the app builds and links the framework.
 
-## 1. One terminal
+## 1. One terminal ✓
 
 - One window, one libghostty surface running the login shell with the user's Ghostty config.
+- Keyboard, mouse, scroll and clipboard (text only).
+- Dev-only: `main.swift` points `GHOSTTY_RESOURCES_DIR` at `vendor/ghostty/zig-out/share/ghostty`. A `.app` bundle replaces this.
 
 Done when: Neovim with LazyVim runs in it and looks right.
 

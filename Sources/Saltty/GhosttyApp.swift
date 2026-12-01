@@ -36,14 +36,123 @@ final class GhosttyApp {
                 DispatchQueue.main.async { MainActor.assumeIsolated { GhosttyApp.shared.tick() } }
             },
             action_cb: { _, target, action in GhosttyApp.perform(target, action) },
-            read_clipboard_cb: { _, _, _, _, _, _ in GHOSTTY_CLIPBOARD_READ_UNAVAILABLE },
-            confirm_read_clipboard_cb: { _, _, _, _ in },
-            write_clipboard_cb: { _, _, _, _, _ in },
+            read_clipboard_cb: { userdata, location, state, mimes, mimesLen, list in
+                GhosttyApp.readClipboard(userdata, location, state, mimes, mimesLen, list)
+            },
+            confirm_read_clipboard_cb: { userdata, confirm, state, _ in
+                GhosttyApp.confirmReadClipboard(userdata, confirm, state)
+            },
+            write_clipboard_cb: { _, location, content, len, confirm in
+                GhosttyApp.writeClipboard(location, content, len, confirm)
+            },
             // One surface for now, so closing it quits.
             close_surface_cb: { _, _ in
                 DispatchQueue.main.async { NSApp.terminate(nil) }
             }
         )
+    }
+
+    // MARK: Clipboard (text only)
+
+    nonisolated private static func readClipboard(
+        _ userdata: UnsafeMutableRawPointer?,
+        _ location: ghostty_clipboard_e,
+        _ state: UnsafeMutableRawPointer?,
+        _ mimes: UnsafePointer<UnsafePointer<CChar>?>?,
+        _ mimesLen: Int,
+        _ list: Bool
+    ) -> ghostty_clipboard_read_result_e {
+        guard location == GHOSTTY_CLIPBOARD_STANDARD else { return GHOSTTY_CLIPBOARD_READ_UNSUPPORTED }
+        let wantsText = (0..<mimesLen).contains { i in mimes?[i].map { String(cString: $0) } == "text/plain" }
+        guard wantsText || list, let text = NSPasteboard.general.string(forType: .string) else {
+            return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE
+        }
+        nonisolated(unsafe) let userdata = userdata
+        nonisolated(unsafe) let state = state
+        return MainActor.assumeIsolated {
+            guard let surface = Unmanaged<TerminalView>.fromOpaque(userdata!).takeUnretainedValue().surface else {
+                return GHOSTTY_CLIPBOARD_READ_UNSUPPORTED
+            }
+            completeClipboard(surface, text: wantsText ? text : nil, list: list, state: state)
+            return GHOSTTY_CLIPBOARD_READ_STARTED
+        }
+    }
+
+    // Unsafe pastes and OSC 52 reads land here. The alert runs after this callback returns,
+    // so the modal run loop can't re-enter ghostty_app_tick.
+    nonisolated private static func confirmReadClipboard(
+        _ userdata: UnsafeMutableRawPointer?,
+        _ confirm: UnsafePointer<ghostty_clipboard_confirm_s>?,
+        _ state: UnsafeMutableRawPointer?
+    ) {
+        nonisolated(unsafe) let userdata = userdata
+        nonisolated(unsafe) let state = state
+        let request = confirm?.pointee
+        let text = request.flatMap { c in
+            (0..<c.contents_len).lazy
+                .map { c.contents![$0] }
+                .first { String(cString: $0.mime) == "text/plain" }
+                .map { String(decoding: UnsafeRawBufferPointer(start: $0.data, count: $0.len), as: UTF8.self) }
+        }
+        let list = (request?.available_len ?? 0) > 0
+
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard let surface = Unmanaged<TerminalView>.fromOpaque(userdata!).takeUnretainedValue().surface else { return }
+                let alert = NSAlert()
+                alert.messageText = "Allow paste?"
+                alert.informativeText = text ?? "A program wants to read the clipboard."
+                alert.addButton(withTitle: "Paste")
+                alert.addButton(withTitle: "Cancel")
+                if alert.runModal() == .alertFirstButtonReturn {
+                    completeClipboard(surface, text: text, list: list, state: state, confirmed: true)
+                } else {
+                    ghostty_surface_deny_clipboard_request(surface, state)
+                }
+            }
+        }
+    }
+
+    private static func completeClipboard(
+        _ surface: ghostty_surface_t,
+        text: String?,
+        list: Bool,
+        state: UnsafeMutableRawPointer?,
+        confirmed: Bool = false
+    ) {
+        "text/plain".withCString { mime in
+            (text ?? "").withCString { data in
+                var content = ghostty_clipboard_content_s(mime: mime, data: data, len: text?.utf8.count ?? 0)
+                let available: [UnsafePointer<CChar>?] = list ? [mime] : []
+                withUnsafePointer(to: &content) { contentPtr in
+                    available.withUnsafeBufferPointer { availableBuf in
+                        var complete = ghostty_clipboard_complete_s(
+                            contents: text == nil ? nil : contentPtr,
+                            contents_len: text == nil ? 0 : 1,
+                            available: availableBuf.baseAddress,
+                            available_len: availableBuf.count,
+                            confirmed: confirmed,
+                            remember: false
+                        )
+                        ghostty_surface_complete_clipboard_request(surface, &complete, state)
+                    }
+                }
+            }
+        }
+    }
+
+    // Writes that need confirmation (clipboard-write = ask) are dropped for now.
+    nonisolated private static func writeClipboard(
+        _ location: ghostty_clipboard_e,
+        _ content: UnsafePointer<ghostty_clipboard_content_s>?,
+        _ len: Int,
+        _ confirm: Bool
+    ) {
+        guard location == GHOSTTY_CLIPBOARD_STANDARD, !confirm, let content else { return }
+        guard let entry = (0..<len).map({ content[$0] }).first(where: { String(cString: $0.mime) == "text/plain" }) else { return }
+        let text = String(decoding: UnsafeRawBufferPointer(start: entry.data, count: entry.len), as: UTF8.self)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     nonisolated private static func perform(_ target: ghostty_target_s, _ action: ghostty_action_s) -> Bool {
