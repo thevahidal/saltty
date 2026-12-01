@@ -1,10 +1,10 @@
 import AppKit
 import GhosttyKit
 
-// Dev-only: until saltty is a .app bundle, point libghostty at the resources the Zig build installed.
-let resources = URL(filePath: #filePath)
+// Dev-only: until saltty is a .app bundle, load resources and the icon from the repo.
+let repo = URL(filePath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    .appending(path: "vendor/ghostty/zig-out/share/ghostty").path
+let resources = repo.appending(path: "vendor/ghostty/zig-out/share/ghostty").path
 setenv("GHOSTTY_RESOURCES_DIR", resources, 0)
 
 guard ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SUCCESS else {
@@ -19,6 +19,7 @@ let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.regular)
+app.applicationIconImage = NSImage(contentsOf: repo.appending(path: "assets/icon.png"))
 
 GhosttyApp.shared = GhosttyApp()
 let window = NSWindow(
