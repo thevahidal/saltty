@@ -30,35 +30,35 @@ Done when: Neovim with LazyVim runs in it and looks right.
 
 Done when: saltty is good enough to use daily. Keep a friction log from here.
 
-## 3. Workspaces ✓
+## 3. Tabs ✓
 
-- Slim top bar with workspace tabs. Click switches, double-click renames.
+- Slim top bar with tabs. Click switches, double-click renames.
 - `t` new, `1–9` switch. Held, these are macOS's own tab keys (`⌘t`, `⌘1–9`).
 - Tap ⌘, `r` rename.
-- Closing a workspace's last pane closes it; closing the last workspace quits.
+- Closing a tab's last pane closes it; closing the last tab quits.
 
 ## Look (from the design canvas)
 
-Design canvas: https://claude.ai/artifact/MCadSBwm8C8cgLvyMjptQm (private to the owner; read it with the Artifact tool's `read` action, file `project/<board>.dc.html`). Boards: `Main` (workspace), `Leader` (leader + which-key), `Projects` (project switcher), `CopyMode`, `Hints`, `Agents`. Only `Main` and `Leader` have been read so far.
+Design canvas: https://claude.ai/artifact/MCadSBwm8C8cgLvyMjptQm (private to the owner; read it with the Artifact tool's `read` action, file `project/<board>.dc.html`). Boards: `Main` (main window), `Leader` (leader + which-key), `Projects` (project switcher), `CopyMode`, `Hints`, `Agents`. `Main` and `Leader` are built; the others are for later steps.
 
 What those two show:
-- Near-black window `#0C0C0D`, 12px radius. 36px top bar: window buttons, workspace tabs, cwd and git branch on the right.
+- Near-black window `#0C0C0D`, 12px radius. 36px top bar: window buttons, tabs, git branch on the right. We dropped the design's cwd there: the tab already shows the folder.
 - Panes split by 1px `#1E1E21`. The focused pane has a 1px amber (`#E5B567`) line along its top. A faint `a · nvim` label sits in each pane's top-right corner.
-- 24px status bar: mode badge (`TERM`, or amber `LEADER`), workspace name, pane count, key hints on the right.
+- 24px status bar: mode badge (`TERM`, or amber `LEADER`), tab name, pane count, key hints on the right.
 - While the leader waits, panes fade to 35% and a which-key panel (3 columns of `key → action`) sits at the bottom.
 - Chrome fonts are JetBrains Mono and Inter; AppKit uses SF Mono and SF.
 
-Colors are in `Sources/Saltty/Theme.swift`. Chrome only: terminal text and colors stay with the Ghostty config.
+Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults in `Sources/Saltty/Resources/theme`; the user's Ghostty config overrides them.
 
 1. Dark window and top bar ✓
-2. Panes: 1px dividers, amber line on the focused pane (replacing the dim), a label per pane (`1 · zsh`).
-3. Status bar: mode badge (`TERM` / `LEADER`), workspace name, pane count, key hints. Panes fade while a key is awaited.
-4. Default terminal colors from the design, in a theme file loaded before the user's Ghostty config.
-5. Git branch next to the cwd in the top bar.
+2. Panes: 1px dividers, amber line on the focused pane (replacing the dim), a label per pane (`1 · zsh`) ✓
+3. Status bar: mode badge (`TERM` / `LEADER` / `SPLIT` / `GO`), tab name, pane count, key hints. Panes fade while a key is awaited ✓
+4. Default terminal colors from the design, in a theme file loaded before the user's Ghostty config. Red and cyan aren't in the design; picked to match ✓
+5. Git branch in the top bar. Read from `.git` on cwd or focus change, so a `git checkout` shows on the next change ✓
 
-## 4. Which-key popup
+## 4. Which-key popup ✓
 
-- Tapping ⌘ and pausing shows the next keys.
+- Tapping ⌘ and pausing (0.4s) shows the next keys, also after `s` / `g`. The list lives in `LeaderController.hints`.
 
 ## 5. Copy mode
 
@@ -74,7 +74,7 @@ Colors are in `Sources/Saltty/Theme.swift`. Chrome only: terminal text and color
 ## 7. Agent state
 
 - Claude Code hooks call `saltty set-status`: running, waiting for you, done.
-- State dots on workspace tabs.
+- State dots on tabs.
 - Tap ⌘, `a` jumps to the next agent waiting for you; tap ⌘, `o` jumps back.
 - `saltty setup claude` installs the hooks after showing what it will write.
 

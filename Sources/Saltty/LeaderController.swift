@@ -5,15 +5,17 @@ enum LeaderAction {
     case split(Direction)
     case goToPane(Int)
     case close
-    case newWorkspace
-    case goToWorkspace(Int)
-    case renameWorkspace
+    case newTab
+    case goToTab(Int)
+    case renameTab
 }
 
 // saltty's keys: hold ⌘ and type, or tap ⌘ alone and then type. Same letters both ways.
 struct LeaderController {
     enum Waiting { case none, leader, split, go }
     enum KeyResult { case pass, eat, perform(LeaderAction) }
+    // An action starting with "+" opens more keys.
+    struct Hint { let key: String, action: String }
 
     private(set) var waiting = Waiting.none
     private var cmdDownAt: TimeInterval?
@@ -61,17 +63,40 @@ struct LeaderController {
 
     private mutating func command(_ key: String, held: Bool) -> KeyResult? {
         if let direction = Self.direction(key) { return .perform(.focus(direction)) }
-        if let n = Int(key), (1...9).contains(n) { return .perform(.goToWorkspace(n)) }
+        if let n = Int(key), (1...9).contains(n) { return .perform(.goToTab(n)) }
         switch key {
         case "s": waiting = .split
         case "g": waiting = .go
         case "w": return .perform(.close)
-        case "t": return .perform(.newWorkspace)
+        case "t": return .perform(.newTab)
         // Tap only: held keys stay off macOS shortcuts we don't replace on purpose.
-        case "r" where !held: return .perform(.renameWorkspace)
+        case "r" where !held: return .perform(.renameTab)
         default: return nil
         }
         return .eat
+    }
+
+    // For the which-key panel. Keep in step with `command` and `key`.
+    static func hints(for waiting: Waiting) -> [Hint] {
+        switch waiting {
+        case .none: []
+        case .leader: [
+            Hint(key: "hjkl", action: "focus pane"),
+            Hint(key: "w", action: "close pane"),
+            Hint(key: "t", action: "new tab"),
+            Hint(key: "1–9", action: "go to tab"),
+            Hint(key: "r", action: "rename tab"),
+            Hint(key: "s", action: "+split"),
+            Hint(key: "g", action: "+go to pane"),
+        ]
+        case .split: [
+            Hint(key: "h", action: "split left"),
+            Hint(key: "j", action: "split down"),
+            Hint(key: "k", action: "split up"),
+            Hint(key: "l", action: "split right"),
+        ]
+        case .go: [Hint(key: "1–9", action: "go to pane")]
+        }
     }
 
     private static func direction(_ key: String) -> Direction? {

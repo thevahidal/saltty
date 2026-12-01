@@ -9,6 +9,9 @@ final class GhosttyApp {
 
     init() {
         let config = ghostty_config_new()
+        if let theme = Bundle.module.path(forResource: "theme", ofType: nil) {
+            ghostty_config_load_file(config, theme)
+        }
         ghostty_config_load_default_files(config)
         ghostty_config_load_recursive_files(config)
         ghostty_config_finalize(config)
@@ -169,6 +172,15 @@ final class GhosttyApp {
             guard let ptr = action.action.set_title.title else { return false }
             let title = String(cString: ptr)
             DispatchQueue.main.async { NSApp.windows.first?.title = title }
+            // Refresh the pane's label. Shells set the title just before the command starts, so look a moment later.
+            if target.tag == GHOSTTY_TARGET_SURFACE, let userdata = ghostty_surface_userdata(target.target.surface) {
+                nonisolated(unsafe) let pane = userdata
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    MainActor.assumeIsolated {
+                        Unmanaged<TerminalView>.fromOpaque(pane).takeUnretainedValue().superview?.needsLayout = true
+                    }
+                }
+            }
             return true
         case GHOSTTY_ACTION_PWD:
             guard target.tag == GHOSTTY_TARGET_SURFACE,
