@@ -18,5 +18,6 @@ let package = Package(
                 .linkedLibrary("c++"),
             ]
         ),
+        .testTarget(name: "SalttyTests", dependencies: ["Saltty"]),
     ]
 )

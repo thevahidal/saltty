@@ -8,6 +8,7 @@ enum LeaderAction {
     case newTab
     case goToTab(Int)
     case renameTab
+    case pinTab
 }
 
 // saltty's keys: hold ⌘ and type, or tap ⌘ alone and then type. Same letters both ways.
@@ -71,6 +72,7 @@ struct LeaderController {
         case "t": return .perform(.newTab)
         // Tap only: held keys stay off macOS shortcuts we don't replace on purpose.
         case "r" where !held: return .perform(.renameTab)
+        case "p" where !held: return .perform(.pinTab)
         default: return nil
         }
         return .eat
@@ -86,6 +88,7 @@ struct LeaderController {
             Hint(key: "t", action: "new tab"),
             Hint(key: "1–9", action: "go to tab"),
             Hint(key: "r", action: "rename tab"),
+            Hint(key: "p", action: "pin tab"),
             Hint(key: "s", action: "+split"),
             Hint(key: "g", action: "+go to pane"),
         ]

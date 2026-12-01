@@ -1,6 +1,6 @@
 import CoreGraphics
 
-enum Axis {
+enum Axis: String, Codable {
     case horizontal // side by side
     case vertical // stacked
 }
