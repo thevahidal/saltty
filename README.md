@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon.png" alt="saltty" width="128">
+</p>
+
 # saltty
 
 Ghostty, with salt.
