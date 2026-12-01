@@ -24,6 +24,7 @@ Done when: Neovim with LazyVim runs in it and looks right.
 - Every saltty key works two ways, with the same letters: hold ⌘ and type, or tap ⌘ alone and then type. Thumb on ⌘, fingers on the home row; no Ctrl, Option or pinky chords. Chosen after trying five schemes in a prototype.
 - `h j k l` focus, `s` + `h j k l` split that way, `g` + number go to pane (numbers show while ⌘ is held), `w` close.
 - Something on screen shows while a tap or `s` / `g` is waiting, so a stray tap is never invisible.
+- The five schemes were tried in a throwaway app, `~/dev/personal/saltty-keys-prototype` (outside the repo).
 - Later keys are tap-first. They get a held form only when it doesn't steal a macOS shortcut (`⌘a`, `⌘f`, `⌘o`…).
 - Config file `~/.config/saltty/config` (Ghostty-style, read at launch). First setting: `pane-edge = stop | wrap | split`, for `h j k l` at the edge of the layout.
 
@@ -38,7 +39,16 @@ Done when: saltty is good enough to use daily. Keep a friction log from here.
 
 ## Look (from the design canvas)
 
-Chrome only. Terminal text and colors stay with the Ghostty config.
+Design canvas: https://claude.ai/artifact/MCadSBwm8C8cgLvyMjptQm (private to the owner; read it with the Artifact tool's `read` action, file `project/<board>.dc.html`). Boards: `Main` (workspace), `Leader` (leader + which-key), `Projects` (project switcher), `CopyMode`, `Hints`, `Agents`. Only `Main` and `Leader` have been read so far.
+
+What those two show:
+- Near-black window `#0C0C0D`, 12px radius. 36px top bar: window buttons, workspace tabs, cwd and git branch on the right.
+- Panes split by 1px `#1E1E21`. The focused pane has a 1px amber (`#E5B567`) line along its top. A faint `a · nvim` label sits in each pane's top-right corner.
+- 24px status bar: mode badge (`TERM`, or amber `LEADER`), workspace name, pane count, key hints on the right.
+- While the leader waits, panes fade to 35% and a which-key panel (3 columns of `key → action`) sits at the bottom.
+- Chrome fonts are JetBrains Mono and Inter; AppKit uses SF Mono and SF.
+
+Colors are in `Sources/Saltty/Theme.swift`. Chrome only: terminal text and colors stay with the Ghostty config.
 
 1. Dark window and top bar ✓
 2. Panes: 1px dividers, amber line on the focused pane (replacing the dim), a label per pane (`1 · zsh`).
