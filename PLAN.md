@@ -88,6 +88,7 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 ## Later
 
 - Project switcher (`⌘P`) with saved layouts and worktree-per-task.
+- Git worktrees: agents create many, so think about how saltty shows them (tab or pane per worktree, branch in the bar) and cleans up the stale ones.
 - Browser pane (WKWebView) with web hints and `saltty browser …` commands.
 - Agent teams as real panes, via a `tmux` shim that maps tmux commands to the socket.
 - `ctrl+hjkl` across Neovim and saltty splits.
