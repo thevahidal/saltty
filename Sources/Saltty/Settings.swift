@@ -8,6 +8,8 @@ enum PaneEdge: String {
 // ~/.config/saltty/config, in Ghostty's `key = value` style. Read once at launch.
 struct Settings {
     var paneEdge = PaneEdge.stop
+    // Reopen the last session's tabs on launch.
+    var restore = true
 
     static func load() -> Settings {
         var settings = Settings()
@@ -23,6 +25,12 @@ struct Settings {
                     settings.paneEdge = value
                 } else {
                     print("saltty config: pane-edge must be stop, wrap or split, not \(parts[1])")
+                }
+            case "restore":
+                if let value = Bool(parts[1]) {
+                    settings.restore = value
+                } else {
+                    print("saltty config: restore must be true or false, not \(parts[1])")
                 }
             default:
                 print("saltty config: unknown key \(parts[0])")

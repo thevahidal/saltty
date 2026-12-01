@@ -30,16 +30,29 @@ final class PaneContainerView: NSView {
         }
     }
 
-    init(app: ghostty_app_t, parent: ghostty_surface_t? = nil) {
+    // Set while the tab is pinned: the file name under ~/.config/saltty/tabs.
+    var pinnedFile: String?
+
+    init(app: ghostty_app_t, parent: ghostty_surface_t? = nil, spec: TabSpec? = nil) {
         self.app = app
-        let first = TerminalView(app: app, parent: parent)
-        tree = .leaf(first)
-        lastFocused = first
+        if let spec {
+            tree = SplitTree(spec.layout) { TerminalView(app: app, cwd: $0, command: $1) }
+            customName = spec.name
+        } else {
+            tree = .leaf(TerminalView(app: app, parent: parent))
+        }
+        lastFocused = tree.panes[0]
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         wantsLayer = true
         layer?.backgroundColor = Theme.line.cgColor
-        addSubview(first)
+        tree.panes.forEach(addSubview)
     }
+
+    var spec: TabSpec {
+        TabSpec(name: customName, layout: tree.spec { .pane(cwd: $0.pwd, command: $0.command) })
+    }
+
+    var panes: [TerminalView] { tree.panes }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
