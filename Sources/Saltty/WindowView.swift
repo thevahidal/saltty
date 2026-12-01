@@ -44,11 +44,27 @@ final class WindowView: NSView {
 
     override var isFlipped: Bool { true }
 
+    // In full screen the toolbar turns opaque and covers our bar, so hide it there.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let changes = [(NSWindow.willEnterFullScreenNotification, false), (NSWindow.didExitFullScreenNotification, true)]
+        for (name, visible) in changes {
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.window?.toolbar?.isVisible = visible
+                    self?.needsLayout = true
+                }
+            }
+        }
+    }
+
     override func layout() {
         super.layout()
         // Match the title bar height, so the window buttons sit centered in our bar.
-        let barHeight = window.map { $0.frame.height - $0.contentLayoutRect.height } ?? 36
-        bar.leftInset = (window?.standardWindowButton(.zoomButton)?.frame.maxX ?? 64) + 14
+        // Full screen has no title bar or buttons.
+        let fullScreen = window?.styleMask.contains(.fullScreen) ?? false
+        let barHeight = fullScreen ? 36 : window.map { $0.frame.height - $0.contentLayoutRect.height } ?? 36
+        bar.leftInset = fullScreen ? 14 : (window?.standardWindowButton(.zoomButton)?.frame.maxX ?? 64) + 14
         bar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: barHeight)
         let statusHeight: CGFloat = 24
         status.frame = NSRect(x: 0, y: bounds.height - statusHeight, width: bounds.width, height: statusHeight)
@@ -139,7 +155,7 @@ final class WindowView: NSView {
             current: current,
             branch: (panes.focused ?? panes.mainPane).pwd.flatMap(gitBranch)
         )
-        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount)
+        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount, detail: panes.copyMode?.status)
     }
 
     // MARK: Keys
@@ -163,6 +179,13 @@ final class WindowView: NSView {
         case .keyUp:
             return swallowed.remove(event.keyCode) == nil ? event : nil
         case .keyDown:
+            // Copy mode takes every key but saltty's own.
+            if let copy = panes.copyMode, leader.waiting == .none, !mods.contains(.command) {
+                if !copy.key(event.characters ?? "") { panes.copyMode = nil }
+                refreshWaiting()
+                swallowed.insert(event.keyCode)
+                return nil
+            }
             if event.isARepeat, swallowed.contains(event.keyCode) { return nil }
             let result = leader.key(event.charactersIgnoringModifiers ?? "", cmdOnly: mods == .command)
             if case .perform(let action) = result { run(action) }
@@ -186,6 +209,8 @@ final class WindowView: NSView {
     }
 
     private func run(_ action: LeaderAction) {
+        // Any saltty key leaves copy mode first.
+        panes.copyMode = nil
         switch action {
         case .focus(let direction): panes.focus(direction, atEdge: settings.paneEdge)
         case .split(let direction): panes.split(direction)
@@ -197,12 +222,13 @@ final class WindowView: NSView {
             // After the key event finishes, so the modal alert doesn't run inside the monitor.
             let index = current
             DispatchQueue.main.async { [weak self] in self?.rename(index) }
+        case .copyMode: panes.copyMode = panes.focused.flatMap(CopyModeView.init)
         }
     }
 
     private var mode: String? {
         switch leader.waiting {
-        case .none: nil
+        case .none: panes.copyMode == nil ? nil : "COPY"
         case .leader: "LEADER"
         case .split: "SPLIT"
         case .go: "GO"
@@ -212,7 +238,7 @@ final class WindowView: NSView {
     private func refreshWaiting() {
         let waiting = leader.waiting
         panes.showNumbers = holdNumbers || waiting == .go
-        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount)
+        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount, detail: panes.copyMode?.status)
         guard waiting != whichKeyFor else { return }
         whichKeyFor = waiting
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(showWhichKey), object: nil)
@@ -270,6 +296,16 @@ final class TopBar: NSView {
     required init?(coder: NSCoder) { fatalError("not supported") }
 
     override var isFlipped: Bool { true }
+
+    // This bar covers the real title bar, so do its double-click here.
+    override func mouseDown(with event: NSEvent) {
+        guard event.clickCount == 2 else { return super.mouseDown(with: event) }
+        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+        case "Minimize": window?.performMiniaturize(nil)
+        case "None": break
+        default: window?.performZoom(nil)
+        }
+    }
 
     func show(tabs names: [String], current: Int, branch: String?) {
         while tabs.count < names.count {

@@ -13,6 +13,16 @@ guard ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SU
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard ghostty_app_needs_confirm_quit(GhosttyApp.shared.app) else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Quit saltty?"
+        alert.informativeText = "A process is still running in a pane. Quitting will end it."
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
 }
 
 let app = NSApplication.shared

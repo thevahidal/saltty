@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon.png" alt="saltty" width="128">
+</p>
+
 # saltty
 
 Ghostty, with salt.
@@ -42,8 +46,24 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `t` | new tab |
 | `1–9` | go to tab N |
 | `r` (tap only) | rename the tab |
+| `[` | copy mode |
 
 Tabs in the top bar also take a click to switch and a double-click to rename. Tap ⌘ and pause to see the keys.
+
+### Copy mode
+
+Plain keys, no ⌘, until you leave.
+
+| Key | Does |
+|---|---|
+| `h j k l`, `w b e`, `0 ^ $` | move |
+| `gg` / `G` | top / bottom of the scrollback |
+| `u` / `d` | half a page up / down |
+| `v` / `V` | select characters / lines |
+| `y` | copy the selection and leave |
+| `/` then `enter` | search (case-sensitive only with a capital letter) |
+| `n` / `N` | next / previous match |
+| `esc` | drop the selection, or leave |
 
 ## Config
 
@@ -57,4 +77,4 @@ Terminal settings (fonts, colors, shell) stay in your Ghostty config. saltty shi
 
 ## Status
 
-Early. Splits, tabs and the keys above work. See [PLAN.md](PLAN.md).
+Early. Splits, tabs, copy mode and the keys above work. See [PLAN.md](PLAN.md).

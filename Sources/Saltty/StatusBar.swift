@@ -11,6 +11,14 @@ final class StatusBar: NSView {
         (KeyCap("⌘t"), .mono("new tab")),
         (KeyCap("⌘1–9"), .mono("tabs")),
     ]
+    private let copyHints: [(KeyCap, NSTextField)] = [
+        (KeyCap("v"), .mono("select")),
+        (KeyCap("y"), .mono("yank")),
+        (KeyCap("/"), .mono("search")),
+        (KeyCap("n"), .mono("next")),
+        (KeyCap("esc"), .mono("exit")),
+    ]
+    private var copy = false
     private let line = NSView()
 
     override init(frame: NSRect) {
@@ -22,7 +30,7 @@ final class StatusBar: NSView {
         addSubview(badge)
         addSubview(info)
         addSubview(waiting)
-        for (cap, text) in hints {
+        for (cap, text) in hints + copyHints {
             addSubview(cap)
             addSubview(text)
         }
@@ -36,16 +44,23 @@ final class StatusBar: NSView {
 
     override var isFlipped: Bool { true }
 
-    // `mode` is nil in the terminal, or what saltty is waiting on (`LEADER`, `SPLIT`, `GO`).
-    func show(mode: String?, tab: String, panes: Int) {
+    // `mode` is nil in the terminal, `COPY` in copy mode, or what saltty is waiting on (`LEADER`, `SPLIT`, `GO`).
+    // `detail` replaces the tab info, e.g. copy mode's search.
+    func show(mode: String?, tab: String, panes: Int, detail: String? = nil) {
+        copy = mode == "COPY"
         badgeLabel.stringValue = mode ?? "TERM"
         badgeLabel.textColor = mode == nil ? Theme.text : Theme.window
         badge.layer?.backgroundColor = (mode == nil ? Theme.raised : Theme.accent).cgColor
-        info.stringValue = "\(tab) · \(panes) \(panes == 1 ? "pane" : "panes")"
-        waiting.isHidden = mode == nil
+        info.stringValue = detail ?? "\(tab) · \(panes) \(panes == 1 ? "pane" : "panes")"
+        info.textColor = detail == nil ? Theme.muted : Theme.text
+        waiting.isHidden = mode == nil || copy
         for (cap, text) in hints {
             cap.isHidden = mode != nil
             text.isHidden = mode != nil
+        }
+        for (cap, text) in copyHints {
+            cap.isHidden = !copy
+            text.isHidden = !copy
         }
         needsLayout = true
     }
@@ -65,7 +80,7 @@ final class StatusBar: NSView {
         var right = bounds.width - 10
         waiting.sizeToFit()
         waiting.setFrameOrigin(NSPoint(x: right - waiting.frame.width, y: centerY(waiting)))
-        for (cap, text) in hints.reversed() {
+        for (cap, text) in (copy ? copyHints : hints).reversed() {
             text.sizeToFit()
             text.setFrameOrigin(NSPoint(x: right - text.frame.width, y: centerY(text)))
             cap.setFrameOrigin(NSPoint(x: text.frame.minX - 6 - cap.frame.width, y: centerY(cap)))

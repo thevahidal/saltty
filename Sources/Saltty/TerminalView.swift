@@ -40,6 +40,72 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         surface = nil
     }
 
+    // MARK: Copy mode
+
+    // Total rows, first visible row and visible rows. Zero until libghostty first reports it.
+    var scrollbar = ghostty_action_scrollbar_s()
+
+    struct Grid {
+        let origin: CGPoint
+        let cell: CGSize
+        let rows: Int
+        // The terminal cursor, counted from the top of the screen's active area.
+        let cursorRow: Int
+        let cursorCol: Int
+    }
+
+    var grid: Grid? {
+        guard let surface else { return nil }
+        let size = ghostty_surface_size(surface)
+        var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        ghostty_surface_ime_point(surface, &x, &y, &width, &height)
+        guard height > 0, size.cell_width_px > 0, size.cell_height_px > 0 else { return nil }
+        let cellW = Double(size.cell_width_px), cellH = Double(size.cell_height_px)
+        let scale = cellH / height
+        // The IME point is the cursor cell's middle and bottom edge. Padding is what's left over.
+        let left = (x * scale - cellW / 2).rounded(), top = (y * scale - cellH).rounded()
+        let padX = left.truncatingRemainder(dividingBy: cellW), padY = top.truncatingRemainder(dividingBy: cellH)
+        return Grid(
+            origin: CGPoint(x: padX / scale, y: padY / scale),
+            cell: CGSize(width: cellW / scale, height: cellH / scale),
+            rows: Int(size.rows),
+            cursorRow: Int((top - padY) / cellH),
+            cursorCol: Int((left - padX) / cellW)
+        )
+    }
+
+    // Every row of the screen, scrollback included, one string per row.
+    func readScreen() -> [String] {
+        guard let surface else { return [] }
+        let corner = { (coord: ghostty_point_coord_e) in
+            ghostty_point_s(tag: GHOSTTY_POINT_SCREEN, coord: coord, x: 0, y: 0)
+        }
+        let all = ghostty_selection_s(
+            top_left: corner(GHOSTTY_POINT_COORD_TOP_LEFT),
+            bottom_right: corner(GHOSTTY_POINT_COORD_BOTTOM_RIGHT),
+            rectangle: false
+        )
+        var text = ghostty_text_s()
+        guard ghostty_surface_read_text(surface, all, &text) else { return [] }
+        defer { ghostty_surface_free_text(surface, &text) }
+        let string = String(decoding: UnsafeRawBufferPointer(start: text.text, count: Int(text.text_len)), as: UTF8.self)
+        // libghostty joins soft-wrapped rows, so cut them back to the screen's width.
+        let cols = max(1, Int(ghostty_surface_size(surface).columns))
+        return string.components(separatedBy: "\n").flatMap { line in
+            let chars = Array(line)
+            return stride(from: 0, to: max(chars.count, 1), by: cols).map {
+                String(chars[min($0, chars.count)..<min($0 + cols, chars.count)])
+            }
+        }.map {
+            String($0.reversed().drop { $0 == " " }.reversed())
+        }
+    }
+
+    func perform(_ action: String) {
+        guard let surface else { return }
+        _ = ghostty_surface_binding_action(surface, action, UInt(action.utf8.count))
+    }
+
     // MARK: Size, scale, focus
 
     override var acceptsFirstResponder: Bool { true }

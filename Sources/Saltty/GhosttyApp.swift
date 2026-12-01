@@ -196,6 +196,20 @@ final class GhosttyApp {
                 }
             }
             return true
+        case GHOSTTY_ACTION_TOGGLE_FULLSCREEN:
+            DispatchQueue.main.async { NSApp.windows.first?.toggleFullScreen(nil) }
+            return true
+        case GHOSTTY_ACTION_SCROLLBAR:
+            guard target.tag == GHOSTTY_TARGET_SURFACE,
+                  let userdata = ghostty_surface_userdata(target.target.surface) else { return false }
+            let scrollbar = action.action.scrollbar
+            nonisolated(unsafe) let pane = userdata
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    Unmanaged<TerminalView>.fromOpaque(pane).takeUnretainedValue().scrollbar = scrollbar
+                }
+            }
+            return true
         default:
             return false
         }
