@@ -170,6 +170,20 @@ final class GhosttyApp {
             let title = String(cString: ptr)
             DispatchQueue.main.async { NSApp.windows.first?.title = title }
             return true
+        case GHOSTTY_ACTION_PWD:
+            guard target.tag == GHOSTTY_TARGET_SURFACE,
+                  let ptr = action.action.pwd.pwd,
+                  let userdata = ghostty_surface_userdata(target.target.surface) else { return false }
+            let pwd = String(cString: ptr)
+            nonisolated(unsafe) let pane = userdata
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let view = Unmanaged<TerminalView>.fromOpaque(pane).takeUnretainedValue()
+                    view.pwd = pwd
+                    (view.superview as? PaneContainerView)?.onChange()
+                }
+            }
+            return true
         default:
             return false
         }

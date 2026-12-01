@@ -25,12 +25,19 @@ let panes = PaneContainerView(app: GhosttyApp.shared.app)
 
 let window = NSWindow(
     contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
-    styleMask: [.titled, .closable, .resizable, .miniaturizable],
+    styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
     backing: .buffered,
     defer: false
 )
 window.title = "saltty"
-window.contentView = panes
+// Our own bar draws under a transparent title bar; the compact toolbar makes it tall enough.
+window.titlebarAppearsTransparent = true
+window.titleVisibility = .hidden
+window.toolbar = NSToolbar(identifier: "saltty")
+window.toolbarStyle = .unifiedCompact
+window.appearance = NSAppearance(named: .darkAqua)
+window.backgroundColor = Theme.window
+window.contentView = WindowView(panes: panes)
 window.makeFirstResponder(panes.firstPane)
 window.center()
 window.makeKeyAndOrderFront(nil)

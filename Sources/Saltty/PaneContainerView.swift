@@ -9,6 +9,8 @@ final class PaneContainerView: NSView {
     private var swallowedKeyCodes: Set<UInt16> = []
     private var dimViews: [NSView] = []
     private let gap: CGFloat = 1
+    // Focus or a pane's cwd changed.
+    var onChange: () -> Void = {}
 
     init(app: ghostty_app_t) {
         self.app = app
@@ -32,7 +34,7 @@ final class PaneContainerView: NSView {
 
     var firstPane: TerminalView { tree.panes[0] }
 
-    private var focused: TerminalView? { window?.firstResponder as? TerminalView }
+    var focused: TerminalView? { window?.firstResponder as? TerminalView }
 
     override func layout() {
         super.layout()
@@ -40,6 +42,7 @@ final class PaneContainerView: NSView {
             pane.frame = frame
         }
         updateDim()
+        onChange()
     }
 
     private func updateDim() {

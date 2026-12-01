@@ -3,6 +3,8 @@ import GhosttyKit
 
 final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     private(set) var surface: ghostty_surface_t?
+    // Reported by the shell (OSC 7); nil until it first reports.
+    var pwd: String?
     private var markedText = NSMutableAttributedString()
     // Non-nil only during keyDown, so insertText knows to collect instead of send.
     private var keyTextAccumulator: [String]?
