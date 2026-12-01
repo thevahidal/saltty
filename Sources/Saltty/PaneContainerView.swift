@@ -21,6 +21,14 @@ final class PaneContainerView: NSView {
     var faded = false {
         didSet { if faded != oldValue { needsLayout = true } }
     }
+    var copyMode: CopyModeView? {
+        didSet {
+            oldValue?.pane.perform("scroll_to_bottom")
+            oldValue?.removeFromSuperview()
+            if let copyMode { addSubview(copyMode) }
+            needsLayout = true
+        }
+    }
 
     init(app: ghostty_app_t, parent: ghostty_surface_t? = nil) {
         self.app = app
@@ -59,6 +67,7 @@ final class PaneContainerView: NSView {
         for (pane, frame) in tree.frames(in: bounds, gap: gap) {
             pane.frame = frame
         }
+        copyMode?.frame = copyMode?.pane.frame ?? .zero
         updateOverlays()
         onChange()
     }
@@ -167,6 +176,7 @@ final class PaneContainerView: NSView {
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         let wasFocused = focused === pane
+        if copyMode?.pane === pane { copyMode = nil }
         pane.removeFromSuperview()
         pane.close()
         if lastFocused === pane { lastFocused = nil }

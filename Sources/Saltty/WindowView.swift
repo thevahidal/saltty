@@ -139,7 +139,7 @@ final class WindowView: NSView {
             current: current,
             branch: (panes.focused ?? panes.mainPane).pwd.flatMap(gitBranch)
         )
-        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount)
+        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount, detail: panes.copyMode?.status)
     }
 
     // MARK: Keys
@@ -163,6 +163,13 @@ final class WindowView: NSView {
         case .keyUp:
             return swallowed.remove(event.keyCode) == nil ? event : nil
         case .keyDown:
+            // Copy mode takes every key but saltty's own.
+            if let copy = panes.copyMode, leader.waiting == .none, !mods.contains(.command) {
+                if !copy.key(event.characters ?? "") { panes.copyMode = nil }
+                refreshWaiting()
+                swallowed.insert(event.keyCode)
+                return nil
+            }
             if event.isARepeat, swallowed.contains(event.keyCode) { return nil }
             let result = leader.key(event.charactersIgnoringModifiers ?? "", cmdOnly: mods == .command)
             if case .perform(let action) = result { run(action) }
@@ -186,6 +193,8 @@ final class WindowView: NSView {
     }
 
     private func run(_ action: LeaderAction) {
+        // Any saltty key leaves copy mode first.
+        panes.copyMode = nil
         switch action {
         case .focus(let direction): panes.focus(direction, atEdge: settings.paneEdge)
         case .split(let direction): panes.split(direction)
@@ -197,12 +206,13 @@ final class WindowView: NSView {
             // After the key event finishes, so the modal alert doesn't run inside the monitor.
             let index = current
             DispatchQueue.main.async { [weak self] in self?.rename(index) }
+        case .copyMode: panes.copyMode = panes.focused.flatMap(CopyModeView.init)
         }
     }
 
     private var mode: String? {
         switch leader.waiting {
-        case .none: nil
+        case .none: panes.copyMode == nil ? nil : "COPY"
         case .leader: "LEADER"
         case .split: "SPLIT"
         case .go: "GO"
@@ -213,7 +223,7 @@ final class WindowView: NSView {
         let waiting = leader.waiting
         panes.showNumbers = holdNumbers || waiting == .go
         panes.faded = waiting != .none
-        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount)
+        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount, detail: panes.copyMode?.status)
         guard waiting != whichKeyFor else { return }
         whichKeyFor = waiting
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(showWhichKey), object: nil)
@@ -269,6 +279,16 @@ final class TopBar: NSView {
     required init?(coder: NSCoder) { fatalError("not supported") }
 
     override var isFlipped: Bool { true }
+
+    // This bar covers the real title bar, so do its double-click here.
+    override func mouseDown(with event: NSEvent) {
+        guard event.clickCount == 2 else { return super.mouseDown(with: event) }
+        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+        case "Minimize": window?.performMiniaturize(nil)
+        case "None": break
+        default: window?.performZoom(nil)
+        }
+    }
 
     func show(tabs names: [String], current: Int, branch: String?) {
         while tabs.count < names.count {

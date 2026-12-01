@@ -39,7 +39,7 @@ Done when: saltty is good enough to use daily. Keep a friction log from here.
 
 ## Look (from the design canvas)
 
-Design canvas: https://claude.ai/artifact/MCadSBwm8C8cgLvyMjptQm (private to the owner; read it with the Artifact tool's `read` action, file `project/<board>.dc.html`). Boards: `Main` (main window), `Leader` (leader + which-key), `Projects` (project switcher), `CopyMode`, `Hints`, `Agents`. `Main` and `Leader` are built; the others are for later steps.
+Design canvas: https://claude.ai/artifact/MCadSBwm8C8cgLvyMjptQm (private to the owner; read it with the Artifact tool's `read` action, file `project/<board>.dc.html`). Boards: `Main` (main window), `Leader` (leader + which-key), `Projects` (project switcher), `CopyMode`, `Hints`, `Agents`. `Main`, `Leader` and `CopyMode` are built; the others are for later steps.
 
 What those two show:
 - Near-black window `#0C0C0D`, 12px radius. 36px top bar: window buttons, tabs, git branch on the right. We dropped the design's cwd there: the tab already shows the folder.
@@ -60,10 +60,12 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 
 - Tapping ⌘ and pausing (0.4s) shows the next keys, also after `s` / `g`. The list lives in `LeaderController.hints`.
 
-## 5. Copy mode
+## 5. Copy mode ✓
 
 - Tap ⌘, `[` freezes the pane and moves through scrollback with Vim motions.
 - `v` / `V` select, `y` yank, `/` search, `n` next, `esc` exit.
+- Ghostty has no copy mode, and its API can't place a cursor or selection. So saltty reads the scrollback once on entry (`CopyMode.swift`), draws the cursor, selection and matches over the pane (`CopyModeView.swift`), and scrolls Ghostty with `scroll_to_row`.
+- Not yet: wide characters (CJK, some emoji) put the cursor in the wrong column; a yanked soft-wrapped line gets a newline where it wrapped; output or a resize during copy mode isn't seen.
 
 ## 6. Control socket and CLI
 
