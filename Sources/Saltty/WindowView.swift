@@ -15,6 +15,7 @@ final class WindowView: NSView {
     // Keys saltty ate, so their keyUp and auto-repeats don't reach the terminal.
     private var swallowed: Set<UInt16> = []
     private var holdNumbers = false
+    private var saving = true
     // The wait state the which-key panel was last scheduled or shown for.
     private var whichKeyFor = LeaderController.Waiting.none
 
@@ -29,7 +30,7 @@ final class WindowView: NSView {
         addSubview(whichKey)
         bar.onSelect = { [weak self] index in self?.show(index) }
         bar.onRename = { [weak self] index in self?.rename(index) }
-        addTab(parent: nil)
+        restoreTabs()
         // Lives as long as the app; the window is never torn down.
         NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown]
@@ -63,8 +64,22 @@ final class WindowView: NSView {
 
     // MARK: Tabs
 
-    private func addTab(parent: ghostty_surface_t?) {
-        let tab = PaneContainerView(app: app, parent: parent)
+    // Pinned tabs first, then the last session; a plain tab if there is neither.
+    private func restoreTabs() {
+        let pinned = TabStore.loadPinned()
+        let session = settings.restore ? TabStore.loadSession() : nil
+        for (file, spec) in pinned { addTab(spec: spec, pinnedFile: file) }
+        for spec in session?.tabs ?? [] { addTab(spec: spec) }
+        if tabs.isEmpty {
+            addTab(parent: nil)
+        } else {
+            show(pinned.count + (session?.current ?? 0))
+        }
+    }
+
+    private func addTab(parent: ghostty_surface_t? = nil, spec: TabSpec? = nil, pinnedFile: String? = nil) {
+        let tab = PaneContainerView(app: app, parent: parent, spec: spec)
+        tab.pinnedFile = pinnedFile
         tab.onChange = { [weak self] in self?.refreshBar() }
         tab.onEmpty = { [weak self, weak tab] in
             guard let self, let tab else { return }
@@ -97,6 +112,9 @@ final class WindowView: NSView {
         tab.removeFromSuperview()
         tabs.remove(at: index)
         if tabs.isEmpty {
+            // Closing every tab on purpose starts fresh next time.
+            TabStore.saveSession(nil)
+            saving = false
             NSApp.terminate(nil)
         } else if wasCurrent {
             show(min(index, tabs.count - 1))
@@ -126,6 +144,49 @@ final class WindowView: NSView {
         refreshBar()
     }
 
+    // MARK: Session and pinned tabs
+
+    private func scheduleSave() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(saveSession), object: nil)
+        perform(#selector(saveSession), with: nil, afterDelay: 1)
+    }
+
+    // Pinned tabs are left out: they reopen from their own files.
+    @objc private func saveSession() {
+        guard saving, !tabs.isEmpty else { return }
+        let plain = tabs.filter { $0.pinnedFile == nil }
+        TabStore.saveSession(plain.isEmpty ? nil : SessionSpec(
+            tabs: plain.map(\.spec),
+            current: plain.firstIndex { $0 === tabs[current] } ?? 0
+        ))
+    }
+
+    // Called at quit; later closes of the dying surfaces must not overwrite the session.
+    func saveAndStop() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(saveSession), object: nil)
+        saveSession()
+        saving = false
+    }
+
+    private func togglePin(_ index: Int) {
+        guard tabs.indices.contains(index) else { return }
+        let tab = tabs[index]
+        if let file = tab.pinnedFile {
+            TabStore.unpin(file: file)
+            tab.pinnedFile = nil
+        } else {
+            // Keeps an existing command; otherwise the running program, unless it's a shell.
+            let shells = ["zsh", "bash", "fish", "sh", "dash", "nu", "login"]
+            for pane in tab.panes where pane.command == nil {
+                pane.command = pane.processName.flatMap { shells.contains($0) ? nil : $0 }
+            }
+            let file = name(of: tab).replacingOccurrences(of: "/", with: "-")
+            TabStore.pin(tab.spec, file: file)
+            tab.pinnedFile = file
+        }
+        refreshBar()
+    }
+
     private func name(of tab: PaneContainerView) -> String {
         tab.customName
             ?? tab.mainPane.pwd.map { ($0 as NSString).lastPathComponent }
@@ -134,6 +195,7 @@ final class WindowView: NSView {
 
     private func refreshBar() {
         guard !tabs.isEmpty else { return }
+        scheduleSave()
         bar.show(
             tabs: tabs.map { name(of: $0) },
             current: current,
@@ -197,6 +259,9 @@ final class WindowView: NSView {
             // After the key event finishes, so the modal alert doesn't run inside the monitor.
             let index = current
             DispatchQueue.main.async { [weak self] in self?.rename(index) }
+        case .pinTab:
+            let index = current
+            DispatchQueue.main.async { [weak self] in self?.togglePin(index) }
         }
     }
 
@@ -211,9 +276,8 @@ final class WindowView: NSView {
 
     private func refreshWaiting() {
         let waiting = leader.waiting
-        panes.showNumbers = holdNumbers || waiting == .go
-        panes.faded = waiting != .none
         status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount)
+        defer { updatePanes() }
         guard waiting != whichKeyFor else { return }
         whichKeyFor = waiting
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(showWhichKey), object: nil)
@@ -227,6 +291,12 @@ final class WindowView: NSView {
         }
     }
 
+    // Dim and numbers follow the which-key panel, so they never flash for fast typing.
+    private func updatePanes() {
+        panes.showNumbers = holdNumbers || (leader.waiting == .go && !whichKey.isHidden)
+        panes.faded = !whichKey.isHidden
+    }
+
     @objc private func showWhichKey() {
         let (key, title) = switch leader.waiting {
         case .none, .leader: ("⌘", "leader")
@@ -235,6 +305,7 @@ final class WindowView: NSView {
         }
         whichKey.show(key: key, title: title, hints: LeaderController.hints(for: leader.waiting))
         whichKey.isHidden = false
+        updatePanes()
         needsLayout = true
     }
 }
