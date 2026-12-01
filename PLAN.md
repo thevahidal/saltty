@@ -18,22 +18,33 @@ Done when: the app builds and links the framework.
 
 Done when: Neovim with LazyVim runs in it and looks right.
 
-## 2. Splits and the leader key
+## 2. Splits and the leader key ✓
 
 - Panes as a split tree.
 - Every saltty key works two ways, with the same letters: hold ⌘ and type, or tap ⌘ alone and then type. Thumb on ⌘, fingers on the home row; no Ctrl, Option or pinky chords. Chosen after trying five schemes in a prototype.
 - `h j k l` focus, `s` + `h j k l` split that way, `g` + number go to pane (numbers show while ⌘ is held), `w` close.
 - Something on screen shows while a tap or `s` / `g` is waiting, so a stray tap is never invisible.
 - Later keys are tap-first. They get a held form only when it doesn't steal a macOS shortcut (`⌘a`, `⌘f`, `⌘o`…).
-- Done so far: splits, close and `hjkl` focus, on an interim `⌘;` leader. Next: the hold / tap keys.
+- Config file `~/.config/saltty/config` (Ghostty-style, read at launch). First setting: `pane-edge = stop | wrap | split`, for `h j k l` at the edge of the layout.
 
 Done when: saltty is good enough to use daily. Keep a friction log from here.
 
-## 3. Workspaces
+## 3. Workspaces ✓
 
-- Slim top bar with workspace tabs.
+- Slim top bar with workspace tabs. Click switches, double-click renames.
 - `t` new, `1–9` switch. Held, these are macOS's own tab keys (`⌘t`, `⌘1–9`).
 - Tap ⌘, `r` rename.
+- Closing a workspace's last pane closes it; closing the last workspace quits.
+
+## Look (from the design canvas)
+
+Chrome only. Terminal text and colors stay with the Ghostty config.
+
+1. Dark window and top bar ✓
+2. Panes: 1px dividers, amber line on the focused pane (replacing the dim), a label per pane (`1 · zsh`).
+3. Status bar: mode badge (`TERM` / `LEADER`), workspace name, pane count, key hints. Panes fade while a key is awaited.
+4. Default terminal colors from the design, in a theme file loaded before the user's Ghostty config.
+5. Git branch next to the cwd in the top bar.
 
 ## 4. Which-key popup
 
