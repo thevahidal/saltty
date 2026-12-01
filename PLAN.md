@@ -64,7 +64,7 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 
 - Tap ⌘, `[` freezes the pane and moves through scrollback with Vim motions.
 - `v` / `V` select, `y` yank, `/` search, `n` next, `esc` exit.
-- Ghostty has no copy mode, and its API can't place a cursor or selection. So saltty reads the scrollback once on entry (`CopyMode.swift`), draws the cursor, selection and matches over the pane (`CopyModeView.swift`), and scrolls Ghostty with `scroll_to_row`.
+- Ghostty has no copy mode, and its API can't place a cursor or selection. So saltty reads the scrollback once on entry (`CopyMode.swift`; libghostty joins soft-wrapped rows, so saltty cuts them back to the pane's width), draws the cursor, selection and matches over the pane (`CopyModeView.swift`), and scrolls Ghostty with `scroll_to_row`.
 - Not yet: wide characters (CJK, some emoji) put the cursor in the wrong column; a yanked soft-wrapped line gets a newline where it wrapped; output or a resize during copy mode isn't seen.
 
 ## 6. Control socket and CLI

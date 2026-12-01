@@ -80,17 +80,23 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         let corner = { (coord: ghostty_point_coord_e) in
             ghostty_point_s(tag: GHOSTTY_POINT_SCREEN, coord: coord, x: 0, y: 0)
         }
-        // A rectangle keeps soft-wrapped rows apart, so rows match the screen.
         let all = ghostty_selection_s(
             top_left: corner(GHOSTTY_POINT_COORD_TOP_LEFT),
             bottom_right: corner(GHOSTTY_POINT_COORD_BOTTOM_RIGHT),
-            rectangle: true
+            rectangle: false
         )
         var text = ghostty_text_s()
         guard ghostty_surface_read_text(surface, all, &text) else { return [] }
         defer { ghostty_surface_free_text(surface, &text) }
         let string = String(decoding: UnsafeRawBufferPointer(start: text.text, count: Int(text.text_len)), as: UTF8.self)
-        return string.components(separatedBy: "\n").map {
+        // libghostty joins soft-wrapped rows, so cut them back to the screen's width.
+        let cols = max(1, Int(ghostty_surface_size(surface).columns))
+        return string.components(separatedBy: "\n").flatMap { line in
+            let chars = Array(line)
+            return stride(from: 0, to: max(chars.count, 1), by: cols).map {
+                String(chars[min($0, chars.count)..<min($0 + cols, chars.count)])
+            }
+        }.map {
             String($0.reversed().drop { $0 == " " }.reversed())
         }
     }

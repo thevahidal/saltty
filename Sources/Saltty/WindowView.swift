@@ -44,11 +44,27 @@ final class WindowView: NSView {
 
     override var isFlipped: Bool { true }
 
+    // In full screen the toolbar turns opaque and covers our bar, so hide it there.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let changes = [(NSWindow.willEnterFullScreenNotification, false), (NSWindow.didExitFullScreenNotification, true)]
+        for (name, visible) in changes {
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.window?.toolbar?.isVisible = visible
+                    self?.needsLayout = true
+                }
+            }
+        }
+    }
+
     override func layout() {
         super.layout()
         // Match the title bar height, so the window buttons sit centered in our bar.
-        let barHeight = window.map { $0.frame.height - $0.contentLayoutRect.height } ?? 36
-        bar.leftInset = (window?.standardWindowButton(.zoomButton)?.frame.maxX ?? 64) + 14
+        // Full screen has no title bar or buttons.
+        let fullScreen = window?.styleMask.contains(.fullScreen) ?? false
+        let barHeight = fullScreen ? 36 : window.map { $0.frame.height - $0.contentLayoutRect.height } ?? 36
+        bar.leftInset = fullScreen ? 14 : (window?.standardWindowButton(.zoomButton)?.frame.maxX ?? 64) + 14
         bar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: barHeight)
         let statusHeight: CGFloat = 24
         status.frame = NSRect(x: 0, y: bounds.height - statusHeight, width: bounds.width, height: statusHeight)
