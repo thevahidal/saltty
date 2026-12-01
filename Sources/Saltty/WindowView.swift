@@ -30,6 +30,11 @@ final class WindowView: NSView {
         bar.onSelect = { [weak self] index in self?.show(index) }
         bar.onRename = { [weak self] index in self?.rename(index) }
         addTab(parent: nil)
+        for name in [NSApplication.didResignActiveNotification, NSApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.resetLeader()
+            }
+        }
         // Lives as long as the app; the window is never torn down.
         NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown]
@@ -41,6 +46,14 @@ final class WindowView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
+
+    // ⌘Tab hides its Tab key from us, so the switch looks like a ⌘ tap.
+    private func resetLeader() {
+        leader.reset()
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(showHoldNumbers), object: nil)
+        holdNumbers = false
+        refreshWaiting()
+    }
 
     override var isFlipped: Bool { true }
 
