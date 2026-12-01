@@ -1,19 +1,27 @@
 import AppKit
 import GhosttyKit
 
+// Dev-only: until saltty is a .app bundle, point libghostty at the resources the Zig build installed.
+let resources = URL(filePath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .appending(path: "vendor/ghostty/zig-out/share/ghostty").path
+setenv("GHOSTTY_RESOURCES_DIR", resources, 0)
+
 guard ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SUCCESS else {
     fatalError("ghostty_init failed")
 }
 
-let info = ghostty_info()
-let version = String(
-    decoding: UnsafeRawBufferPointer(start: info.version, count: Int(info.version_len)),
-    as: UTF8.self
-)
-print("libghostty \(version)")
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
 
 let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
 app.setActivationPolicy(.regular)
+
+GhosttyApp.shared = GhosttyApp()
+let terminal = TerminalView(app: GhosttyApp.shared.app)
 
 let window = NSWindow(
     contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
@@ -22,6 +30,8 @@ let window = NSWindow(
     defer: false
 )
 window.title = "saltty"
+window.contentView = terminal
+window.makeFirstResponder(terminal)
 window.center()
 window.makeKeyAndOrderFront(nil)
 

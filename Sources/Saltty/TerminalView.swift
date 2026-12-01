@@ -1,0 +1,246 @@
+import AppKit
+import GhosttyKit
+
+final class TerminalView: NSView, @preconcurrency NSTextInputClient {
+    private(set) var surface: ghostty_surface_t?
+    private var markedText = NSMutableAttributedString()
+    // Non-nil only during keyDown, so insertText knows to collect instead of send.
+    private var keyTextAccumulator: [String]?
+
+    init(app: ghostty_app_t) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        var config = ghostty_surface_config_new()
+        config.userdata = me
+        config.platform_tag = GHOSTTY_PLATFORM_MACOS
+        config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(nsview: me))
+        config.scale_factor = Double(NSScreen.main?.backingScaleFactor ?? 2)
+        surface = ghostty_surface_new(app, &config)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    // MARK: Size, scale, focus
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func becomeFirstResponder() -> Bool {
+        if let surface { ghostty_surface_set_focus(surface, true) }
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        if let surface { ghostty_surface_set_focus(surface, false) }
+        return true
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        updateSurfaceSize()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        if let window {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer?.contentsScale = window.backingScaleFactor
+            CATransaction.commit()
+        }
+        guard let surface else { return }
+        let backing = convertToBacking(bounds)
+        ghostty_surface_set_content_scale(surface, backing.width / bounds.width, backing.height / bounds.height)
+        updateSurfaceSize()
+    }
+
+    private func updateSurfaceSize() {
+        guard let surface else { return }
+        let px = convertToBacking(bounds.size)
+        ghostty_surface_set_size(surface, UInt32(px.width), UInt32(px.height))
+    }
+
+    // MARK: Keyboard
+
+    override func keyDown(with event: NSEvent) {
+        guard let surface else { return }
+
+        // Lets config such as macos-option-as-alt change which mods make text.
+        let wanted = eventModifierFlags(ghostty_surface_key_translation_mods(surface, ghosttyMods(event.modifierFlags)))
+        var translationMods = event.modifierFlags
+        for flag in [NSEvent.ModifierFlags.shift, .control, .option, .command] {
+            if wanted.contains(flag) { translationMods.insert(flag) } else { translationMods.remove(flag) }
+        }
+        // IMEs need the original event object when nothing changed.
+        let translationEvent = translationMods == event.modifierFlags ? event : NSEvent.keyEvent(
+            with: event.type,
+            location: event.locationInWindow,
+            modifierFlags: translationMods,
+            timestamp: event.timestamp,
+            windowNumber: event.windowNumber,
+            context: nil,
+            characters: event.characters(byApplyingModifiers: translationMods) ?? "",
+            charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "",
+            isARepeat: event.isARepeat,
+            keyCode: event.keyCode
+        ) ?? event
+
+        let action = event.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS
+        let hadMarkedText = markedText.length > 0
+
+        keyTextAccumulator = []
+        defer { keyTextAccumulator = nil }
+        interpretKeyEvents([translationEvent])
+        syncPreedit()
+
+        if let texts = keyTextAccumulator, !texts.isEmpty {
+            for text in texts {
+                sendKey(action, event, translationMods: translationMods, text: text)
+            }
+        } else {
+            let composing = markedText.length > 0 || hadMarkedText
+            sendKey(action, event, translationMods: translationMods,
+                    text: translationEvent.ghosttyCharacters, composing: composing)
+        }
+    }
+
+    override func keyUp(with event: NSEvent) {
+        sendKey(GHOSTTY_ACTION_RELEASE, event)
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        let mod: UInt32
+        switch event.keyCode {
+        case 0x39: mod = GHOSTTY_MODS_CAPS.rawValue
+        case 0x38, 0x3C: mod = GHOSTTY_MODS_SHIFT.rawValue
+        case 0x3B, 0x3E: mod = GHOSTTY_MODS_CTRL.rawValue
+        case 0x3A, 0x3D: mod = GHOSTTY_MODS_ALT.rawValue
+        case 0x37, 0x36: mod = GHOSTTY_MODS_SUPER.rawValue
+        default: return
+        }
+        guard !hasMarkedText() else { return }
+        let pressed = ghosttyMods(event.modifierFlags).rawValue & mod != 0
+        sendKey(pressed ? GHOSTTY_ACTION_PRESS : GHOSTTY_ACTION_RELEASE, event)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown, let surface, window?.firstResponder === self else { return false }
+
+        var key = event.ghosttyKeyEvent(GHOSTTY_ACTION_PRESS)
+        let isBinding = (event.characters ?? "").withCString { ptr in
+            key.text = ptr
+            return ghostty_surface_key_is_binding(surface, key, nil)
+        }
+        if isBinding {
+            keyDown(with: event)
+            return true
+        }
+
+        // macOS beeps on ctrl+/ and ctrl+return instead of delivering them.
+        let flags = event.modifierFlags.intersection([.shift, .control, .option, .command])
+        let chars: String
+        switch (event.charactersIgnoringModifiers, flags) {
+        case ("/", .control): chars = "_"
+        case ("\r", _) where flags.contains(.control): chars = "\r"
+        default: return false
+        }
+        guard let fixed = NSEvent.keyEvent(
+            with: .keyDown, location: event.locationInWindow, modifierFlags: event.modifierFlags,
+            timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil,
+            characters: chars, charactersIgnoringModifiers: chars,
+            isARepeat: event.isARepeat, keyCode: event.keyCode
+        ) else { return false }
+        keyDown(with: fixed)
+        return true
+    }
+
+    private func sendKey(
+        _ action: ghostty_input_action_e,
+        _ event: NSEvent,
+        translationMods: NSEvent.ModifierFlags? = nil,
+        text: String? = nil,
+        composing: Bool = false
+    ) {
+        guard let surface else { return }
+        var key = event.ghosttyKeyEvent(action, translationMods: translationMods)
+        key.composing = composing
+        // A lone control character is encoded by libghostty, not sent as text.
+        if let text, let first = text.utf8.first, first >= 0x20, first != 0x7F {
+            text.withCString { ptr in
+                key.text = ptr
+                _ = ghostty_surface_key(surface, key)
+            }
+        } else {
+            _ = ghostty_surface_key(surface, key)
+        }
+    }
+
+    private func sendText(_ text: String) {
+        guard let surface else { return }
+        var key = ghostty_input_key_s()
+        key.action = GHOSTTY_ACTION_PRESS
+        text.withCString { ptr in
+            key.text = ptr
+            _ = ghostty_surface_key(surface, key)
+        }
+    }
+
+    private func syncPreedit() {
+        guard let surface else { return }
+        let text = markedText.string
+        if text.isEmpty {
+            ghostty_surface_preedit(surface, nil, 0)
+        } else {
+            text.withCString { ghostty_surface_preedit(surface, $0, UInt(text.utf8.count)) }
+        }
+    }
+
+    // MARK: NSTextInputClient
+
+    func insertText(_ string: Any, replacementRange: NSRange) {
+        let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        unmarkText()
+        if keyTextAccumulator != nil {
+            keyTextAccumulator?.append(text)
+        } else if !text.isEmpty {
+            sendText(text)
+        }
+    }
+
+    func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        markedText = NSMutableAttributedString(string: text)
+        if keyTextAccumulator == nil { syncPreedit() }
+    }
+
+    func unmarkText() {
+        guard markedText.length > 0 else { return }
+        markedText = NSMutableAttributedString()
+        if keyTextAccumulator == nil { syncPreedit() }
+    }
+
+    func hasMarkedText() -> Bool { markedText.length > 0 }
+
+    func markedRange() -> NSRange {
+        markedText.length > 0 ? NSRange(location: 0, length: markedText.length) : NSRange(location: NSNotFound, length: 0)
+    }
+
+    func selectedRange() -> NSRange { NSRange(location: NSNotFound, length: 0) }
+
+    func validAttributesForMarkedText() -> [NSAttributedString.Key] { [] }
+
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? { nil }
+
+    func characterIndex(for point: NSPoint) -> Int { 0 }
+
+    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+        guard let surface, let window else { return .zero }
+        var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        ghostty_surface_ime_point(surface, &x, &y, &width, &height)
+        // libghostty's origin is top-left; AppKit's is bottom-left.
+        let rect = NSRect(x: x, y: bounds.height - y, width: width, height: height)
+        return window.convertToScreen(convert(rect, to: nil))
+    }
+
+    // Swallows unhandled editing commands so AppKit doesn't beep.
+    override func doCommand(by selector: Selector) {}
+}
