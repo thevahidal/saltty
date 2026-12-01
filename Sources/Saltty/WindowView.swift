@@ -197,7 +197,7 @@ final class WindowView: NSView {
         guard !tabs.isEmpty else { return }
         scheduleSave()
         bar.show(
-            tabs: tabs.map { name(of: $0) },
+            tabs: tabs.map { (name(of: $0), $0.pinnedFile != nil) },
             current: current,
             branch: (panes.focused ?? panes.mainPane).pwd.flatMap(gitBranch)
         )
@@ -259,9 +259,7 @@ final class WindowView: NSView {
             // After the key event finishes, so the modal alert doesn't run inside the monitor.
             let index = current
             DispatchQueue.main.async { [weak self] in self?.rename(index) }
-        case .pinTab:
-            let index = current
-            DispatchQueue.main.async { [weak self] in self?.togglePin(index) }
+        case .pinTab: togglePin(current)
         }
     }
 
@@ -341,8 +339,8 @@ final class TopBar: NSView {
 
     override var isFlipped: Bool { true }
 
-    func show(tabs names: [String], current: Int, branch: String?) {
-        while tabs.count < names.count {
+    func show(tabs items: [(name: String, pinned: Bool)], current: Int, branch: String?) {
+        while tabs.count < items.count {
             let tab = TabView()
             let index = tabs.count
             tab.onClick = { [weak self] in self?.onSelect(index) }
@@ -350,11 +348,11 @@ final class TopBar: NSView {
             addSubview(tab)
             tabs.append(tab)
         }
-        while tabs.count > names.count {
+        while tabs.count > items.count {
             tabs.removeLast().removeFromSuperview()
         }
         for (i, tab) in tabs.enumerated() {
-            tab.set(number: i + 1, name: names[i], current: i == current)
+            tab.set(number: i + 1, name: items[i].name, pinned: items[i].pinned, current: i == current)
         }
         self.branch.stringValue = branch ?? ""
         self.branch.isHidden = branch == nil
@@ -391,6 +389,7 @@ final class TopBar: NSView {
 final class TabView: NSView {
     private let number = NSTextField(labelWithString: "")
     private let name = NSTextField(labelWithString: "")
+    private let pin = NSImageView()
     var onClick: () -> Void = {}
     var onDoubleClick: () -> Void = {}
 
@@ -402,6 +401,9 @@ final class TabView: NSView {
         name.font = .systemFont(ofSize: 12, weight: .medium)
         addSubview(number)
         addSubview(name)
+        pin.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "pinned")?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .regular))
+        addSubview(pin)
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
@@ -413,9 +415,11 @@ final class TabView: NSView {
         if event.clickCount == 2 { onDoubleClick() } else { onClick() }
     }
 
-    func set(number n: Int, name text: String, current: Bool) {
+    func set(number n: Int, name text: String, pinned: Bool, current: Bool) {
         number.stringValue = "\(n)"
         name.stringValue = text
+        pin.isHidden = !pinned
+        pin.contentTintColor = current ? Theme.accent : Theme.faint
         number.font = .monospacedSystemFont(ofSize: 11, weight: current ? .bold : .regular)
         number.textColor = current ? Theme.accent : Theme.faint
         name.textColor = current ? Theme.text : Theme.muted
@@ -427,7 +431,7 @@ final class TabView: NSView {
     override var fittingSize: NSSize {
         number.sizeToFit()
         name.sizeToFit()
-        return NSSize(width: 10 + number.frame.width + 8 + name.frame.width + 10, height: 26)
+        return NSSize(width: 10 + number.frame.width + 8 + name.frame.width + pinWidth + 10, height: 26)
     }
 
     override func layout() {
@@ -436,7 +440,12 @@ final class TabView: NSView {
         name.sizeToFit()
         number.setFrameOrigin(NSPoint(x: 10, y: (bounds.height - number.frame.height) / 2))
         name.setFrameOrigin(NSPoint(x: number.frame.maxX + 8, y: (bounds.height - name.frame.height) / 2))
+        let icon = pin.image?.size ?? .zero
+        pin.frame = NSRect(x: name.frame.maxX + 6, y: (bounds.height - icon.height) / 2, width: icon.width, height: icon.height)
     }
+
+    // Room for the pin icon, only while pinned.
+    private var pinWidth: CGFloat { pin.isHidden ? 0 : 6 + (pin.image?.size.width ?? 0) }
 }
 
 // The branch checked out at `dir`, or a short hash when detached. Reads `.git` directly, no `git` process.
