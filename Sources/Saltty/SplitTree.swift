@@ -5,6 +5,10 @@ enum Axis {
     case vertical // stacked
 }
 
+enum Direction {
+    case left, down, up, right
+}
+
 indirect enum SplitTree<Pane: AnyObject> {
     case leaf(Pane)
     case split(Axis, SplitTree, SplitTree)
@@ -56,5 +60,36 @@ indirect enum SplitTree<Pane: AnyObject> {
             }
             return a.frames(in: ra, gap: gap) + b.frames(in: rb, gap: gap)
         }
+    }
+
+    // The nearest pane on that side that overlaps on the other axis; ties go to the closest center.
+    func neighbor(of pane: Pane, _ direction: Direction, in rect: CGRect, gap: CGFloat) -> Pane? {
+        let all = frames(in: rect, gap: gap)
+        guard let from = all.first(where: { $0.0 === pane })?.1 else { return nil }
+        let ranked = all.compactMap { other, f -> (CGFloat, CGFloat, Pane)? in
+            let overlapsX = f.minX < from.maxX && f.maxX > from.minX
+            let overlapsY = f.minY < from.maxY && f.maxY > from.minY
+            let edge, center: CGFloat
+            switch direction {
+            case .left:
+                guard overlapsY else { return nil }
+                edge = from.minX - f.maxX
+                center = abs(f.midY - from.midY)
+            case .right:
+                guard overlapsY else { return nil }
+                edge = f.minX - from.maxX
+                center = abs(f.midY - from.midY)
+            case .up:
+                guard overlapsX else { return nil }
+                edge = from.minY - f.maxY
+                center = abs(f.midX - from.midX)
+            case .down:
+                guard overlapsX else { return nil }
+                edge = f.minY - from.maxY
+                center = abs(f.midX - from.midX)
+            }
+            return edge >= 0 ? (edge, center, other) : nil
+        }
+        return ranked.min { ($0.0, $0.1) < ($1.0, $1.1) }?.2
     }
 }

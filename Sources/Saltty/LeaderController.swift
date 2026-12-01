@@ -1,5 +1,6 @@
 enum LeaderAction {
     case splitRight, splitDown, close
+    case focus(Direction)
 }
 
 struct LeaderController {
@@ -9,6 +10,10 @@ struct LeaderController {
         "v": .splitRight,
         "s": .splitDown,
         "x": .close,
+        "h": .focus(.left),
+        "j": .focus(.down),
+        "k": .focus(.up),
+        "l": .focus(.right),
     ]
 
     mutating func start() { isPending = true }

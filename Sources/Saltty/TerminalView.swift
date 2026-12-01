@@ -31,13 +31,16 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     override var acceptsFirstResponder: Bool { true }
 
+    // The container redraws focus dimming in layout.
     override func becomeFirstResponder() -> Bool {
         if let surface { ghostty_surface_set_focus(surface, true) }
+        superview?.needsLayout = true
         return true
     }
 
     override func resignFirstResponder() -> Bool {
         if let surface { ghostty_surface_set_focus(surface, false) }
+        superview?.needsLayout = true
         return true
     }
 
