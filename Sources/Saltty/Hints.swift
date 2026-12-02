@@ -58,8 +58,7 @@ enum Hints {
 
     // Typed into a shell, so `$EDITOR` comes from the user's shell config.
     static func editCommand(path: String, line: Int?) -> String {
-        let quoted = "'" + path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
-        return (["${EDITOR:-nvim}"] + [line.map { "+\($0)" }].compactMap { $0 } + [quoted]).joined(separator: " ")
+        (["${EDITOR:-nvim}"] + [line.map { "+\($0)" }].compactMap { $0 } + [shellQuote(path)]).joined(separator: " ")
     }
 
     // Home row first, no pinky `;`. Past one letter's worth, every label has two, so none is a prefix of another.

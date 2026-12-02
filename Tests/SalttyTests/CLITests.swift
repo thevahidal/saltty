@@ -37,3 +37,21 @@ import Testing
 @Test func commandOutsideSaltty() {
     #expect(CLI.run(["ping"], environment: [:]) == 1)
 }
+
+@Test func browserOpenParsesAndFixesUrls() throws {
+    let request = try CLI.parse(["browser", "open", "localhost:3000/x", "--split", "down"], pane: 2)
+    #expect(request == Request(cmd: "browser", pane: 2, args: ["action": "open", "url": "http://localhost:3000/x", "split": "down"]))
+    #expect(CLI.browserURL("example.com")?.absoluteString == "https://example.com")
+    #expect(CLI.browserURL("file:///tmp/a.html")?.absoluteString == "file:///tmp/a.html")
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "go", "x"], pane: nil) }
+}
+
+@Test func browserActionsParse() throws {
+    #expect(try CLI.parse(["browser", "fill", "e4", "hi there"], pane: 1).args == ["action": "fill", "target": "e4", "text": "hi there"])
+    #expect(try CLI.parse(["browser", "click", "#go", "--pane", "9"], pane: 1) == Request(cmd: "browser", pane: 9, args: ["action": "click", "target": "#go"]))
+    #expect(try CLI.parse(["browser", "eval", "document.title"], pane: 1).args["code"] == "document.title")
+    #expect(try CLI.parse(["browser", "screenshot", "/tmp/a.png"], pane: 1).args["path"] == "/tmp/a.png")
+    #expect(try CLI.parse(["panes"], pane: 1) == Request(cmd: "panes", pane: 1))
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "fill", "e4"], pane: 1) }
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "snapshot", "x"], pane: 1) }
+}

@@ -88,17 +88,50 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - Paths and `file:line` open in a split running `$EDITOR +line file`, resolved from the pane's folder; folders open in Finder ✓
 - Only visible rows are read (`Hints.swift`, `HintView.swift`). Labels sit over a target's first cells. A URL or path soft-wrapped onto the next row is only found up to the wrap.
 
-## 9. Clickable links
+## 9. Agent teammates as panes ✓
+
+- Claude Code's agent teams put teammates in tmux panes when `$TMUX` is set. saltty answers as `tmux` instead (`Tmux.swift`), so teammates open as saltty panes beside the lead. ✓
+- `tmux` is a link to the Saltty binary in `~/.local/share/saltty/bin` (`$SALTTY_BIN`). It answers only when `$TMUX` is saltty's; otherwise it runs the real tmux. Only the calls Claude makes are mapped; layout and style calls do nothing, anything else fails loudly. ✓
+- The `claude()` zsh wrapper sets `TMUX`, `TMUX_PANE` and the agent-teams flag for claude alone, so nothing else thinks it's in tmux. ✓
+- The links live at a fixed path because Claude Code's `env.PATH` setting replaces the shell's PATH; setup adds the folder there. ✓
+
+## 10. Browser pane ✓
+
+- WKWebView pane in the split tree, saved with the tab. `Saltty browser open <url>` reuses the tab's browser pane or splits one beside the caller. ✓
+- `$BROWSER` in saltty panes points at it (`saltty-browser` link in `$SALTTY_BIN`). ✓
+- A tab always has a terminal; its last terminal closing closes the tab. Copy mode and hints skip browser panes. No address bar yet.
+
+## 11. Agent tools for every agent ✓
+
+- `saltty setup`: one command, shown before written. A `saltty` skill for every agent found (`~/.claude`, `~/.agents`, `~/.gemini`, opencode, Cursor, Copilot, Goose), Claude Code hooks and `teammateMode: auto`, and a zsh block that puts `saltty` on PATH inside saltty and wraps `claude`. ✓
+- Hooks call `$SALTTY_BIN/saltty`, so they survive rebuilds and moves; older hooks are replaced. ✓
+- `saltty panes`: the tab's layout for agents to place things. Terminals and browser panes share pane ids. ✓
+- Browser automation: `snapshot` (text with refs), `click`, `fill`, `eval`, `console`, `screenshot`, `url`; `open --split`. The socket can answer after a page loads. ✓
+
+## 12. Clickable links
 
 - URLs, paths and `file:line` in terminal output are clickable (⌘-click), underline and show the target on hover, and open: URLs in the browser, paths in the default app or editor.
 - Shares its detection with hint mode (step 8).
+
+## Previews
+
+Panes that show what agents make, next to them. Each is a pane kind like the browser pane, opened by `saltty` commands and by `open`.
+
+- Browser ✓ (step 10–11).
+- Markdown: render a `.md` file and follow changes as an agent writes it; `open notes.md` could land here.
+- Images and PDFs, so a screenshot or a generated chart shows beside the agent.
+- Diffs: what an agent changed, before you commit.
+
+## Goal: what Claude desktop offers, in a terminal
+
+Cover most of what the Claude desktop app gives an agent session, with saltty panes instead of app panels. Done so far: notifications, agent state, a browser preview the agent can drive, teammates side by side. Plan the rest feature by feature: diff and file review panes, plan and task views, artifact/markdown preview, permission prompts, session list and switching.
 
 ## Later
 
 - Project switcher (`⌘P`) with saved layouts and worktree-per-task.
 - Git worktrees: agents create many, so think about how saltty shows them (tab or pane per worktree, branch in the bar) and cleans up the stale ones.
-- Browser pane (WKWebView) with web hints and `saltty browser …` commands.
-- Agent teams as real panes, via a `tmux` shim that maps tmux commands to the socket.
+- Keyboard navigation in browser panes, Vimium-style: hint labels on links (like hint mode), `j k` scroll, `H L` back and forward, `o` open a URL, `/` find. Also an address bar.
+- Relayout panes: rebalance splits, resize with keys, preset layouts (main + stack, tiled). Then the tmux shim can honour Claude's `select-layout` and `resize-pane`.
 - `ctrl+hjkl` across Neovim and saltty splits.
 - A `+` button in the top bar to create a new tab.
 - An optional top bar on each pane, similar to the tab bar.

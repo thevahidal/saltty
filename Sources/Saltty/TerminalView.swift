@@ -2,7 +2,6 @@ import AppKit
 import GhosttyKit
 
 final class TerminalView: NSView, @preconcurrency NSTextInputClient {
-    private static var nextID = 1
     let id: Int
     private(set) var surface: ghostty_surface_t?
     // Set through the control socket, shown in the pane label.
@@ -11,6 +10,10 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
             superview?.needsLayout = true
             (superview as? PaneContainerView)?.onChange()
         }
+    }
+    // Set through the control socket (a teammate's name); shown in the label instead of the program.
+    var title: String? {
+        didSet { superview?.needsLayout = true }
     }
     // Reported by the shell (OSC 7); nil until it first reports.
     var pwd: String?
@@ -22,8 +25,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     // `command` is typed into the shell, so the shell survives when it exits.
     init(app: ghostty_app_t, parent: ghostty_surface_t? = nil, cwd: String? = nil, command: String? = nil) {
-        id = Self.nextID
-        Self.nextID += 1
+        id = PaneID.next()
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         pwd = cwd
         self.command = command
@@ -39,6 +41,8 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
             ("TERM_PROGRAM", "saltty"),
             ("SALTTY_PANE_ID", String(id)),
             ("SALTTY_SOCKET", ControlSocket.path),
+            ("SALTTY_BIN", ControlSocket.bin),
+            ("BROWSER", ControlSocket.bin + "/saltty-browser"),
         ].map { ghostty_env_var_s(key: UnsafePointer(strdup($0.0)), value: UnsafePointer(strdup($0.1))) }
         defer { env.forEach { free(UnsafeMutableRawPointer(mutating: $0.key)); free(UnsafeMutableRawPointer(mutating: $0.value)) } }
         surface = withCString(cwd) { cwdPtr in
@@ -452,4 +456,14 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     // Swallows unhandled editing commands so AppKit doesn't beep.
     override func doCommand(by selector: Selector) {}
+}
+
+// Terminals and browser panes share one id space, so `%N` names either.
+@MainActor enum PaneID {
+    private static var last = 0
+
+    static func next() -> Int {
+        last += 1
+        return last
+    }
 }

@@ -17,3 +17,11 @@ import Testing
     let spec = try JSONDecoder().decode(TabSpec.self, from: Data(json.utf8))
     #expect(spec.layout == .pane(cwd: nil, command: nil))
 }
+
+@Test func browserPanesRoundTripAndOldFilesStillLoad() throws {
+    let layout = LayoutSpec.split(axis: .horizontal, first: .pane(cwd: "/r", command: nil), second: .browser(url: "https://x.org"))
+    let data = try JSONEncoder().encode(TabSpec(name: nil, layout: layout))
+    #expect(try JSONDecoder().decode(TabSpec.self, from: data).layout == layout)
+    let old = #"{"layout":{"pane":{"cwd":"/r"}}}"#
+    #expect(try JSONDecoder().decode(TabSpec.self, from: Data(old.utf8)).layout == .pane(cwd: "/r", command: nil))
+}

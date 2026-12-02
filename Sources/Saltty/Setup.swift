@@ -1,6 +1,91 @@
 import Foundation
 
-// `Saltty setup claude`: adds hooks to Claude Code's settings that report the agent's state to saltty.
+// `saltty setup`: everything saltty adds to other tools' config. Shows it all, then writes on one yes.
+enum Setup {
+    struct Change: Equatable {
+        let path: String
+        let why: String
+        let contents: String
+    }
+
+    // An agent's skills folder, used when the folder named first exists (nil: always).
+    static let skillFolders: [(needs: String?, skills: String)] = [
+        (".claude", ".claude/skills"),
+        (nil, ".agents/skills"), // Codex, and other agents that share it
+        (".gemini", ".gemini/skills"),
+        (".config/opencode", ".config/opencode/skills"),
+        (".cursor", ".cursor/skills"),
+        (".copilot", ".copilot/skills"),
+        (".config/goose", ".config/goose/skills"),
+    ]
+
+    static func changes(home: String, read: (String) -> String?, exists: (String) -> Bool) -> (changes: [Change], notes: [String]) {
+        var changes: [Change] = []
+        var notes: [String] = []
+        func propose(_ path: String, _ why: String, _ contents: String?) {
+            if let contents, contents != read(path) { changes.append(Change(path: path, why: why, contents: contents)) }
+        }
+
+        if exists(home + "/.claude") {
+            let path = home + "/.claude/settings.json"
+            switch ClaudeSetup.updated(read(path), bin: ControlSocket.bin) {
+            case .success(let text): propose(path, "Claude Code: agent state on tabs, teammates as panes inside saltty", text)
+            case .failure(let error): notes.append("\(path): \(error.text); not touching it")
+            }
+        }
+        propose(home + "/.zshrc", "zsh: saltty's commands (`saltty`, `open`, `tmux`) first on PATH in saltty shells, and the `claude()` wrapper", ShellSetup.added(to: read(home + "/.zshrc") ?? ""))
+        for folder in skillFolders where folder.needs.map({ exists(home + "/" + $0) }) ?? true {
+            propose(home + "/" + folder.skills + "/saltty/SKILL.md", "skill: how agents use saltty's panes and browser", Skill.text)
+        }
+        return (changes, notes)
+    }
+
+    static func run(home: String = NSHomeDirectory(), confirm: () -> Bool) -> Int32 {
+        let fm = FileManager.default
+        let (changes, notes) = Self.changes(
+            home: home,
+            read: { fm.contents(atPath: $0).map { String(decoding: $0, as: UTF8.self) } },
+            exists: { fm.fileExists(atPath: $0) })
+        notes.forEach { print("Note: \($0)") }
+        guard !changes.isEmpty else {
+            print("Everything is already set up.")
+            return 0
+        }
+        print("saltty setup will write:\n")
+        for change in changes { print("  \(change.path)\n      \(change.why)") }
+        if changes.contains(where: { $0.path.hasSuffix("settings.json") }) {
+            print("\nClaude Code settings: adds\n" + ClaudeSetup.json(ClaudeSetup.additions).indented)
+            print("  removes saltty's older hooks if there are any, and puts \(ControlSocket.bin) first in `env.PATH`")
+            print("  if you set one (that PATH replaces the shell's, so saltty's commands would be missing). Other settings are kept.")
+        }
+        if changes.contains(where: { $0.path.hasSuffix(".zshrc") }) {
+            print("\nAppended to ~/.zshrc (replacing saltty's older block if there is one):\n" + ShellSetup.snippet.indented)
+        }
+        if changes.contains(where: { $0.path.hasSuffix("SKILL.md") }) {
+            print("\nThe skill file:\n" + Skill.text.indented)
+        }
+        print("\nWrite these? [y/N] ", terminator: "")
+        guard confirm() else {
+            print("Nothing written.")
+            return 1
+        }
+        for change in changes {
+            do {
+                try fm.createDirectory(atPath: (change.path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                try Data(change.contents.utf8).write(to: URL(filePath: change.path), options: .atomic)
+            } catch {
+                FileHandle.standardError.write(Data("saltty: can't write \(change.path): \(error)\n".utf8))
+                return 1
+            }
+        }
+        print("Done. Shells already open don't have the zsh changes yet: run `exec zsh` in them, or open a new pane.")
+        return 0
+    }
+}
+
+struct SetupError: Error { let text: String }
+
+// Claude Code's settings: hooks that report the agent's state, and teammates as panes.
 enum ClaudeSetup {
     static let events = [
         ("UserPromptSubmit", "running"),
@@ -9,68 +94,95 @@ enum ClaudeSetup {
         ("SessionEnd", "clear"),
     ]
 
-    static func command(binary: String, status: String) -> String {
-        "[ -n \"$SALTTY_SOCKET\" ] && '\(binary)' set-status \(status) || true"
+    // Through $SALTTY_BIN, so the hooks keep working wherever saltty is built, and do nothing outside it.
+    static func command(status: String) -> String {
+        #"[ -n "$SALTTY_BIN" ] && "$SALTTY_BIN/saltty" set-status \#(status) || true"#
     }
 
-    static func hooks(binary: String) -> [String: Any] {
+    static var hooks: [String: Any] {
         Dictionary(uniqueKeysWithValues: events.map { event, status in
-            (event, [["hooks": [["type": "command", "command": command(binary: binary, status: status)]]]])
+            (event, [["hooks": [["type": "command", "command": command(status: status)]]]])
         })
     }
 
-    // Adds our hooks next to the existing ones; entries already there are left alone.
-    static func merged(_ settings: [String: Any], binary: String) -> [String: Any] {
+    // `auto` makes panes only where Claude thinks it's in tmux: inside saltty's `claude()` wrapper, or real tmux.
+    static var additions: [String: Any] { ["hooks": hooks, "teammateMode": "auto"] }
+
+    // Adds our hooks next to the existing ones and drops saltty's older ones. A teammateMode already set is kept.
+    // A PATH in `env` replaces the shell's in every session, so saltty's folder goes in front of it.
+    static func merged(_ settings: [String: Any], bin: String) -> [String: Any] {
         var result = settings
         var all = settings["hooks"] as? [String: Any] ?? [:]
-        for (event, entries) in hooks(binary: binary) {
-            var list = all[event] as? [[String: Any]] ?? []
-            let ours = entries as! [[String: Any]]
-            for entry in ours where !list.contains(where: { NSDictionary(dictionary: $0).isEqual(entry) }) {
+        for (event, entries) in hooks {
+            var list = (all[event] as? [[String: Any]] ?? []).filter { !isOld($0) }
+            for entry in entries as! [[String: Any]] where !list.contains(where: { NSDictionary(dictionary: $0).isEqual(entry) }) {
                 list.append(entry)
             }
             all[event] = list
         }
         result["hooks"] = all
+        if result["teammateMode"] == nil { result["teammateMode"] = "auto" }
+        if var env = result["env"] as? [String: Any], let path = env["PATH"] as? String,
+           !path.split(separator: ":").contains(Substring(bin)) {
+            env["PATH"] = bin + ":" + path
+            result["env"] = env
+        }
         return result
+    }
+
+    // An entry from earlier saltty versions, which named the binary's path.
+    private static func isOld(_ entry: [String: Any]) -> Bool {
+        let commands = (entry["hooks"] as? [[String: Any]] ?? []).compactMap { $0["command"] as? String }
+        return !commands.isEmpty && commands.allSatisfy { $0.contains("$SALTTY_SOCKET") && $0.contains("set-status") }
+    }
+
+    // The new file's text, or why it can't be changed.
+    static func updated(_ text: String?, bin: String) -> Result<String, SetupError> {
+        var settings: [String: Any] = [:]
+        if let text, !text.isEmpty {
+            guard let parsed = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
+                return .failure(SetupError(text: "not a JSON object"))
+            }
+            settings = parsed
+        }
+        let merged = merged(settings, bin: bin)
+        // Unchanged settings keep their exact text.
+        if let text, NSDictionary(dictionary: merged).isEqual(settings) { return .success(text) }
+        return .success(json(merged) + "\n")
     }
 
     static func json(_ object: [String: Any]) -> String {
         let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         return data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }
+}
 
-    // Shows what it will add, asks, then writes. Returns an exit code.
-    static func run(settingsPath: String, binary: String, confirm: () -> Bool) -> Int32 {
-        var settings: [String: Any] = [:]
-        if let data = FileManager.default.contents(atPath: settingsPath) {
-            guard let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                FileHandle.standardError.write(Data("saltty: \(settingsPath) is not a JSON object; not touching it\n".utf8))
-                return 1
-            }
-            settings = parsed
+// ~/.zshrc: inside saltty only, saltty's commands first on PATH, and `claude` run as if inside tmux
+// so teammates become panes. saltty's `tmux` answers only when $TMUX is saltty's.
+enum ShellSetup {
+    static let marker = "# saltty: its commands on PATH, and Claude Code teammates as saltty panes"
+    static let snippet = """
+        \(marker)
+        if [[ -n $SALTTY_BIN ]]; then
+          path=($SALTTY_BIN $path)
+          claude() { TMUX="$SALTTY_SOCKET,0,0" TMUX_PANE="%$SALTTY_PANE_ID" CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 command claude "$@" }
+        fi
+        """
+
+    // nil when the current block is already there. Older saltty blocks are replaced.
+    static func added(to rc: String) -> String? {
+        guard !rc.contains(marker) else { return nil }
+        var lines = rc.components(separatedBy: "\n")
+        while let old = lines.firstIndex(where: { $0.hasPrefix("# saltty: ") }) {
+            let next = old + 1 < lines.count ? lines[old + 1] : ""
+            let end = next.hasPrefix("if ") ? (lines[old...].firstIndex(of: "fi") ?? old + 1) : old + 1
+            lines.removeSubrange(old...min(end, lines.count - 1))
         }
-        let updated = merged(settings, binary: binary)
-        if NSDictionary(dictionary: updated).isEqual(settings) {
-            print("Hooks already set up in \(settingsPath).")
-            return 0
-        }
-        print("Will add these hooks to \(settingsPath):\n")
-        print(json(["hooks": hooks(binary: binary)]))
-        print("\nOther settings are kept. Write the file? [y/N] ", terminator: "")
-        guard confirm() else {
-            print("Nothing written.")
-            return 1
-        }
-        do {
-            try FileManager.default.createDirectory(
-                atPath: (settingsPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-            try Data((json(updated) + "\n").utf8).write(to: URL(filePath: settingsPath), options: .atomic)
-        } catch {
-            FileHandle.standardError.write(Data("saltty: \(error)\n".utf8))
-            return 1
-        }
-        print("Done.")
-        return 0
+        let kept = lines.joined(separator: "\n")
+        return kept + (kept.isEmpty || kept.hasSuffix("\n") ? "" : "\n") + "\n" + snippet + "\n"
     }
+}
+
+private extension String {
+    var indented: String { components(separatedBy: "\n").map { "    " + $0 }.joined(separator: "\n") }
 }

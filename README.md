@@ -53,9 +53,17 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 
 Tabs in the top bar also take a click to switch and a double-click to rename. Tap ⌘ and pause to see the keys.
 
-### Agent state
+### Agents: `saltty setup`
 
-`Saltty setup claude` shows the Claude Code hooks it would add to `~/.claude/settings.json`, asks, then writes them. Tabs then show a dot: amber waiting, purple running, green done.
+Run `Saltty setup` once from a saltty pane. It lists every file it would change, shows what it adds, and writes only after you say yes. Running it again only adds what's missing.
+
+- **Every coding agent it finds** gets a `saltty` skill: Claude Code, Codex and others that read `~/.agents/skills`, Gemini CLI, opencode, Cursor, Copilot, Goose. The skill teaches the agent to check `saltty panes`, open pages in the browser pane, and test them.
+- **zsh**: inside saltty only, saltty's commands go first on PATH (`saltty`, `open`, `tmux`, all links in `~/.local/share/saltty/bin`), and a `claude()` wrapper makes Claude Code think it's in tmux. saltty's `tmux` answers only when `$TMUX` is saltty's, which only that wrapper sets; anywhere else it runs your real tmux. Likewise `open` only sends pages to saltty inside saltty.
+- **Claude Code**: hooks that put a dot on the tab (amber waiting, purple running, green done), and `"teammateMode": "auto"` (kept if you've set your own). If your settings set `env.PATH`, Claude uses that instead of your shell's PATH, so setup adds saltty's folder to the front of it.
+
+With that, Claude Code's [agent teams](https://code.claude.com/docs/en/agent-teams) open teammates as saltty panes, named after the teammate. Each teammate halves the pane it splits; Claude's layout requests are ignored for now, so many teammates make small panes.
+
+`saltty panes` lists the tab's panes (id, kind, name, position, cwd or url, which is focused, which is you), so an agent can choose where to put things.
 
 To do:
 
@@ -86,16 +94,39 @@ Tap ⌘, `f`: every URL, path, `file:line` and git hash in the tab's panes gets 
 | `⇧` + label | copy |
 | `esc` | cancel |
 
+### Browser pane
+
+`saltty browser open <url>` opens a web page in a pane beside the one you ran it from, or loads it in the tab's browser pane if there already is one; `--split <direction>` (with `--pane N`) opens a new one exactly there. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes it. Swipe for back and forward. The page is saved with the tab.
+
+Agents (or you) can drive it:
+
+| Command | Does |
+|---|---|
+| `saltty browser snapshot` | the page as text, controls labelled with refs like `[e3] button "Sign in"` |
+| `saltty browser click <ref or css>` | click, then wait for any page it loads |
+| `saltty browser fill <ref or css> <text>` | type into a field (works with React and friends) |
+| `saltty browser eval <js>` | run JavaScript, print the result |
+| `saltty browser console` | console output and page errors since the last call |
+| `saltty browser screenshot [file.png]` | save a PNG, print its path |
+| `saltty browser url` | the current address |
+
+`open <url>` in a saltty shell opens it there too: saltty's own `open` comes first on PATH (after `saltty setup`). Web addresses and `.html` files go to the pane; anything else, or any flag like `open -a Safari …`, goes to macOS `open`. So agents that open a page by habit, like Claude Code checking a dev server, show it beside them without being told. Turn it off with `open-in-pane = false`.
+
+`$BROWSER` in saltty panes points at it as well, so tools that honour it (`python -m webbrowser`, `gh browse`, many dev servers) open there too. A sign-in started through `open` or `$BROWSER` in a saltty shell opens in the pane, without your normal browser's cookies; use `open -a Safari <url>` (or `open-in-pane = false`) when you need them.
+
+A tab always keeps a terminal: closing its last terminal closes the tab, browser pane and all.
+
 ## Config
 
 Optional `~/.config/saltty/config`, read at launch, Ghostty-style:
 
 ```
 pane-edge = stop    # what h/j/k/l do at the edge: stop (default), wrap, or split
+open-in-pane = true # `open <url>` in saltty shells uses the browser pane (default), or false for your browser
 ```
 
 Terminal settings (fonts, colors, shell) stay in your Ghostty config. saltty ships default colors from its design; anything you set there wins.
 
 ## Status
 
-Early. Splits, tabs, copy mode, hints and the keys above work. See [PLAN.md](PLAN.md).
+Early. Splits, tabs, copy mode, hints, teammate panes, the browser pane and the keys above work. See [PLAN.md](PLAN.md).

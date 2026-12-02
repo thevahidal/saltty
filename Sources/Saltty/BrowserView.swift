@@ -1,0 +1,196 @@
+import AppKit
+import WebKit
+
+// A web page as a pane. Back and forward are trackpad swipes; there's no address bar.
+// Agents drive it with `saltty browser …` (see `perform`).
+final class BrowserView: NSView {
+    let id = PaneID.next()
+    let webView: FocusWebView
+    private var observers: [NSKeyValueObservation] = []
+    // Console output and page errors since the last `saltty browser console`.
+    private var consoleLines: [String] = []
+
+    init(url: URL) {
+        let config = WKWebViewConfiguration()
+        config.userContentController.addUserScript(
+            WKUserScript(source: BrowserScripts.console, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        webView = FocusWebView(frame: .zero, configuration: config)
+        super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+        config.userContentController.add(ConsoleHandler(self), name: "saltty")
+        webView.allowsBackForwardNavigationGestures = true
+        webView.autoresizingMask = [.width, .height]
+        webView.frame = bounds
+        addSubview(webView)
+        // Title and address show in the pane label and are saved with the tab.
+        observers = [
+            webView.observe(\.title) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
+            webView.observe(\.url) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
+        ]
+        load(url)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    // Local files may also read their folder, so a built site's CSS and scripts load.
+    func load(_ url: URL) {
+        if url.isFileURL {
+            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        } else {
+            webView.load(URLRequest(url: url))
+        }
+    }
+
+    var url: URL? { webView.url }
+
+    var label: String {
+        let title = webView.title ?? ""
+        return title.isEmpty ? webView.url?.host() ?? "browser" : title
+    }
+
+    private func changed() {
+        superview?.needsLayout = true
+        (superview as? PaneContainerView)?.onChange()
+    }
+
+    fileprivate func logged(_ level: String, _ text: String) {
+        consoleLines.append("[\(level)] \(text)")
+        if consoleLines.count > 500 { consoleLines.removeFirst(consoleLines.count - 500) }
+    }
+
+    // Calls back once the page stops loading, or after 15 seconds.
+    func whenLoaded(waited: Double = 0, _ then: @escaping @MainActor () -> Void) {
+        guard webView.isLoading, waited < 15 else { return then() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return then() }
+                self.whenLoaded(waited: waited + 0.1, then)
+            }
+        }
+    }
+
+    // MARK: Automation
+
+    // `args["action"]`: url, snapshot, click, fill, eval, screenshot, console.
+    func perform(_ args: [String: String], reply: @escaping @Sendable (Response) -> Void) {
+        let text = { (text: String) in reply(Response(ok: true, pane: self.id, text: text)) }
+        let fail = { (message: String) in reply(.failure(message)) }
+        switch args["action"] ?? "" {
+        case "url":
+            text(url?.absoluteString ?? "")
+        case "console":
+            text(consoleLines.isEmpty ? "(no console output)" : consoleLines.joined(separator: "\n"))
+            consoleLines = []
+        case "snapshot":
+            run(BrowserScripts.snapshot, [:], text, fail)
+        case "click":
+            // A click may start loading a page; answer once it has loaded.
+            run(BrowserScripts.click, ["target": args["target"] ?? ""], { result in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    MainActor.assumeIsolated { self.whenLoaded { text(result) } }
+                }
+            }, fail)
+        case "fill":
+            run(BrowserScripts.fill, ["target": args["target"] ?? "", "text": args["text"] ?? ""], text, fail)
+        case "eval":
+            // As an expression first, so `document.title` works; then as statements with their own `return`.
+            let code = args["code"] ?? ""
+            run("return (\n\(code)\n);", [:], text) { _ in self.run(code, [:], text, fail) }
+        case "screenshot":
+            screenshot(to: args["path"], text, fail)
+        default:
+            fail("unknown browser action \(args["action"] ?? "")")
+        }
+    }
+
+    private func run(
+        _ body: String, _ arguments: [String: Any],
+        _ done: @escaping @MainActor (String) -> Void, _ fail: @escaping @MainActor (String) -> Void
+    ) {
+        whenLoaded {
+            self.webView.callAsyncJavaScript(body, arguments: arguments, in: nil, in: .page) { result in
+                MainActor.assumeIsolated {
+                    switch result {
+                    case .success(let value): done(Self.string(value))
+                    case .failure(let error):
+                        let info = (error as NSError).userInfo
+                        fail(info["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription)
+                    }
+                }
+            }
+        }
+    }
+
+    private static func string(_ value: Any?) -> String {
+        switch value {
+        case nil, is NSNull: "undefined"
+        case let text as String: text
+        case let number as NSNumber: number.stringValue
+        case let object?:
+            (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]))
+                .map { String(decoding: $0, as: UTF8.self) } ?? "\(object)"
+        }
+    }
+
+    private func screenshot(to path: String?, _ done: @escaping @MainActor (String) -> Void, _ fail: @escaping @MainActor (String) -> Void) {
+        let path = path ?? NSTemporaryDirectory() + "saltty-browser-\(id)-\(Int(Date().timeIntervalSince1970)).png"
+        whenLoaded {
+            self.webView.takeSnapshot(with: nil) { image, error in
+                MainActor.assumeIsolated {
+                    guard let image, let tiff = image.tiffRepresentation,
+                          let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+                        return fail("screenshot failed: \(error?.localizedDescription ?? "no image")")
+                    }
+                    do {
+                        try png.write(to: URL(filePath: path))
+                        done(path)
+                    } catch {
+                        fail("can't write \(path): \(error.localizedDescription)")
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The page's console script posts here. Weak, so the web view doesn't keep the pane alive.
+private final class ConsoleHandler: NSObject, WKScriptMessageHandler {
+    weak var browser: BrowserView?
+
+    init(_ browser: BrowserView) { self.browser = browser }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any] else { return }
+        MainActor.assumeIsolated {
+            browser?.logged(body["level"] as? String ?? "log", body["text"] as? String ?? "")
+        }
+    }
+}
+
+// Tells the tab when it gains or loses focus, so the focus line moves. Also takes the edit keys,
+// since saltty has no Edit menu to route them.
+final class FocusWebView: WKWebView {
+    override func becomeFirstResponder() -> Bool {
+        defer { superview?.superview?.needsLayout = true }
+        return super.becomeFirstResponder()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        defer { superview?.superview?.needsLayout = true }
+        return super.resignFirstResponder()
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command else {
+            return super.performKeyEquivalent(with: event)
+        }
+        let action: Selector? = switch event.charactersIgnoringModifiers {
+        case "c": #selector(NSText.copy(_:))
+        case "v": #selector(NSText.paste(_:))
+        case "x": #selector(NSText.cut(_:))
+        case "a": #selector(NSText.selectAll(_:))
+        default: nil
+        }
+        if let action, NSApp.sendAction(action, to: nil, from: self) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+}
