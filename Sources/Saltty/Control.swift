@@ -2,6 +2,29 @@ import AppKit
 
 enum PaneStatus: String {
     case running, waiting, done
+
+    var urgency: Int {
+        switch self {
+        case .waiting: 3
+        case .running: 2
+        case .done: 1
+        }
+    }
+
+    var color: NSColor {
+        switch self {
+        case .waiting: Theme.accent
+        case .running: Theme.prefix
+        case .done: Theme.done
+        }
+    }
+}
+
+// The first waiting pane after `index` (wrapping around, `index` itself last), or nil.
+func nextWaiting(in statuses: [PaneStatus?], after index: Int) -> Int? {
+    let count = statuses.count
+    guard count > 0 else { return nil }
+    return (1...count).lazy.map { (index + $0 + count) % count }.first { statuses[$0] == .waiting }
 }
 
 extension WindowView {

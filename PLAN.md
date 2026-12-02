@@ -74,7 +74,7 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - CLI on top, as subcommands of the app binary (`Saltty <cmd>`; a separate `saltty` can't share a name with it on macOS): `notify`, `set-status`, `split`, `send-keys`.
 - `notify` uses `osascript` until saltty is a `.app` bundle.
 
-## 7. Agent state
+## 7. Agent state ✓
 
 - Claude Code hooks call `saltty set-status`: running, waiting for you, done.
 - State dots on tabs.

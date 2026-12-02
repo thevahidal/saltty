@@ -11,6 +11,7 @@ final class WindowView: NSView {
     // Every tab stays in the view tree; only the current one is visible.
     private(set) var tabs: [PaneContainerView] = []
     private var current = 0
+    private weak var jumpedFrom: TerminalView?
     private var leader = LeaderController()
     // Keys saltty ate, so their keyUp and auto-repeats don't reach the terminal.
     private var swallowed: Set<UInt16> = []
@@ -135,6 +136,12 @@ final class WindowView: NSView {
         refreshBar()
     }
 
+    private func focus(_ pane: TerminalView) {
+        guard let index = tabs.firstIndex(where: { $0 === pane.superview }) else { return }
+        show(index)
+        window?.makeFirstResponder(pane)
+    }
+
     private func remove(_ tab: PaneContainerView) {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         let wasCurrent = index == current
@@ -226,7 +233,7 @@ final class WindowView: NSView {
         guard !tabs.isEmpty else { return }
         scheduleSave()
         bar.show(
-            tabs: tabs.map { (name(of: $0), $0.pinnedFile != nil) },
+            tabs: tabs.map { (name(of: $0), $0.pinnedFile != nil, $0.status) },
             current: current,
             branch: (panes.focused ?? panes.mainPane).pwd.flatMap(gitBranch)
         )
@@ -293,6 +300,17 @@ final class WindowView: NSView {
         case .close: panes.closeFocused()
         case .newTab: addTab(parent: (panes.focused ?? panes.mainPane).surface)
         case .goToTab(let number): show(number - 1)
+        case .nextWaiting:
+            let all = tabs.flatMap(\.panes)
+            let from = panes.focused ?? panes.mainPane
+            let start = all.firstIndex { $0 === from } ?? -1
+            guard let next = nextWaiting(in: all.map(\.status), after: start) else { break }
+            jumpedFrom = from
+            focus(all[next])
+        case .jumpBack:
+            guard let back = jumpedFrom else { break }
+            jumpedFrom = panes.focused
+            focus(back)
         case .renameTab:
             // After the key event finishes, so the modal alert doesn't run inside the monitor.
             let index = current
@@ -385,7 +403,7 @@ final class TopBar: NSView {
         }
     }
 
-    func show(tabs items: [(name: String, pinned: Bool)], current: Int, branch: String?) {
+    func show(tabs items: [(name: String, pinned: Bool, status: PaneStatus?)], current: Int, branch: String?) {
         while tabs.count < items.count {
             let tab = TabView()
             let index = tabs.count
@@ -398,7 +416,7 @@ final class TopBar: NSView {
             tabs.removeLast().removeFromSuperview()
         }
         for (i, tab) in tabs.enumerated() {
-            tab.set(number: i + 1, name: items[i].name, pinned: items[i].pinned, current: i == current)
+            tab.set(number: i + 1, name: items[i].name, pinned: items[i].pinned, status: items[i].status, current: i == current)
         }
         self.branch.stringValue = branch ?? ""
         self.branch.isHidden = branch == nil
@@ -436,6 +454,7 @@ final class TabView: NSView {
     private let number = NSTextField(labelWithString: "")
     private let name = NSTextField(labelWithString: "")
     private let pin = NSImageView()
+    private let dot = NSView()
     var onClick: () -> Void = {}
     var onDoubleClick: () -> Void = {}
 
@@ -450,6 +469,9 @@ final class TabView: NSView {
         pin.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "pinned")?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .regular))
         addSubview(pin)
+        dot.wantsLayer = true
+        dot.layer?.cornerRadius = 3
+        addSubview(dot)
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
@@ -461,10 +483,12 @@ final class TabView: NSView {
         if event.clickCount == 2 { onDoubleClick() } else { onClick() }
     }
 
-    func set(number n: Int, name text: String, pinned: Bool, current: Bool) {
+    func set(number n: Int, name text: String, pinned: Bool, status: PaneStatus?, current: Bool) {
         number.stringValue = "\(n)"
         name.stringValue = text
         pin.isHidden = !pinned
+        dot.isHidden = status == nil
+        dot.layer?.backgroundColor = status?.color.cgColor
         pin.contentTintColor = current ? Theme.accent : Theme.faint
         number.font = .monospacedSystemFont(ofSize: 11, weight: current ? .bold : .regular)
         number.textColor = current ? Theme.accent : Theme.faint
@@ -477,7 +501,7 @@ final class TabView: NSView {
     override var fittingSize: NSSize {
         number.sizeToFit()
         name.sizeToFit()
-        return NSSize(width: 10 + number.frame.width + 8 + name.frame.width + pinWidth + 10, height: 26)
+        return NSSize(width: 10 + number.frame.width + 8 + name.frame.width + dotWidth + pinWidth + 10, height: 26)
     }
 
     override func layout() {
@@ -487,8 +511,11 @@ final class TabView: NSView {
         number.setFrameOrigin(NSPoint(x: 10, y: (bounds.height - number.frame.height) / 2))
         name.setFrameOrigin(NSPoint(x: number.frame.maxX + 8, y: (bounds.height - name.frame.height) / 2))
         let icon = pin.image?.size ?? .zero
-        pin.frame = NSRect(x: name.frame.maxX + 6, y: (bounds.height - icon.height) / 2, width: icon.width, height: icon.height)
+        dot.frame = NSRect(x: name.frame.maxX + 6, y: (bounds.height - 6) / 2, width: 6, height: 6)
+        pin.frame = NSRect(x: name.frame.maxX + dotWidth + 6, y: (bounds.height - icon.height) / 2, width: icon.width, height: icon.height)
     }
+
+    private var dotWidth: CGFloat { dot.isHidden ? 0 : 12 }
 
     // Room for the pin icon, only while pinned.
     private var pinWidth: CGFloat { pin.isHidden ? 0 : 6 + (pin.image?.size.width ?? 0) }

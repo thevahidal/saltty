@@ -10,10 +10,12 @@ enum CLI {
           notify <title> [body]
           split <left|right|up|down> [--pane N] [--cwd DIR] [--focus] [-- command...]
           send-keys [--pane N] [--enter] <text>
+          setup claude    add Claude Code hooks that report agent state (asks first)
         """
 
     // Returns an exit code, or nil when the arguments aren't a CLI command and the app should start.
     static func run(_ args: [String], environment: [String: String] = ProcessInfo.processInfo.environment) -> Int32? {
+        if args.first == "setup" { return setup(Array(args.dropFirst())) }
         guard let first = args.first, commands.contains(first) else { return nil }
         guard let socket = environment["SALTTY_SOCKET"] else { return fail("not running inside saltty") }
         let pane = environment["SALTTY_PANE_ID"].flatMap { Int($0) }
@@ -23,6 +25,15 @@ enum CLI {
         guard response.ok else { return fail(response.error ?? "failed") }
         if request.cmd == "split", let id = response.pane { print(id) }
         return 0
+    }
+
+    private static func setup(_ args: [String]) -> Int32 {
+        guard args == ["claude"] else { return fail("usage: Saltty setup claude") }
+        let path = NSHomeDirectory() + "/.claude/settings.json"
+        let binary = Bundle.main.executablePath ?? CommandLine.arguments[0]
+        return ClaudeSetup.run(settingsPath: path, binary: binary) {
+            readLine()?.lowercased().hasPrefix("y") == true
+        }
     }
 
     struct ParseError: Error, CustomStringConvertible {
