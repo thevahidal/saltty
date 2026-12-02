@@ -2,7 +2,7 @@ import Foundation
 
 // `Saltty <command>` talks to the running app through the socket and exits; it never starts the UI.
 enum CLI {
-    static let commands = ["ping", "set-status", "notify", "split", "send-keys", "browser", "panes"]
+    static let commands = ["ping", "set-status", "notify", "split", "send-keys", "browser", "panes", "worktrees"]
 
     static let usage = """
         usage: Saltty <command>
@@ -11,6 +11,7 @@ enum CLI {
           split <left|right|up|down> [--pane N] [--cwd DIR] [--focus] [-- command...]
           send-keys [--pane N] [--enter] <text>
           panes                       this tab's panes: id, kind, name, place, cwd or url
+          worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status
           browser open <url> [--split left|right|up|down] [--pane N]
                                       load in the tab's browser pane, or with --split a new one beside pane N
           browser snapshot            the page as text, with refs for click and fill

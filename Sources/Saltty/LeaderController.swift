@@ -13,6 +13,7 @@ enum LeaderAction {
     case pinTab
     case nextWaiting
     case jumpBack
+    case worktrees
 }
 
 // saltty's keys: hold ⌘ and type, or tap ⌘ alone and then type. Same letters both ways.
@@ -89,6 +90,7 @@ struct LeaderController {
         case "a" where !held: return .perform(.nextWaiting)
         case "o" where !held: return .perform(.jumpBack)
         case "f" where !held: return .perform(.hints)
+        case "d" where !held: return .perform(.worktrees)
         default: return nil
         }
         return .eat
@@ -109,6 +111,7 @@ struct LeaderController {
             Hint(key: "p", action: "pin tab"),
             Hint(key: "a", action: "next waiting agent"),
             Hint(key: "o", action: "back"),
+            Hint(key: "d", action: "worktrees"),
             Hint(key: "s", action: "+split"),
             Hint(key: "g", action: "+go to pane"),
         ]

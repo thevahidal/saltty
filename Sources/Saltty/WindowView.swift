@@ -19,6 +19,7 @@ final class WindowView: NSView {
     // The wait state the which-key panel was last scheduled or shown for.
     private var whichKeyFor = LeaderController.Waiting.none
     private var hintMode: HintMode?
+    private var picker: WorktreePicker?
     private var quitHint: NSView?
 
     var panes: PaneContainerView { tabs[current] }
@@ -89,6 +90,10 @@ final class WindowView: NSView {
         let width = min(880, area.width - 32)
         let height = whichKey.preferredHeight
         whichKey.frame = NSRect(x: area.midX - width / 2, y: area.maxY - 16 - height, width: width, height: height)
+        if let picker {
+            let height = picker.preferredHeight
+            picker.frame = NSRect(x: area.midX - width / 2, y: area.maxY - 16 - height, width: width, height: height)
+        }
     }
 
     // First ⌘Q shows a hint; a second one while it is up quits.
@@ -127,7 +132,7 @@ final class WindowView: NSView {
         }
     }
 
-    private func addTab(parent: ghostty_surface_t? = nil, spec: TabSpec? = nil, pinnedFile: String? = nil) {
+    func addTab(parent: ghostty_surface_t? = nil, spec: TabSpec? = nil, pinnedFile: String? = nil) {
         let tab = PaneContainerView(app: app, parent: parent, spec: spec)
         tab.pinnedFile = pinnedFile
         tab.onChange = { [weak self] in self?.refreshBar() }
@@ -143,6 +148,7 @@ final class WindowView: NSView {
     private func show(_ index: Int) {
         guard tabs.indices.contains(index) else { return }
         if hintMode != nil { endHints() }
+        endWorktrees()
         current = index
         for (i, tab) in tabs.enumerated() {
             tab.isHidden = i != index
@@ -244,7 +250,7 @@ final class WindowView: NSView {
         refreshBar()
     }
 
-    private func name(of tab: PaneContainerView) -> String {
+    func name(of tab: PaneContainerView) -> String {
         tab.customName
             ?? tab.mainPane.pwd.map { ($0 as NSString).lastPathComponent }
             ?? "~"
@@ -275,6 +281,12 @@ final class WindowView: NSView {
         case .keyUp:
             return swallowed.remove(event.keyCode) == nil ? event : nil
         case .keyDown:
+            if let picker, leader.waiting == .none, !mods.contains(.command) {
+                worktreeKey(picker, event.characters ?? "")
+                refreshWaiting()
+                swallowed.insert(event.keyCode)
+                return nil
+            }
             // So do hints.
             if hintMode != nil, leader.waiting == .none, !mods.contains(.command) {
                 hintKey(event.characters ?? "")
@@ -315,6 +327,7 @@ final class WindowView: NSView {
         // Any saltty key leaves copy mode and hints first.
         panes.copyMode = nil
         if hintMode != nil { endHints() }
+        endWorktrees()
         switch action {
         case .focus(let direction): panes.focus(direction, atEdge: settings.paneEdge)
         case .split(let direction): panes.split(direction)
@@ -339,6 +352,7 @@ final class WindowView: NSView {
             DispatchQueue.main.async { [weak self] in self?.rename(index) }
         case .copyMode: panes.copyMode = panes.focused.flatMap(CopyModeView.init)
         case .hints: startHints()
+        case .worktrees: startWorktrees()
         case .pinTab:
             let index = current
             DispatchQueue.main.async { [weak self] in self?.togglePin(index) }
@@ -347,7 +361,7 @@ final class WindowView: NSView {
 
     private var mode: String? {
         switch leader.waiting {
-        case .none: hintMode != nil ? "HINT" : panes.copyMode == nil ? nil : "COPY"
+        case .none: picker != nil ? "TREE" : hintMode != nil ? "HINT" : panes.copyMode == nil ? nil : "COPY"
         case .leader: "LEADER"
         case .split: "SPLIT"
         case .go: "GO"
@@ -361,6 +375,75 @@ final class WindowView: NSView {
         guard count > 0 else { return "no targets" }
         let inPanes = hintMode.panes.filter { !$0.isEmpty }.count
         return "\(count) \(count == 1 ? "target" : "targets") in \(inPanes) \(inPanes == 1 ? "pane" : "panes")"
+    }
+
+    // MARK: Worktrees
+
+    private func startWorktrees() {
+        guard let dir = (panes.focused ?? panes.mainPane).pwd else { return }
+        let view = WorktreePicker()
+        addSubview(view)
+        picker = view
+        needsLayout = true
+        reloadWorktrees(in: dir)
+    }
+
+    private func endWorktrees() {
+        picker?.removeFromSuperview()
+        picker = nil
+    }
+
+    // Git runs off the main thread; the list can be slow with many worktrees.
+    private func reloadWorktrees(in dir: String) {
+        DispatchQueue.global().async { [weak self] in
+            let list = listWorktrees(in: dir)
+            DispatchQueue.main.async {
+                guard let self, let picker = self.picker else { return }
+                guard let list else { return self.endWorktrees() }
+                picker.show(list.map { WorktreeRow(worktree: $0, tabs: self.openTabs(in: $0, of: list)) })
+                self.needsLayout = true
+            }
+        }
+    }
+
+    private func worktreeKey(_ picker: WorktreePicker, _ key: String) {
+        switch picker.key(key) {
+        case .stay: break
+        case .close: endWorktrees()
+        case .open(let row):
+            endWorktrees()
+            if let tab = row.tabs.first, let index = tabs.firstIndex(where: { $0 === tab }) {
+                show(index)
+            } else {
+                addTab(spec: TabSpec(name: nil, layout: .pane(cwd: row.worktree.path, command: nil)))
+            }
+        case .remove(let row): removeWorktree(row, picker: picker)
+        }
+    }
+
+    private func removeWorktree(_ row: WorktreeRow, picker: WorktreePicker) {
+        guard let main = picker.rows.first(where: \.worktree.isMain)?.worktree else { return }
+        if row.worktree.isMain { return picker.message = "the main worktree stays" }
+        if !row.tabs.isEmpty { return picker.message = "close its tab first" }
+        // After the key event finishes, so the modal alert doesn't run inside the monitor.
+        DispatchQueue.main.async { [weak self, weak picker] in
+            let alert = NSAlert()
+            alert.messageText = "Remove worktree \(row.worktree.branch ?? "(detached)")?"
+            alert.informativeText = row.worktree.path + (row.worktree.dirty ? "\nIt has uncommitted changes, so git will refuse." : "")
+            alert.addButton(withTitle: "Remove")
+            alert.addButton(withTitle: "Cancel")
+            let confirmed = alert.runModal() == .alertFirstButtonReturn
+            self?.panes.restoreFocus()
+            guard confirmed else { return }
+            DispatchQueue.global().async {
+                let error = Saltty.removeWorktree(row.worktree, from: main)
+                DispatchQueue.main.async {
+                    guard let self, let picker, self.picker === picker else { return }
+                    picker.message = error
+                    self.reloadWorktrees(in: main.path)
+                }
+            }
+        }
     }
 
     // MARK: Hints

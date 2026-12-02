@@ -19,3 +19,12 @@ import Testing
         return
     }
 }
+
+@Test func dOpensWorktreesOnlyAfterATap() {
+    var held = LeaderController()
+    guard case .pass = held.key("d", cmdOnly: true) else { Issue.record("held ⌘d should pass"); return }
+    var tapped = LeaderController()
+    tapped.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
+    tapped.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
+    guard case .perform(.worktrees) = tapped.key("d", cmdOnly: false) else { Issue.record("tap d should open worktrees"); return }
+}

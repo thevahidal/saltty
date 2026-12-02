@@ -50,6 +50,7 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `f` (tap only) | hints: label URLs, paths and git hashes |
 | `a` (tap only) | jump to the next agent waiting for you |
 | `o` (tap only) | jump back to where you were |
+| `d` (tap only) | worktrees: `j k` move, `⏎` or `1–9` open its tab (or a new one), `x` remove |
 
 Tabs in the top bar also take a click to switch and a double-click to rename. Tap ⌘ and pause to see the keys.
 
@@ -63,7 +64,9 @@ Run `Saltty setup` once from a saltty pane. It lists every file it would change,
 
 With that, Claude Code's [agent teams](https://code.claude.com/docs/en/agent-teams) open teammates as saltty panes, named after the teammate. Each teammate halves the pane it splits; Claude's layout requests are ignored for now, so many teammates make small panes.
 
-`saltty panes` lists the tab's panes (id, kind, name, position, cwd or url, which is focused, which is you), so an agent can choose where to put things.
+`saltty panes` lists the tab's panes (id, kind, name, position, cwd or url, which is focused, which is you), so an agent can choose where to put things. `saltty worktrees` lists the repo's worktrees (branch, clean or dirty, open tab and agent status).
+
+The worktree list (`⌘ d`) tags a worktree `stale` when its remote branch is gone, or its branch is merged into main and has moved on from it. `x` removes one after a confirm, never the main worktree, one with a tab open, or one git refuses (uncommitted changes). A branch fast-forwarded into main looks like a fresh one, so it isn't tagged.
 
 To do:
 

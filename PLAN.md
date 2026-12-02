@@ -113,6 +113,13 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - URLs, paths and `file:line` in terminal output are clickable (⌘-click), underline and show the target on hover, and open: URLs in the browser, paths in the default app or editor.
 - Shares its detection with hint mode (step 8).
 
+## Worktrees ✓
+
+- `saltty worktrees`: the repo's worktrees with branch, clean or dirty, the open tab and its agent status. ✓
+- Tap ⌘, `d`: a list with agent dots. Return or `1–9` jumps to the worktree's tab, or opens a tab in its folder. ✓
+- Stale tag (remote branch gone, or merged into main and moved on) and `x` to remove one with a confirm. Refuses the main worktree, one with a tab open, and a dirty one. ✓
+- Git runs off the main thread for the list, but `saltty worktrees` still runs it on the main thread.
+
 ## Previews
 
 Panes that show what agents make, next to them. Each is a pane kind like the browser pane, opened by `saltty` commands and by `open`.
@@ -129,7 +136,6 @@ Cover most of what the Claude desktop app gives an agent session, with saltty pa
 ## Later
 
 - Project switcher (`⌘P`) with saved layouts and worktree-per-task.
-- Git worktrees: agents create many, so think about how saltty shows them (tab or pane per worktree, branch in the bar) and cleans up the stale ones.
 - Keyboard navigation in browser panes, Vimium-style: hint labels on links (like hint mode), `j k` scroll, `H L` back and forward, `o` open a URL, `/` find. Also an address bar.
 - Relayout panes: rebalance splits, resize with keys, preset layouts (main + stack, tiled). Then the tmux shim can honour Claude's `select-layout` and `resize-pane`.
 - `ctrl+hjkl` across Neovim and saltty splits.

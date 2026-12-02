@@ -55,3 +55,7 @@ import Testing
     #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "fill", "e4"], pane: 1) }
     #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "snapshot", "x"], pane: 1) }
 }
+
+@Test func worktreesParses() throws {
+    #expect(try CLI.parse(["worktrees"], pane: 1) == Request(cmd: "worktrees", pane: 1))
+}
