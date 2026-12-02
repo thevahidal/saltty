@@ -166,7 +166,9 @@ final class GhosttyApp {
     nonisolated private static func perform(_ target: ghostty_target_s, _ action: ghostty_action_s) -> Bool {
         switch action.tag {
         case GHOSTTY_ACTION_QUIT:
-            DispatchQueue.main.async { NSApp.terminate(nil) }
+            DispatchQueue.main.async {
+                if let view = NSApp.windows.first?.contentView as? WindowView { view.requestQuit() } else { NSApp.terminate(nil) }
+            }
             return true
         case GHOSTTY_ACTION_SET_TITLE:
             guard let ptr = action.action.set_title.title else { return false }
