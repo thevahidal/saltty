@@ -8,7 +8,7 @@ enum Skill {
 
         # saltty
 
-        You are inside saltty, a terminal with split panes, when `$TERM_PROGRAM` is `saltty`. The `saltty` command is on PATH there and acts on the pane you run in.
+        You are inside saltty, a terminal with split panes, when `$TERM_PROGRAM` is `saltty`. The `saltty` command acts on the pane you run in. If `saltty` isn't on PATH (a shell started before `saltty setup`), run `"$SALTTY_BIN/saltty"` instead: `$SALTTY_BIN` is set in every saltty pane.
 
         ## See the layout first
 

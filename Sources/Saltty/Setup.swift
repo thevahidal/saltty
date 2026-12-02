@@ -77,7 +77,7 @@ enum Setup {
                 return 1
             }
         }
-        print("Done. Open a new saltty pane for the shell changes to take effect.")
+        print("Done. Shells already open don't have the zsh changes yet: run `exec zsh` in them, or open a new pane.")
         return 0
     }
 }
