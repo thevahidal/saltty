@@ -5,6 +5,8 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 switch (CommandLine.arguments[0] as NSString).lastPathComponent {
 case "tmux": exit(Tmux.run(arguments))
 case "saltty-browser": exit(CLI.run(["browser", "open"] + arguments.prefix(1)) ?? 1)
+// The lowercase link on PATH is only ever the CLI; it never starts a second app.
+case "saltty": exit(CLI.run(arguments) ?? CLI.usageFailure())
 default: break
 }
 if let code = CLI.run(arguments) { exit(code) }
@@ -64,7 +66,7 @@ window.backgroundColor = Theme.window
 let content = WindowView(app: GhosttyApp.shared.app)
 window.contentView = content
 content.panes.restoreFocus()
-control.start { request in MainActor.assumeIsolated { content.handleControl(request) } }
+control.start { request, reply in MainActor.assumeIsolated { content.handleControl(request, reply: reply) } }
 window.center()
 window.makeKeyAndOrderFront(nil)
 

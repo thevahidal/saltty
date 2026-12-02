@@ -196,13 +196,48 @@ final class PaneContainerView: NSView {
         return pane
     }
 
-    // Reuses this tab's browser pane, or opens one right of `target` without taking focus.
-    func openBrowser(_ url: URL, beside target: NSView) {
-        if let browser = tree.panes.lazy.compactMap({ $0 as? BrowserView }).first {
+    // Reuses this tab's browser pane unless `split` asks for a new one; never takes focus.
+    @discardableResult
+    func openBrowser(_ url: URL, beside target: NSView, split: Direction? = nil) -> BrowserView {
+        if split == nil, let browser = tree.panes.lazy.compactMap({ $0 as? BrowserView }).first {
             browser.load(url)
-        } else {
-            insert(BrowserView(url: url), beside: target, .right, focus: false)
+            return browser
         }
+        let browser = BrowserView(url: url)
+        insert(browser, beside: target, split ?? .right, focus: false)
+        return browser
+    }
+
+    static func id(of pane: NSView) -> Int? {
+        (pane as? TerminalView)?.id ?? (pane as? BrowserView)?.id
+    }
+
+    // For `saltty panes`: one line per pane in `g`+number order, so an agent can pick where to put things.
+    func describe(caller: NSView?) -> String {
+        let focused = focusedPane
+        let size = bounds.size
+        let lines = tree.frames(in: bounds, gap: gap).map { pane, frame in
+            func percent(_ value: CGFloat, _ total: CGFloat) -> String { "\(Int((value / max(total, 1) * 100).rounded()))%" }
+            var parts = ["%\(Self.id(of: pane) ?? 0)"]
+            if let terminal = pane as? TerminalView {
+                parts += ["terminal", "\"\(terminal.title ?? terminal.processName ?? "")\""]
+            } else if let browser = pane as? BrowserView {
+                parts += ["browser", "\"\(browser.label)\""]
+            }
+            parts += [
+                "x=\(percent(frame.minX, size.width))", "y=\(percent(frame.minY, size.height))",
+                "w=\(percent(frame.width, size.width))", "h=\(percent(frame.height, size.height))",
+            ]
+            if let terminal = pane as? TerminalView {
+                if let pwd = terminal.pwd { parts.append("cwd=\(pwd)") }
+                if let status = terminal.status { parts.append("status=\(status.rawValue)") }
+            }
+            if let url = (pane as? BrowserView)?.url { parts.append("url=\(url.absoluteString)") }
+            if pane === focused { parts.append("focused") }
+            if pane === caller { parts.append("you") }
+            return parts.joined(separator: " ")
+        }
+        return (["tab @\(id) \"\(customName ?? mainPane.pwd.map { ($0 as NSString).lastPathComponent } ?? "~")\""] + lines).joined(separator: "\n")
     }
 
     private func insert(_ pane: NSView, beside target: NSView, _ direction: Direction, focus: Bool) {

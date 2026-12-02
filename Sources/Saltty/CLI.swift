@@ -2,7 +2,7 @@ import Foundation
 
 // `Saltty <command>` talks to the running app through the socket and exits; it never starts the UI.
 enum CLI {
-    static let commands = ["ping", "set-status", "notify", "split", "send-keys", "browser"]
+    static let commands = ["ping", "set-status", "notify", "split", "send-keys", "browser", "panes"]
 
     static let usage = """
         usage: Saltty <command>
@@ -10,9 +10,15 @@ enum CLI {
           notify <title> [body]
           split <left|right|up|down> [--pane N] [--cwd DIR] [--focus] [-- command...]
           send-keys [--pane N] [--enter] <text>
-          browser open <url> [--pane N]   open in this tab's browser pane, or a new one
-          setup claude    add Claude Code hooks that report agent state, and a zsh wrapper
-                          so agent teammates open as panes (asks before each)
+          panes                       this tab's panes: id, kind, name, place, cwd or url
+          browser open <url> [--split left|right|up|down] [--pane N]
+                                      load in the tab's browser pane, or with --split a new one beside pane N
+          browser snapshot            the page as text, with refs for click and fill
+          browser click <ref|css>     browser fill <ref|css> <text>
+          browser eval <js>           browser screenshot [file.png]
+          browser console             browser url
+          setup                       show, then write: agent skill, Claude Code hooks and teammate
+                                      panes, and `saltty` on PATH in saltty shells (asks first)
         """
 
     // Returns an exit code, or nil when the arguments aren't a CLI command and the app should start.
@@ -26,18 +32,14 @@ enum CLI {
         guard let response = send(request, to: socket) else { return fail("cannot reach saltty at \(socket)") }
         guard response.ok else { return fail(response.error ?? "failed") }
         if request.cmd == "split", let id = response.pane { print(id) }
+        if let text = response.text { print(text) }
         return 0
     }
 
+    // `setup claude` is the older name; setup now covers every agent it finds.
     private static func setup(_ args: [String]) -> Int32 {
-        guard args == ["claude"] else { return fail("usage: Saltty setup claude") }
-        let path = NSHomeDirectory() + "/.claude/settings.json"
-        let binary = Bundle.main.executablePath ?? CommandLine.arguments[0]
-        let ask = { readLine()?.lowercased().hasPrefix("y") == true }
-        let hooks = ClaudeSetup.run(settingsPath: path, binary: binary, confirm: ask)
-        print()
-        let wrapper = ShellSetup.run(rcPath: NSHomeDirectory() + "/.zshrc", confirm: ask)
-        return max(hooks, wrapper)
+        guard args.isEmpty || args == ["claude"] else { return fail("usage: saltty setup") }
+        return Setup.run { readLine()?.lowercased().hasPrefix("y") == true }
     }
 
     struct ParseError: Error, CustomStringConvertible {
@@ -61,6 +63,9 @@ enum CLI {
                 request.args["cwd"] = value
             case "--focus": request.args["focus"] = "1"
             case "--enter": request.args["enter"] = "1"
+            case "--split":
+                guard let value = rest.popFirst() else { throw ParseError(description: "--split needs a direction") }
+                request.args["split"] = value
             default: positional.append(arg)
             }
         }
@@ -81,14 +86,44 @@ enum CLI {
             guard positional.count == 1 else { throw ParseError(description: "send-keys needs the text") }
             request.args["text"] = positional[0]
         case "browser":
-            guard positional.count == 2, positional[0] == "open", let url = browserURL(positional[1]) else {
-                throw ParseError(description: "browser open needs a URL")
-            }
-            request.args["url"] = url.absoluteString
+            try parseBrowser(positional, into: &request)
         default:
             break
         }
         return request
+    }
+
+    private static func parseBrowser(_ words: [String], into request: inout Request) throws {
+        guard let action = words.first else { throw ParseError(description: "browser needs an action") }
+        let rest = Array(words.dropFirst())
+        request.args["action"] = action
+        func need(_ count: Int, _ what: String) throws {
+            guard rest.count == count else { throw ParseError(description: "browser \(action) needs \(what)") }
+        }
+        switch action {
+        case "open":
+            try need(1, "a URL")
+            guard let url = browserURL(rest[0]) else { throw ParseError(description: "not a URL: \(rest[0])") }
+            request.args["url"] = url.absoluteString
+        case "url", "snapshot", "console":
+            try need(0, "nothing else")
+        case "click":
+            try need(1, "a ref or CSS selector")
+            request.args["target"] = rest[0]
+        case "fill":
+            try need(2, "a ref or CSS selector, and the text")
+            (request.args["target"], request.args["text"]) = (rest[0], rest[1])
+        case "eval":
+            try need(1, "the JavaScript, quoted")
+            request.args["code"] = rest[0]
+        case "screenshot":
+            guard rest.count <= 1 else { throw ParseError(description: "browser screenshot takes one file at most") }
+            if let path = rest.first {
+                request.args["path"] = URL(filePath: path, relativeTo: URL(filePath: FileManager.default.currentDirectoryPath)).path
+            }
+        default:
+            throw ParseError(description: "unknown browser action \(action)")
+        }
     }
 
     // `example.com` gets https, `localhost:3000` gets http; anything with a scheme is kept.
@@ -97,6 +132,8 @@ enum CLI {
         let local = text.hasPrefix("localhost") || text.hasPrefix("127.0.0.1")
         return URL(string: (local ? "http://" : "https://") + text)
     }
+
+    static func usageFailure() -> Int32 { fail(usage) }
 
     private static func fail(_ message: String) -> Int32 {
         FileHandle.standardError.write(Data("saltty: \(message)\n".utf8))

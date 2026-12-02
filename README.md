@@ -53,15 +53,17 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 
 Tabs in the top bar also take a click to switch and a double-click to rename. Tap ⌘ and pause to see the keys.
 
-### Agent state
+### Agents: `saltty setup`
 
-`Saltty setup claude` shows the Claude Code hooks it would add to `~/.claude/settings.json`, asks, then writes them. Tabs then show a dot: amber waiting, purple running, green done.
+Run `Saltty setup` once from a saltty pane. It lists every file it would change, shows what it adds, and writes only after you say yes. Running it again only adds what's missing.
 
-### Agent teammates as panes
+- **Every coding agent it finds** gets a `saltty` skill: Claude Code, Codex and others that read `~/.agents/skills`, Gemini CLI, opencode, Cursor, Copilot, Goose. The skill teaches the agent to check `saltty panes`, open pages in the browser pane, and test them.
+- **zsh**: inside saltty only, `saltty` goes on PATH, and a `claude()` wrapper makes Claude Code think it's in tmux. Nothing else in saltty sees `TMUX`, and your real tmux is untouched.
+- **Claude Code**: hooks that put a dot on the tab (amber waiting, purple running, green done), and `"teammateMode": "auto"` (kept if you've set your own).
 
-`Saltty setup claude` also offers a `claude()` wrapper for `~/.zshrc`. Inside saltty it runs `claude` with `TMUX` and `TMUX_PANE` set and saltty's own `tmux` first on PATH, so Claude Code's [agent teams](https://code.claude.com/docs/en/agent-teams) open teammates as saltty panes, named after the teammate. Nothing else in saltty sees `TMUX`, and your real tmux is untouched.
+With that, Claude Code's [agent teams](https://code.claude.com/docs/en/agent-teams) open teammates as saltty panes, named after the teammate. Each teammate halves the pane it splits; Claude's layout requests are ignored for now, so many teammates make small panes.
 
-Agent teams are experimental. Turn them on with `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` and `"teammateMode": "tmux"` (or `claude --teammate-mode tmux`). Each teammate halves the pane it splits; Claude's layout requests are ignored, so many teammates make small panes.
+`saltty panes` lists the tab's panes (id, kind, name, position, cwd or url, which is focused, which is you), so an agent can choose where to put things.
 
 To do:
 
@@ -94,7 +96,19 @@ Tap ⌘, `f`: every URL, path, `file:line` and git hash in the tab's panes gets 
 
 ### Browser pane
 
-`Saltty browser open <url>` opens a web page in a pane beside the one you ran it from, or loads it in the tab's browser pane if there already is one. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes it. Swipe for back and forward. The page is saved with the tab.
+`saltty browser open <url>` opens a web page in a pane beside the one you ran it from, or loads it in the tab's browser pane if there already is one; `--split <direction>` (with `--pane N`) opens a new one exactly there. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes it. Swipe for back and forward. The page is saved with the tab.
+
+Agents (or you) can drive it:
+
+| Command | Does |
+|---|---|
+| `saltty browser snapshot` | the page as text, controls labelled with refs like `[e3] button "Sign in"` |
+| `saltty browser click <ref or css>` | click, then wait for any page it loads |
+| `saltty browser fill <ref or css> <text>` | type into a field (works with React and friends) |
+| `saltty browser eval <js>` | run JavaScript, print the result |
+| `saltty browser console` | console output and page errors since the last call |
+| `saltty browser screenshot [file.png]` | save a PNG, print its path |
+| `saltty browser url` | the current address |
 
 `$BROWSER` in saltty panes points at it, so tools that honour it (`python -m webbrowser`, `gh browse`, many dev servers) open there too. macOS `open` and Claude Code's own sign-in links still use your default browser. A sign-in started through `$BROWSER` opens in the pane, without your normal browser's cookies.
 

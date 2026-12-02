@@ -1,0 +1,38 @@
+// The SKILL.md `saltty setup` installs for every coding agent it finds.
+enum Skill {
+    static let text = """
+        ---
+        name: saltty
+        description: Use when $TERM_PROGRAM is saltty. Show the user a web page in a pane beside you (dev server, docs, preview) and check pages you build (snapshot, click, fill, eval, console, screenshot). Also lists panes so you can place things well, and sends notifications.
+        ---
+
+        # saltty
+
+        You are inside saltty, a terminal with split panes, when `$TERM_PROGRAM` is `saltty`. The `saltty` command is on PATH there and acts on the pane you run in.
+
+        ## See the layout first
+
+        `saltty panes` lists the panes of your tab, one per line: id (`%N`), kind (terminal or browser), name, position and size as percentages, cwd or url, and flags `focused` (where the user is) and `you` (your pane).
+
+        Put new things where they don't crowd the user: beside your own pane, toward the larger free side. Don't cover or replace the pane marked `focused` unless it's yours.
+
+        ## Browser pane
+
+        - `saltty browser open <url>` loads the page in the tab's browser pane, or opens one right of you. It waits for the page and prints the pane id. Use it instead of `open <url>` whenever the user should see a page.
+        - `saltty browser open <url> --split down --pane 3` opens a new browser pane below pane `%3` (directions: left, right, up, down).
+        - `saltty browser snapshot` prints the page as text: headings, text, and controls with refs such as `[e3] button "Sign in"`.
+        - `saltty browser click e3` and `saltty browser fill e4 "text"` act on a ref from the latest snapshot, or on a CSS selector. Take a new snapshot after the page changes.
+        - `saltty browser eval 'document.title'` runs JavaScript in the page and prints the result.
+        - `saltty browser console` prints console messages and page errors since the last call.
+        - `saltty browser screenshot [file.png]` saves a PNG and prints its path; read the file to see the page.
+        - `saltty browser url` prints the current address.
+
+        Add `--pane N` to act on a particular browser pane. To check your work in a web app: open it, snapshot, click and fill through the flow, then read `console` for errors and take a screenshot.
+
+        ## Other commands
+
+        - `saltty notify "<title>" "<body>"` shows a notification when the user isn't looking at your pane.
+        - `saltty split right -- <command>` opens a terminal pane beside you running a command (also left, up, down); it prints the new pane's id.
+        - `saltty send-keys --pane N --enter "<text>"` types into another pane.
+        """
+}

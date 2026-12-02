@@ -29,10 +29,32 @@ func nextWaiting(in statuses: [PaneStatus?], after index: Int) -> Int? {
 
 extension WindowView {
     func pane(id: Int) -> (tab: PaneContainerView, pane: TerminalView)? {
+        anyPane(id: id).flatMap { tab, pane in (pane as? TerminalView).map { (tab, $0) } }
+    }
+
+    // A terminal or browser pane.
+    func anyPane(id: Int) -> (tab: PaneContainerView, pane: NSView)? {
         for tab in tabs {
-            if let pane = tab.panes.first(where: { $0.id == id }) { return (tab, pane) }
+            if let pane = tab.allPanes.first(where: { PaneContainerView.id(of: $0) == id }) { return (tab, pane) }
         }
         return nil
+    }
+
+    func handleControl(_ request: Request, reply: @escaping @Sendable (Response) -> Void) {
+        guard request.cmd == "browser" else { return reply(handleControl(request)) }
+        guard let id = request.pane, let (tab, target) = anyPane(id: id) else { return reply(.failure("no pane given")) }
+        let args = request.args
+        if args["action"] == "open" {
+            guard let url = args["url"].flatMap(URL.init(string:)) else { return reply(.failure("not a URL")) }
+            let direction = args["split"].flatMap(Direction.init(name:))
+            if args["split"] != nil, direction == nil { return reply(.failure("split must be left, right, up or down")) }
+            let browser = tab.openBrowser(url, beside: target, split: direction)
+            return browser.whenLoaded { reply(Response(ok: true, pane: browser.id, text: "%\(browser.id) \(browser.url?.absoluteString ?? url.absoluteString)")) }
+        }
+        guard let browser = target as? BrowserView ?? tab.allPanes.lazy.compactMap({ $0 as? BrowserView }).first else {
+            return reply(.failure("no browser pane in this tab; run `saltty browser open <url>` first"))
+        }
+        browser.perform(args, reply: reply)
     }
 
     func handleControl(_ request: Request) -> Response {
@@ -72,10 +94,8 @@ extension WindowView {
         case "close":
             tab.close(pane, confirm: false)
             return .success
-        case "browser":
-            guard let url = args["url"].flatMap(URL.init(string:)) else { return .failure("not a URL") }
-            tab.openBrowser(url, beside: pane)
-            return .success
+        case "panes":
+            return Response(ok: true, tab: tab.id, text: tab.describe(caller: pane))
         case "send-keys":
             pane.sendText((args["text"] ?? "") + (args["enter"] != nil ? "\r" : ""))
             return .success

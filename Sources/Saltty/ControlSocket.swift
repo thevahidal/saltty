@@ -21,6 +21,8 @@ struct Response: Codable, Equatable {
     var pane: Int?
     var panes: [Int]?
     var tab: Int?
+    // Printed by the CLI, e.g. a page snapshot.
+    var text: String?
 
     static let success = Response(ok: true)
     static func failure(_ message: String) -> Response { Response(ok: false, error: message) }
@@ -29,19 +31,25 @@ struct Response: Codable, Equatable {
 // One JSON request per line, one JSON reply per line. Same-user only: the directory is 0700.
 final class ControlSocket {
     static let path = NSTemporaryDirectory() + "saltty-\(getpid())/sock"
-    // Links to the Saltty binary: `tmux` (on PATH inside the `claude()` wrapper) and `saltty-browser` ($BROWSER).
+    // Links to the Saltty binary. `bin` is on PATH in every saltty shell (`saltty`, `saltty-browser` for $BROWSER);
+    // `tmuxBin` only inside the `claude()` wrapper, so nothing else mistakes saltty for tmux.
     static let bin = (path as NSString).deletingLastPathComponent + "/bin"
+    static let tmuxBin = (path as NSString).deletingLastPathComponent + "/tmux-bin"
     private var listener: Int32 = -1
 
-    func start(handler: @escaping @Sendable (Request) -> Response) {
+    // The handler runs on the main queue and may reply later, e.g. after a page loads.
+    typealias Handler = @Sendable (Request, @escaping @Sendable (Response) -> Void) -> Void
+
+    func start(handler: @escaping Handler) {
         let directory = (Self.path as NSString).deletingLastPathComponent
         try? FileManager.default.createDirectory(
             atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         unlink(Self.path)
-        try? FileManager.default.createDirectory(atPath: Self.bin, withIntermediateDirectories: true)
-        for name in ["tmux", "saltty-browser"] {
-            if let binary = Bundle.main.executablePath {
-                try? FileManager.default.createSymbolicLink(atPath: Self.bin + "/" + name, withDestinationPath: binary)
+        if let binary = Bundle.main.executablePath {
+            for link in [Self.bin + "/saltty", Self.bin + "/saltty-browser", Self.tmuxBin + "/tmux"] {
+                try? FileManager.default.createDirectory(
+                    atPath: (link as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: binary)
             }
         }
         listener = socket(AF_UNIX, SOCK_STREAM, 0)
@@ -66,6 +74,7 @@ final class ControlSocket {
         if listener >= 0 { close(listener) }
         unlink(Self.path)
         try? FileManager.default.removeItem(atPath: Self.bin)
+        try? FileManager.default.removeItem(atPath: Self.tmuxBin)
         rmdir((Self.path as NSString).deletingLastPathComponent)
     }
 
@@ -78,7 +87,7 @@ final class ControlSocket {
         return address
     }
 
-    private static func serve(_ client: Int32, _ handler: @Sendable (Request) -> Response) {
+    private static func serve(_ client: Int32, _ handler: @escaping Handler) {
         defer { close(client) }
         var buffer = Data()
         var chunk = [UInt8](repeating: 0, count: 4096)
@@ -91,7 +100,9 @@ final class ControlSocket {
                 buffer.removeSubrange(buffer.startIndex...newline)
                 let response: Response
                 if let request = try? JSONDecoder().decode(Request.self, from: line) {
-                    response = DispatchQueue.main.sync { handler(request) }
+                    let reply = Reply()
+                    DispatchQueue.main.async { handler(request, reply.send) }
+                    response = reply.wait()
                 } else {
                     response = .failure("bad request")
                 }
@@ -100,5 +111,21 @@ final class ControlSocket {
                 out.withUnsafeBytes { _ = write(client, $0.baseAddress, out.count) }
             }
         }
+    }
+}
+
+// One reply, handed from the main queue back to the socket's thread.
+private final class Reply: @unchecked Sendable {
+    private let done = DispatchSemaphore(value: 0)
+    private var response = Response.failure("saltty took too long to answer")
+
+    func send(_ response: Response) {
+        self.response = response
+        done.signal()
+    }
+
+    func wait() -> Response {
+        _ = done.wait(timeout: .now() + 30)
+        return response
     }
 }
