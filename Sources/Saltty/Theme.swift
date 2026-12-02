@@ -13,6 +13,7 @@ enum Theme {
     static let faint = NSColor(hex: 0x82828A)
     static let done = NSColor(hex: 0x7FB685)
     static let accent = NSColor(hex: 0xE5B567)
+    static let underline = NSColor(hex: 0x4A4A50)
     // Keys that open more keys.
     static let prefix = NSColor(hex: 0xC9B6E4)
 }

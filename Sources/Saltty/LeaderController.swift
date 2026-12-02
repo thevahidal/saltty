@@ -9,6 +9,7 @@ enum LeaderAction {
     case goToTab(Int)
     case renameTab
     case copyMode
+    case hints
     case pinTab
     case nextWaiting
     case jumpBack
@@ -85,6 +86,7 @@ struct LeaderController {
         case "p" where !held: return .perform(.pinTab)
         case "a" where !held: return .perform(.nextWaiting)
         case "o" where !held: return .perform(.jumpBack)
+        case "f" where !held: return .perform(.hints)
         default: return nil
         }
         return .eat
@@ -101,6 +103,7 @@ struct LeaderController {
             Hint(key: "1–9", action: "go to tab"),
             Hint(key: "r", action: "rename tab"),
             Hint(key: "[", action: "copy mode"),
+            Hint(key: "f", action: "hints"),
             Hint(key: "p", action: "pin tab"),
             Hint(key: "a", action: "next waiting agent"),
             Hint(key: "o", action: "back"),

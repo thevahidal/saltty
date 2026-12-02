@@ -138,6 +138,18 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         }
     }
 
+    // `readScreen` padded to the scrollbar's row count, and the first visible row.
+    func readScrollback() -> (lines: [String], top: Int)? {
+        guard let grid else { return nil }
+        var lines = readScreen()
+        let total = Int(scrollbar.total)
+        if total > 0 {
+            lines = Array(lines.prefix(total)) + Array(repeating: "", count: max(0, total - lines.count))
+        }
+        let top = total > 0 ? Int(scrollbar.offset) : max(0, lines.count - grid.rows)
+        return (lines, top)
+    }
+
     func perform(_ action: String) {
         guard let surface else { return }
         _ = ghostty_surface_binding_action(surface, action, UInt(action.utf8.count))

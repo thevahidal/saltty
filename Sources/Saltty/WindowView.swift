@@ -18,6 +18,7 @@ final class WindowView: NSView {
     private var saving = true
     // The wait state the which-key panel was last scheduled or shown for.
     private var whichKeyFor = LeaderController.Waiting.none
+    private var hintMode: HintMode?
 
     var panes: PaneContainerView { tabs[current] }
 
@@ -119,6 +120,7 @@ final class WindowView: NSView {
 
     private func show(_ index: Int) {
         guard tabs.indices.contains(index) else { return }
+        if hintMode != nil { endHints() }
         current = index
         for (i, tab) in tabs.enumerated() {
             tab.isHidden = i != index
@@ -234,7 +236,7 @@ final class WindowView: NSView {
             current: current,
             branch: (panes.focused ?? panes.mainPane).pwd.flatMap(gitBranch)
         )
-        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount, detail: panes.copyMode?.status)
+        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount, detail: detail)
     }
 
     // MARK: Keys
@@ -251,6 +253,13 @@ final class WindowView: NSView {
         case .keyUp:
             return swallowed.remove(event.keyCode) == nil ? event : nil
         case .keyDown:
+            // So do hints.
+            if hintMode != nil, leader.waiting == .none, !mods.contains(.command) {
+                hintKey(event.characters ?? "")
+                refreshWaiting()
+                swallowed.insert(event.keyCode)
+                return nil
+            }
             // Copy mode takes every key but saltty's own.
             if let copy = panes.copyMode, leader.waiting == .none, !mods.contains(.command) {
                 if !copy.key(event.characters ?? "") { panes.copyMode = nil }
@@ -276,8 +285,9 @@ final class WindowView: NSView {
     }
 
     private func run(_ action: LeaderAction) {
-        // Any saltty key leaves copy mode first.
+        // Any saltty key leaves copy mode and hints first.
         panes.copyMode = nil
+        if hintMode != nil { endHints() }
         switch action {
         case .focus(let direction): panes.focus(direction, atEdge: settings.paneEdge)
         case .split(let direction): panes.split(direction)
@@ -301,6 +311,7 @@ final class WindowView: NSView {
             let index = current
             DispatchQueue.main.async { [weak self] in self?.rename(index) }
         case .copyMode: panes.copyMode = panes.focused.flatMap(CopyModeView.init)
+        case .hints: startHints()
         case .pinTab:
             let index = current
             DispatchQueue.main.async { [weak self] in self?.togglePin(index) }
@@ -309,17 +320,75 @@ final class WindowView: NSView {
 
     private var mode: String? {
         switch leader.waiting {
-        case .none: panes.copyMode == nil ? nil : "COPY"
+        case .none: hintMode != nil ? "HINT" : panes.copyMode == nil ? nil : "COPY"
         case .leader: "LEADER"
         case .split: "SPLIT"
         case .go: "GO"
         }
     }
 
+    // Replaces the tab info in the status bar.
+    private var detail: String? {
+        guard let hintMode else { return panes.copyMode?.status }
+        let count = hintMode.count
+        guard count > 0 else { return "no targets" }
+        let inPanes = hintMode.panes.filter { !$0.isEmpty }.count
+        return "\(count) \(count == 1 ? "target" : "targets") in \(inPanes) \(inPanes == 1 ? "pane" : "panes")"
+    }
+
+    // MARK: Hints
+
+    private func startHints() {
+        let views = panes.panes.map(HintView.init)
+        let mode = HintMode(targets: views.map(\.targets))
+        for (view, labeled) in zip(views, mode.panes) { view.labeled = labeled }
+        panes.hintViews = views
+        hintMode = mode
+    }
+
+    private func endHints() {
+        hintMode = nil
+        for tab in tabs { tab.hintViews = [] }
+    }
+
+    private func hintKey(_ key: String) {
+        // A pane closing takes the hints with it.
+        guard var mode = hintMode, !panes.hintViews.isEmpty else { return endHints() }
+        let result = mode.key(key)
+        hintMode = mode
+        switch result {
+        case .stay: panes.hintViews.forEach { $0.typed = mode.typed }
+        case .exit: endHints()
+        case .pick(let index, let target, let copy):
+            let pane = panes.hintViews[index].pane
+            endHints()
+            if copy || target.kind == .hash {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(target.text, forType: .string)
+            } else if target.kind == .url, let url = URL(string: target.text) {
+                NSWorkspace.shared.open(url)
+            } else if case .path(let line) = target.kind {
+                open(target.text, line: line, from: pane)
+            }
+        }
+    }
+
+    // A folder opens in Finder, a file in the editor in a split beside the pane it was found in.
+    private func open(_ text: String, line: Int?, from pane: TerminalView) {
+        var isFolder: ObjCBool = false
+        guard let path = Hints.resolve(text, in: pane.pwd),
+              FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) else { return }
+        if isFolder.boolValue {
+            NSWorkspace.shared.open(URL(fileURLWithPath: path))
+        } else {
+            panes.split(pane, .right, cwd: pane.pwd, command: Hints.editCommand(path: path, line: line))
+        }
+    }
+
     private func refreshWaiting() {
         let waiting = leader.waiting
         panes.showNumbers = waiting == .go
-        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount, detail: panes.copyMode?.status)
+        status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount, detail: detail)
         guard waiting != whichKeyFor else { return }
         whichKeyFor = waiting
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(showWhichKey), object: nil)
