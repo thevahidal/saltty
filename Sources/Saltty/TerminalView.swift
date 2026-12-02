@@ -7,7 +7,10 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     private(set) var surface: ghostty_surface_t?
     // Set through the control socket, shown in the pane label.
     var status: PaneStatus? {
-        didSet { superview?.needsLayout = true }
+        didSet {
+            superview?.needsLayout = true
+            (superview as? PaneContainerView)?.onChange()
+        }
     }
     // Reported by the shell (OSC 7); nil until it first reports.
     var pwd: String?

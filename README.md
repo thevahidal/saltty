@@ -47,8 +47,14 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `1–9` | go to tab N |
 | `r` (tap only) | rename the tab |
 | `[` | copy mode |
+| `a` (tap only) | jump to the next agent waiting for you |
+| `o` (tap only) | jump back to where you were |
 
 Tabs in the top bar also take a click to switch and a double-click to rename. Tap ⌘ and pause to see the keys.
+
+### Agent state
+
+`Saltty setup claude` shows the Claude Code hooks it would add to `~/.claude/settings.json`, asks, then writes them. Tabs then show a dot: amber waiting, purple running, green done.
 
 To do:
 

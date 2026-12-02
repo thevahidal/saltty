@@ -12,6 +12,8 @@ final class PaneContainerView: NSView {
     var customName: String?
     // Focus or a pane's cwd changed.
     var onChange: () -> Void = {}
+    // The most urgent status among the panes.
+    var status: PaneStatus? { panes.compactMap(\.status).max { $0.urgency < $1.urgency } }
     // The last pane closed.
     var onEmpty: () -> Void = {}
     var showNumbers = false {
