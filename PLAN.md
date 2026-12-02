@@ -22,7 +22,7 @@ Done when: Neovim with LazyVim runs in it and looks right.
 
 - Panes as a split tree.
 - Every saltty key works two ways, with the same letters: hold ⌘ and type, or tap ⌘ alone and then type. Thumb on ⌘, fingers on the home row; no Ctrl, Option or pinky chords. Chosen after trying five schemes in a prototype.
-- `h j k l` focus, `s` + `h j k l` split that way, `g` + number go to pane (numbers show while ⌘ is held), `w` close.
+- `h j k l` focus, `s` + `h j k l` split that way, `g` + number go to pane (numbers show once `g` is pressed), `w` close.
 - Something on screen shows while a tap or `s` / `g` is waiting, so a stray tap is never invisible.
 - The five schemes were tried in a throwaway app, `~/dev/personal/saltty-keys-prototype` (outside the repo).
 - Later keys are tap-first. They get a held form only when it doesn't steal a macOS shortcut (`⌘a`, `⌘f`, `⌘o`…).
