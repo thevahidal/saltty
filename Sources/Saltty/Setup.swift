@@ -33,6 +33,10 @@ enum Setup {
             case .failure(let error): notes.append("\(path): \(error.text); not touching it")
             }
         }
+        if exists(home + "/.claude") {
+            let path = home + "/.claude/CLAUDE.md"
+            propose(path, "Claude Code: use saltty's browser pane, not a Chrome MCP, inside saltty", ClaudeMdSetup.added(to: read(path) ?? ""))
+        }
         propose(home + "/.zshrc", "zsh: saltty's commands (`saltty`, `open`, `tmux`) first on PATH in saltty shells, and the `claude()` wrapper", ShellSetup.added(to: read(home + "/.zshrc") ?? ""))
         for folder in skillFolders where folder.needs.map({ exists(home + "/" + $0) }) ?? true {
             propose(home + "/" + folder.skills + "/saltty/SKILL.md", "skill: how agents use saltty's panes and browser", Skill.text)
@@ -60,6 +64,9 @@ enum Setup {
         }
         if changes.contains(where: { $0.path.hasSuffix(".zshrc") }) {
             print("\nAppended to ~/.zshrc (replacing saltty's older block if there is one):\n" + ShellSetup.snippet.indented)
+        }
+        if changes.contains(where: { $0.path.hasSuffix("CLAUDE.md") }) {
+            print("\nAppended to ~/.claude/CLAUDE.md (replacing saltty's block if there is one):\n" + ClaudeMdSetup.snippet.indented)
         }
         if changes.contains(where: { $0.path.hasSuffix("SKILL.md") }) {
             print("\nThe skill file:\n" + Skill.text.indented)
@@ -180,6 +187,27 @@ enum ShellSetup {
         }
         let kept = lines.joined(separator: "\n")
         return kept + (kept.isEmpty || kept.hasSuffix("\n") ? "" : "\n") + "\n" + snippet + "\n"
+    }
+}
+
+// ~/.claude/CLAUDE.md: a marked block steering Claude to saltty's browser pane.
+enum ClaudeMdSetup {
+    static let begin = "<!-- saltty:begin -->"
+    static let end = "<!-- saltty:end -->"
+    static let snippet = """
+        \(begin)
+        # saltty
+        In saltty (`$TERM_PROGRAM=saltty`), use the saltty skill and `saltty browser` for every browser task (open, view, test, click, fill). Don't use plain `open` or a Chrome MCP.
+        \(end)
+        """
+
+    // nil when the current block is already there.
+    static func added(to text: String) -> String? {
+        if let start = text.range(of: begin), let stop = text.range(of: end, range: start.upperBound..<text.endIndex) {
+            let updated = text.replacingCharacters(in: start.lowerBound..<stop.upperBound, with: snippet)
+            return updated == text ? nil : updated
+        }
+        return text + (text.isEmpty || text.hasSuffix("\n") ? "" : "\n") + (text.isEmpty ? "" : "\n") + snippet + "\n"
     }
 }
 
