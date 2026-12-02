@@ -9,11 +9,15 @@ final class BrowserView: NSView {
     private var observers: [NSKeyValueObservation] = []
     // Console output and page errors since the last `saltty browser console`.
     private var consoleLines: [String] = []
+    // fetch and XHR requests since the last `saltty browser network`.
+    private var networkLines: [String] = []
 
     init(url: URL) {
         let config = WKWebViewConfiguration()
-        config.userContentController.addUserScript(
-            WKUserScript(source: BrowserScripts.console, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        for source in [BrowserScripts.console, BrowserScripts.input, BrowserScripts.network] {
+            config.userContentController.addUserScript(
+                WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         webView = FocusWebView(frame: .zero, configuration: config)
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         config.userContentController.add(ConsoleHandler(self), name: "saltty")
@@ -66,8 +70,22 @@ final class BrowserView: NSView {
     }
 
     fileprivate func logged(_ level: String, _ text: String) {
+        if level == "network" {
+            networkLines.append(text)
+            if networkLines.count > 500 { networkLines.removeFirst(networkLines.count - 500) }
+            return
+        }
         consoleLines.append("[\(level)] \(text)")
         if consoleLines.count > 500 { consoleLines.removeFirst(consoleLines.count - 500) }
+    }
+
+    // Returns the lines matching `pattern` (all if nil) and removes them; the rest stay for the next call.
+    private func take(_ lines: inout [String], matching pattern: String?) throws -> [String] {
+        guard let pattern else { defer { lines = [] }; return lines }
+        let regex = try NSRegularExpression(pattern: pattern)
+        let hit = { (line: String) in regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil }
+        defer { lines = lines.filter { !hit($0) } }
+        return lines.filter(hit)
     }
 
     // Calls back once the page stops loading, or after 15 seconds.
@@ -83,7 +101,7 @@ final class BrowserView: NSView {
 
     // MARK: Automation
 
-    // `args["action"]`: url, snapshot, click, fill, eval, screenshot, console.
+    // `args["action"]`: url, snapshot, click, fill, drag, hover, press, scroll, eval, screenshot, console, network.
     func perform(_ args: [String: String], reply: @escaping @Sendable (Response) -> Void) {
         let text = { (text: String) in reply(Response(ok: true, pane: self.id, text: text)) }
         let fail = { (message: String) in reply(.failure(message)) }
@@ -91,8 +109,15 @@ final class BrowserView: NSView {
         case "url":
             text(url?.absoluteString ?? "")
         case "console":
-            text(consoleLines.isEmpty ? "(no console output)" : consoleLines.joined(separator: "\n"))
-            consoleLines = []
+            do {
+                let lines = try take(&consoleLines, matching: args["grep"])
+                text(lines.isEmpty ? "(no console output)" : lines.joined(separator: "\n"))
+            } catch { fail("bad --grep pattern: \(error.localizedDescription)") }
+        case "network":
+            do {
+                let lines = try take(&networkLines, matching: args["grep"])
+                text(lines.isEmpty ? "(no requests)" : lines.joined(separator: "\n"))
+            } catch { fail("bad --grep pattern: \(error.localizedDescription)") }
         case "snapshot":
             run(BrowserScripts.snapshot, [:], text, fail)
         case "click":
@@ -104,6 +129,14 @@ final class BrowserView: NSView {
             }, fail)
         case "fill":
             run(BrowserScripts.fill, ["target": args["target"] ?? "", "text": args["text"] ?? ""], text, fail)
+        case "drag":
+            run(BrowserScripts.drag, ["from": args["from"] ?? "", "to": args["to"] ?? ""], text, fail)
+        case "hover":
+            run(BrowserScripts.hover, ["target": args["target"] ?? ""], text, fail)
+        case "press":
+            run(BrowserScripts.press, ["key": args["key"] ?? ""], text, fail)
+        case "scroll":
+            run(BrowserScripts.scroll, ["dx": Double(args["dx"] ?? "") ?? 0, "dy": Double(args["dy"] ?? "") ?? 0], text, fail)
         case "eval":
             // As an expression first, so `document.title` works; then as statements with their own `return`.
             let code = args["code"] ?? ""

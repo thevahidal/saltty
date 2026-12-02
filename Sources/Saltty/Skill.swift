@@ -25,7 +25,9 @@ enum Skill {
         - `saltty browser snapshot` prints the page as text: headings, text, and controls with refs such as `[e3] button "Sign in"`.
         - `saltty browser click e3` and `saltty browser fill e4 "text"` act on a ref from the latest snapshot, or on a CSS selector. Take a new snapshot after the page changes.
         - `saltty browser eval 'document.title'` runs JavaScript in the page and prints the result.
-        - `saltty browser console` prints console messages and page errors since the last call.
+        - `saltty browser drag e3 e7`, `hover e3`, `press Enter` and `scroll down 300` drive the pointer and keyboard. A target is a ref, a CSS selector or `x,y` page coordinates. These are synthetic events, so a page that ignores untrusted events won't react.
+        - `saltty browser console [--grep regex]` prints console messages and page errors since the last call; with `--grep` it takes only the matching lines.
+        - `saltty browser network [--grep regex]` prints fetch and XHR requests (method, url, status, time) since the last call.
         - `saltty browser screenshot [file.png]` saves a PNG and prints its path; read the file to see the page.
         - `saltty browser url` prints the current address.
 

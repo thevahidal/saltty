@@ -59,3 +59,19 @@ import Testing
 @Test func worktreesParses() throws {
     #expect(try CLI.parse(["worktrees"], pane: 1) == Request(cmd: "worktrees", pane: 1))
 }
+
+@Test func browserInputParses() throws {
+    #expect(try CLI.parse(["browser", "drag", "e3", "40,80"], pane: 1).args == ["action": "drag", "from": "e3", "to": "40,80"])
+    #expect(try CLI.parse(["browser", "hover", "#go"], pane: 1).args == ["action": "hover", "target": "#go"])
+    #expect(try CLI.parse(["browser", "press", "Enter"], pane: 1).args == ["action": "press", "key": "Enter"])
+    #expect(try CLI.parse(["browser", "scroll", "up", "120"], pane: 1).args == ["action": "scroll", "dx": "0", "dy": "-120"])
+    #expect(try CLI.parse(["browser", "scroll", "right"], pane: 1).args == ["action": "scroll", "dx": "500", "dy": "0"])
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "scroll", "sideways"], pane: 1) }
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "drag", "e3"], pane: 1) }
+}
+
+@Test func browserLogFiltersParse() throws {
+    #expect(try CLI.parse(["browser", "console", "--grep", "error|warn"], pane: 1).args == ["action": "console", "grep": "error|warn"])
+    #expect(try CLI.parse(["browser", "network"], pane: 1).args == ["action": "network"])
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "network", "--grep"], pane: 1) }
+}
