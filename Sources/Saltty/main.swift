@@ -1,6 +1,8 @@
 import AppKit
 import GhosttyKit
 
+if let code = CLI.run(Array(CommandLine.arguments.dropFirst())) { exit(code) }
+
 // Dev-only: until saltty is a .app bundle, load resources and the icon from the repo.
 let repo = URL(filePath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -11,11 +13,14 @@ guard ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SU
     fatalError("ghostty_init failed")
 }
 
+let control = ControlSocket()
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationWillTerminate(_ notification: Notification) {
         (window.contentView as? WindowView)?.saveAndStop()
+        control.stop()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -53,6 +58,7 @@ window.backgroundColor = Theme.window
 let content = WindowView(app: GhosttyApp.shared.app)
 window.contentView = content
 content.panes.restoreFocus()
+control.start { request in MainActor.assumeIsolated { content.handleControl(request) } }
 window.center()
 window.makeKeyAndOrderFront(nil)
 

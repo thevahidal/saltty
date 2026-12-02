@@ -9,7 +9,7 @@ final class WindowView: NSView {
     private let status = StatusBar()
     private let whichKey = WhichKeyView()
     // Every tab stays in the view tree; only the current one is visible.
-    private var tabs: [PaneContainerView] = []
+    private(set) var tabs: [PaneContainerView] = []
     private var current = 0
     private var leader = LeaderController()
     // Keys saltty ate, so their keyUp and auto-repeats don't reach the terminal.

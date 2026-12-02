@@ -67,11 +67,12 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - Ghostty has no copy mode, and its API can't place a cursor or selection. So saltty reads the scrollback once on entry (`CopyMode.swift`; libghostty joins soft-wrapped rows, so saltty cuts them back to the pane's width), draws the cursor, selection and matches over the pane (`CopyModeView.swift`), and scrolls Ghostty with `scroll_to_row`.
 - Not yet: wide characters (CJK, some emoji) put the cursor in the wrong column; a yanked soft-wrapped line gets a newline where it wrapped; output or a resize during copy mode isn't seen.
 
-## 6. Control socket and CLI
+## 6. Control socket and CLI ✓
 
 - Unix socket, only usable by processes started inside saltty.
 - Env vars in every pane: `TERM_PROGRAM=saltty`, `SALTTY_SOCKET`, `SALTTY_PANE_ID`.
-- `saltty` CLI on top: `notify`, `set-status`, `split`, `send-keys`.
+- CLI on top, as subcommands of the app binary (`Saltty <cmd>`; a separate `saltty` can't share a name with it on macOS): `notify`, `set-status`, `split`, `send-keys`.
+- `notify` uses `osascript` until saltty is a `.app` bundle.
 
 ## 7. Agent state
 

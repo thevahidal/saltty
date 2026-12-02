@@ -1,0 +1,39 @@
+import Foundation
+import Testing
+@testable import Saltty
+
+@Test func requestRoundTrip() throws {
+    let request = Request(cmd: "split", pane: 3, args: ["direction": "right"])
+    let data = try JSONEncoder().encode(request)
+    #expect(try JSONDecoder().decode(Request.self, from: data) == request)
+}
+
+@Test func requestWithoutArgsDecodes() throws {
+    let request = try JSONDecoder().decode(Request.self, from: Data(#"{"cmd":"ping"}"#.utf8))
+    #expect(request == Request(cmd: "ping"))
+}
+
+@Test func parseSplitWithCommand() throws {
+    let request = try CLI.parse(["split", "right", "--cwd", "/tmp", "--", "htop", "-d", "5"], pane: 2)
+    #expect(request.pane == 2)
+    #expect(request.args == ["direction": "right", "cwd": "/tmp", "command": "htop -d 5"])
+}
+
+@Test func parsePaneOverride() throws {
+    let request = try CLI.parse(["send-keys", "--pane", "4", "--enter", "ls"], pane: 1)
+    #expect(request.pane == 4)
+    #expect(request.args == ["text": "ls", "enter": "1"])
+}
+
+@Test func parseRejectsMissingArgument() {
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["set-status"], pane: 1) }
+}
+
+@Test func nonCommandStartsTheApp() {
+    #expect(CLI.run([], environment: [:]) == nil)
+    #expect(CLI.run(["-e", "x"], environment: [:]) == nil)
+}
+
+@Test func commandOutsideSaltty() {
+    #expect(CLI.run(["ping"], environment: [:]) == 1)
+}
