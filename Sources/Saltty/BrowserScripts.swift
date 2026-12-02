@@ -96,4 +96,91 @@ enum BrowserScripts {
     el.dispatchEvent(new Event('change', { bubbles: true }));
     return 'filled ' + target;
     """#
+
+    // Injected before every page loads: pages call setPointerCapture on the synthetic pointer of `drag`, which would throw.
+    static let input = #"""
+    (() => {
+      const capture = Element.prototype.setPointerCapture;
+      Element.prototype.setPointerCapture = function (id) { try { return capture.call(this, id); } catch {} };
+    })();
+    """#
+
+    // Injected before every page loads: logs fetch and XHR requests for `saltty browser network`.
+    static let network = #"""
+    (() => {
+      const send = text => { try { window.webkit.messageHandlers.saltty.postMessage({ level: 'network', text }); } catch {} };
+      const originalFetch = window.fetch;
+      window.fetch = function (input, init) {
+        const url = typeof input === 'string' ? input : input.url;
+        const method = (init && init.method) || (input && input.method) || 'GET';
+        const start = performance.now();
+        const took = () => Math.round(performance.now() - start) + 'ms';
+        return originalFetch.apply(this, arguments).then(
+          r => { send(`${method} ${url} ${r.status} ${took()}`); return r; },
+          e => { send(`${method} ${url} failed ${took()}`); throw e; });
+      };
+      const open = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (method, url) {
+        const start = performance.now();
+        this.addEventListener('loadend', () => send(`${method} ${url} ${this.status || 'failed'} ${Math.round(performance.now() - start)}ms`));
+        return open.apply(this, arguments);
+      };
+    })();
+    """#
+
+    // `t` is a ref from the last snapshot, a CSS selector, or `x,y` page coordinates.
+    private static let pointer = #"""
+    const at = (t, scroll) => {
+      if (/^\d+,\d+$/.test(t)) {
+        const [x, y] = t.split(',').map(Number);
+        return { x, y };
+      }
+      const el = /^e\d+$/.test(t) ? document.querySelector(`[data-saltty-ref="${t}"]`) : document.querySelector(t);
+      if (!el) throw new Error(`no element ${t}; take a new snapshot`);
+      if (scroll) el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+    const fire = (type, { x, y }, buttons) => {
+      const el = document.elementFromPoint(x, y) || document.body;
+      const init = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y,
+        button: 0, buttons, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+      el.dispatchEvent(new PointerEvent('pointer' + type, init));
+      el.dispatchEvent(new MouseEvent('mouse' + type, init));
+    };
+    const wait = () => new Promise(r => setTimeout(r, 16));
+    """#
+
+    // Presses at `from`, moves in small steps and releases at `to`, so pages that track the path see it.
+    static let drag = pointer + #"""
+    const a = at(from, true), b = at(to, false);
+    fire('down', a, 1);
+    for (let i = 1; i <= 10; i++) {
+      await wait();
+      fire('move', { x: a.x + (b.x - a.x) * i / 10, y: a.y + (b.y - a.y) * i / 10 }, 1);
+    }
+    fire('up', b, 0);
+    return `dragged ${from} to ${to}`;
+    """#
+
+    static let hover = pointer + #"""
+    const p = at(target, true);
+    fire('over', p, 0);
+    fire('move', p, 0);
+    return 'hovered ' + target;
+    """#
+
+    // `key` is a KeyboardEvent key such as Enter, Escape, ArrowDown or a.
+    static let press = #"""
+    const el = document.activeElement || document.body;
+    const init = { key, bubbles: true, cancelable: true, composed: true };
+    el.dispatchEvent(new KeyboardEvent('keydown', init));
+    el.dispatchEvent(new KeyboardEvent('keyup', init));
+    return 'pressed ' + key;
+    """#
+
+    static let scroll = #"""
+    window.scrollBy(dx, dy);
+    return `scrolled to ${Math.round(scrollX)},${Math.round(scrollY)}`;
+    """#
 }

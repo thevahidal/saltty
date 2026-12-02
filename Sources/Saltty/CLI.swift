@@ -17,7 +17,11 @@ enum CLI {
           browser snapshot            the page as text, with refs for click and fill
           browser click <ref|css>     browser fill <ref|css> <text>
           browser eval <js>           browser screenshot [file.png]
-          browser console             browser url
+          browser drag <from> <to>    browser hover <target>
+          browser press <key>         browser scroll <up|down|left|right> [pixels]
+                                      <from>, <to> and <target> are a ref, a CSS selector or x,y
+          browser console [--grep re] browser network [--grep re]
+          browser url
           setup [--claude-dir <dir>]  show, then write: agent skill, Claude Code hooks and teammate
                                       panes, and `saltty` on PATH in saltty shells (asks first)
         """
@@ -69,6 +73,9 @@ enum CLI {
             case "--cwd":
                 guard let value = rest.popFirst() else { throw ParseError(description: "--cwd needs a folder") }
                 request.args["cwd"] = value
+            case "--grep":
+                guard let value = rest.popFirst() else { throw ParseError(description: "--grep needs a pattern") }
+                request.args["grep"] = value
             case "--focus": request.args["focus"] = "1"
             case "--enter": request.args["enter"] = "1"
             case "--split":
@@ -113,8 +120,24 @@ enum CLI {
             try need(1, "a URL")
             guard let url = browserURL(rest[0]) else { throw ParseError(description: "not a URL: \(rest[0])") }
             request.args["url"] = url.absoluteString
-        case "url", "snapshot", "console":
+        case "url", "snapshot", "console", "network":
             try need(0, "nothing else")
+        case "drag":
+            try need(2, "where to start and where to end")
+            (request.args["from"], request.args["to"]) = (rest[0], rest[1])
+        case "hover":
+            try need(1, "a ref, CSS selector or x,y")
+            request.args["target"] = rest[0]
+        case "press":
+            try need(1, "a key such as Enter")
+            request.args["key"] = rest[0]
+        case "scroll":
+            guard (1...2).contains(rest.count), let direction = ["up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)][rest[0]],
+                  let pixels = rest.count == 2 ? Int(rest[1]) : 500 else {
+                throw ParseError(description: "browser scroll needs up, down, left or right and optional pixels")
+            }
+            request.args["dx"] = String(direction.0 * pixels)
+            request.args["dy"] = String(direction.1 * pixels)
         case "click":
             try need(1, "a ref or CSS selector")
             request.args["target"] = rest[0]
