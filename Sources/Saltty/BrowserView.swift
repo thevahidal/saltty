@@ -171,9 +171,12 @@ final class BrowserView: NSView {
         case nil, is NSNull: "undefined"
         case let text as String: text
         case let number as NSNumber: number.stringValue
-        case let object?:
+        // isValidJSONObject first: an invalid object (e.g. a JS Date) raises an ObjC exception `try?` can't catch.
+        case let object? where JSONSerialization.isValidJSONObject(object):
             (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]))
                 .map { String(decoding: $0, as: UTF8.self) } ?? "\(object)"
+        case let object?:
+            "\(object)"
         }
     }
 
