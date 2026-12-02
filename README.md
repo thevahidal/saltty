@@ -50,6 +50,11 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 
 Tabs in the top bar also take a click to switch and a double-click to rename. Tap ⌘ and pause to see the keys.
 
+To do:
+
+- A `+` button in the top bar to create a new tab.
+- Consider capital letters (⇧ + letter) for some keys, e.g. split with `S` then `h j k l` instead of `s` then `h j k l`.
+
 ### Copy mode
 
 Plain keys, no ⌘, until you leave.
