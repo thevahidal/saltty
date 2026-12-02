@@ -10,6 +10,8 @@ struct Settings {
     var paneEdge = PaneEdge.stop
     // Reopen the last session's tabs on launch.
     var restore = true
+    // `open <url>` in saltty shells opens the browser pane instead of the default browser.
+    var openInPane = true
 
     static func load() -> Settings {
         var settings = Settings()
@@ -31,6 +33,12 @@ struct Settings {
                     settings.restore = value
                 } else {
                     print("saltty config: restore must be true or false, not \(parts[1])")
+                }
+            case "open-in-pane":
+                if let value = Bool(parts[1]) {
+                    settings.openInPane = value
+                } else {
+                    print("saltty config: open-in-pane must be true or false, not \(parts[1])")
                 }
             default:
                 print("saltty config: unknown key \(parts[0])")

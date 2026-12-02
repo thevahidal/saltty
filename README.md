@@ -110,7 +110,9 @@ Agents (or you) can drive it:
 | `saltty browser screenshot [file.png]` | save a PNG, print its path |
 | `saltty browser url` | the current address |
 
-`$BROWSER` in saltty panes points at it, so tools that honour it (`python -m webbrowser`, `gh browse`, many dev servers) open there too. macOS `open` and Claude Code's own sign-in links still use your default browser. A sign-in started through `$BROWSER` opens in the pane, without your normal browser's cookies.
+`open <url>` in a saltty shell opens it there too: saltty's own `open` comes first on PATH (after `saltty setup`). Web addresses and `.html` files go to the pane; anything else, or any flag like `open -a Safari …`, goes to macOS `open`. So agents that open a page by habit, like Claude Code checking a dev server, show it beside them without being told. Turn it off with `open-in-pane = false`.
+
+`$BROWSER` in saltty panes points at it as well, so tools that honour it (`python -m webbrowser`, `gh browse`, many dev servers) open there too. A sign-in started through `open` or `$BROWSER` in a saltty shell opens in the pane, without your normal browser's cookies; use `open -a Safari <url>` (or `open-in-pane = false`) when you need them.
 
 A tab always keeps a terminal: closing its last terminal closes the tab, browser pane and all.
 
@@ -120,6 +122,7 @@ Optional `~/.config/saltty/config`, read at launch, Ghostty-style:
 
 ```
 pane-edge = stop    # what h/j/k/l do at the edge: stop (default), wrap, or split
+open-in-pane = true # `open <url>` in saltty shells uses the browser pane (default), or false for your browser
 ```
 
 Terminal settings (fonts, colors, shell) stay in your Ghostty config. saltty ships default colors from its design; anything you set there wins.

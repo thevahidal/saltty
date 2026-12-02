@@ -18,6 +18,8 @@ enum Skill {
 
         ## Browser pane
 
+        `open <url>` (or `open page.html`) in a saltty shell already shows the page in the browser pane beside you, so open pages as you normally would. The commands below control placement and let you test the page.
+
         - `saltty browser open <url>` loads the page in the tab's browser pane, or opens one right of you. It waits for the page and prints the pane id. Use it instead of `open <url>` whenever the user should see a page.
         - `saltty browser open <url> --split down --pane 3` opens a new browser pane below pane `%3` (directions: left, right, up, down).
         - `saltty browser snapshot` prints the page as text: headings, text, and controls with refs such as `[e3] button "Sign in"`.
