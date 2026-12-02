@@ -100,6 +100,7 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - WKWebView pane in the split tree, saved with the tab. `Saltty browser open <url>` reuses the tab's browser pane or splits one beside the caller. ✓
 - `$BROWSER` in saltty panes points at it (`saltty-browser` link in `$SALTTY_BIN`). ✓
 - A tab always has a terminal; its last terminal closing closes the tab. Copy mode and hints skip browser panes. No address bar yet.
+- Annotate: pick an element, pen, box, text, color, width, undo; Add to chat pastes a marked-up PNG and the element into the agent's terminal. Drawing is a native overlay; picking is page JS. ✓
 
 ## 11. Agent tools for every agent ✓
 

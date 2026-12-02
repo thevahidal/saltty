@@ -179,6 +179,64 @@ enum BrowserScripts {
     return 'pressed ' + key;
     """#
 
+    // Outlines the element under the mouse and waits for a click. Resolves with the element, or null
+    // once `__salttyPick.cancel()` runs. The picked element stays outlined, so screenshots show it.
+    static let pick = #"""
+    window.__salttyPick?.cancel();
+    const box = window.__salttyPick?.box || document.createElement('div');
+    box.style.cssText = 'position:absolute;z-index:2147483647;pointer-events:none;border:2px solid #E5B567;'
+      + 'background:rgba(229,181,103,.15);border-radius:3px;display:none';
+    document.documentElement.appendChild(box);
+    const show = el => {
+      if (!el) return box.style.display = 'none';
+      const r = el.getBoundingClientRect();
+      Object.assign(box.style, { display: 'block', left: r.left + scrollX - 2 + 'px', top: r.top + scrollY - 2 + 'px',
+        width: r.width + 4 + 'px', height: r.height + 4 + 'px' });
+    };
+    const selectorOf = el => {
+      const parts = [];
+      for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+        if (e.id) { parts.unshift('#' + CSS.escape(e.id)); break; }
+        let part = e.tagName.toLowerCase();
+        const same = [...(e.parentElement?.children || [])].filter(c => c.tagName === e.tagName);
+        if (same.length > 1) part += `:nth-of-type(${same.indexOf(e) + 1})`;
+        parts.unshift(part);
+        if (document.querySelectorAll(parts.join(' > ')).length === 1) break;
+      }
+      return parts.join(' > ');
+    };
+    const describe = el => {
+      const key = Object.keys(el).find(k => k.startsWith('__reactFiber$'));
+      let component = null;
+      for (let f = key && el[key]; f && !component; f = f.return) {
+        if (typeof f.type === 'function') component = f.type.displayName || f.type.name || null;
+      }
+      const s = getComputedStyle(el);
+      const styles = ['display', 'position', 'width', 'height', 'margin', 'padding', 'color', 'background-color', 'font', 'border']
+        .map(p => `${p}: ${s.getPropertyValue(p)}`).join('; ');
+      const html = el.outerHTML;
+      return { selector: selectorOf(el), tag: html.slice(0, html.indexOf('>') + 1), component, styles,
+        html: html.length > 1500 ? html.slice(0, 1500) + '…' : html };
+    };
+    let picked = window.__salttyPick?.picked || null;
+    return await new Promise(resolve => {
+      const block = e => { e.preventDefault(); e.stopPropagation(); };
+      const handlers = {
+        mousemove: e => show(document.elementFromPoint(e.clientX, e.clientY)),
+        pointerdown: block, mousedown: block, pointerup: block, mouseup: block,
+        click: e => { block(e); picked = e.target; window.__salttyPick.picked = picked; show(picked); done(describe(picked)); },
+      };
+      for (const [type, f] of Object.entries(handlers)) addEventListener(type, f, true);
+      const done = value => {
+        for (const [type, f] of Object.entries(handlers)) removeEventListener(type, f, true);
+        resolve(value);
+      };
+      window.__salttyPick = { box, picked,
+        cancel: () => { show(picked); done(null); },
+        stop: () => { done(null); box.remove(); window.__salttyPick = null; } };
+    });
+    """#
+
     static let scroll = #"""
     window.scrollBy(dx, dy);
     return `scrolled to ${Math.round(scrollX)},${Math.round(scrollY)}`;
