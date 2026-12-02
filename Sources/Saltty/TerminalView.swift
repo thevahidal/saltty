@@ -2,7 +2,13 @@ import AppKit
 import GhosttyKit
 
 final class TerminalView: NSView, @preconcurrency NSTextInputClient {
+    private static var nextID = 1
+    let id: Int
     private(set) var surface: ghostty_surface_t?
+    // Set through the control socket, shown in the pane label.
+    var status: PaneStatus? {
+        didSet { superview?.needsLayout = true }
+    }
     // Reported by the shell (OSC 7); nil until it first reports.
     var pwd: String?
     // Typed into the shell on start, and again whenever the tab is restored.
@@ -13,6 +19,8 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     // `command` is typed into the shell, so the shell survives when it exits.
     init(app: ghostty_app_t, parent: ghostty_surface_t? = nil, cwd: String? = nil, command: String? = nil) {
+        id = Self.nextID
+        Self.nextID += 1
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         pwd = cwd
         self.command = command
@@ -24,11 +32,21 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         config.platform_tag = GHOSTTY_PLATFORM_MACOS
         config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(nsview: me))
         config.scale_factor = Double(NSScreen.main?.backingScaleFactor ?? 2)
+        let env = [
+            ("TERM_PROGRAM", "saltty"),
+            ("SALTTY_PANE_ID", String(id)),
+            ("SALTTY_SOCKET", ControlSocket.path),
+        ].map { ghostty_env_var_s(key: UnsafePointer(strdup($0.0)), value: UnsafePointer(strdup($0.1))) }
+        defer { env.forEach { free(UnsafeMutableRawPointer(mutating: $0.key)); free(UnsafeMutableRawPointer(mutating: $0.value)) } }
         surface = withCString(cwd) { cwdPtr in
             withCString(command.map { $0 + "\n" }) { inputPtr in
-                if let cwdPtr { config.working_directory = cwdPtr }
-                if let inputPtr { config.initial_input = inputPtr }
-                return ghostty_surface_new(app, &config)
+                env.withUnsafeBufferPointer { envPtr in
+                    if let cwdPtr { config.working_directory = cwdPtr }
+                    if let inputPtr { config.initial_input = inputPtr }
+                    config.env_vars = UnsafeMutablePointer(mutating: envPtr.baseAddress)
+                    config.env_var_count = envPtr.count
+                    return ghostty_surface_new(app, &config)
+                }
             }
         }
     }
@@ -350,7 +368,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         }
     }
 
-    private func sendText(_ text: String) {
+    func sendText(_ text: String) {
         guard let surface else { return }
         var key = ghostty_input_key_s()
         key.action = GHOSTTY_ACTION_PRESS

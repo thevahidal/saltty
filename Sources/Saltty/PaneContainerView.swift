@@ -100,7 +100,9 @@ final class PaneContainerView: NSView {
                 line.alphaValue = alpha
                 add(line, above: pane)
             }
-            let label = nameLabel("\(i + 1) · \(pane.processName ?? "")", in: pane.frame)
+            let label = nameLabel(
+                (["\(i + 1) · \(pane.processName ?? "")"] + [pane.status?.rawValue].compactMap { $0 }).joined(separator: " · "),
+                in: pane.frame)
             label.alphaValue = alpha
             add(label, above: pane)
             if showNumbers, i < 9 {
@@ -144,13 +146,19 @@ final class PaneContainerView: NSView {
     // MARK: Panes
 
     func split(_ direction: Direction) {
-        guard let target = focused, let parent = target.surface else { return }
-        let pane = TerminalView(app: app, parent: parent)
+        if let target = focused { split(target, direction) }
+    }
+
+    @discardableResult
+    func split(_ target: TerminalView, _ direction: Direction, cwd: String? = nil, command: String? = nil, focus: Bool = true) -> TerminalView? {
+        guard let parent = target.surface else { return nil }
+        let pane = TerminalView(app: app, parent: parent, cwd: cwd, command: command)
         tree = tree.splitting(target, direction, with: pane)
         addSubview(pane)
         needsLayout = true
         layoutSubtreeIfNeeded()
-        window?.makeFirstResponder(pane)
+        if focus { window?.makeFirstResponder(pane) }
+        return pane
     }
 
     func focus(_ direction: Direction, atEdge edge: PaneEdge) {
