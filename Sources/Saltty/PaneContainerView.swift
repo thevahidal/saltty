@@ -8,6 +8,7 @@ final class PaneContainerView: NSView {
     private let app: ghostty_app_t
     private var tree: SplitTree<NSView>
     private var overlays: [NSView] = []
+    private var headers: [PaneHeaderView] = []
     private let gap: CGFloat = 1
     private var lastFocused: NSView?
     private var lastTerminal: TerminalView?
@@ -95,7 +96,10 @@ final class PaneContainerView: NSView {
     // A terminal or browser pane of this tab.
     var focusedPane: NSView? {
         guard let view = window?.firstResponder as? NSView else { return nil }
-        return tree.panes.first { view.isDescendant(of: $0) }
+        // A browser's address bar sits in its header, not in the pane.
+        return tree.panes.first { pane in
+            view.isDescendant(of: pane) || headers.contains { $0.pane === pane && view.isDescendant(of: $0) }
+        }
     }
 
     // The terminal that names this tab and gives its folder.
@@ -111,8 +115,10 @@ final class PaneContainerView: NSView {
 
     override func layout() {
         super.layout()
-        for (pane, frame) in tree.frames(in: bounds, gap: gap) {
-            pane.frame = frame
+        for (pane, slot) in tree.frames(in: bounds, gap: gap) {
+            let header = PaneHeaderView.height
+            headerView(for: pane).frame = NSRect(x: slot.minX, y: slot.minY, width: slot.width, height: header)
+            pane.frame = NSRect(x: slot.minX, y: slot.minY + header, width: slot.width, height: max(0, slot.height - header))
         }
         copyMode?.frame = copyMode?.pane.frame ?? .zero
         for view in hintViews { view.frame = view.pane.frame }
@@ -123,26 +129,17 @@ final class PaneContainerView: NSView {
     private func updateOverlays() {
         overlays.forEach { $0.removeFromSuperview() }
         overlays = []
+        headers.filter { header in !tree.panes.contains { $0 === header.pane } }.forEach { $0.removeFromSuperview() }
+        headers.removeAll { $0.superview == nil }
         let focused = focusedPane
         if let focused { lastFocused = focused }
         if let terminal = focused as? TerminalView { lastTerminal = terminal }
         let alpha: CGFloat = faded ? 0.35 : 1
         for (i, pane) in tree.panes.enumerated() {
             pane.alphaValue = alpha
-            if pane === focused {
-                let line = PassThroughView(frame: NSRect(x: pane.frame.minX, y: pane.frame.minY, width: pane.frame.width, height: 1))
-                line.wantsLayer = true
-                line.layer?.backgroundColor = Theme.accent.cgColor
-                line.alphaValue = alpha
-                add(line, above: pane)
-            }
-            let terminal = pane as? TerminalView
-            let name = terminal.map { $0.title ?? $0.processName ?? "" } ?? (pane as? BrowserView)?.label ?? ""
-            let label = nameLabel(
-                (["\(i + 1) · \(name)"] + [terminal?.status?.rawValue].compactMap { $0 }).joined(separator: " · "),
-                in: pane.frame)
-            label.alphaValue = alpha
-            add(label, above: pane)
+            let header = headerView(for: pane)
+            header.alphaValue = alpha
+            header.update(index: i + 1, focused: pane === focused)
             if showNumbers, i < 9 {
                 add(numberBadge(i + 1, at: pane.frame.origin), above: pane)
             }
@@ -154,15 +151,12 @@ final class PaneContainerView: NSView {
         overlays.append(overlay)
     }
 
-    private func nameLabel(_ text: String, in frame: NSRect) -> NSView {
-        let label = NSTextField(labelWithString: text)
-        label.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        label.textColor = Theme.faint
-        label.sizeToFit()
-        let size = label.frame.size
-        let view = PassThroughView(frame: NSRect(x: frame.maxX - 10 - size.width, y: frame.minY + 6, width: size.width, height: size.height))
-        view.addSubview(label)
-        return view
+    private func headerView(for pane: NSView) -> PaneHeaderView {
+        if let header = headers.first(where: { $0.pane === pane }) { return header }
+        let header = PaneHeaderView(pane: pane)
+        addSubview(header)
+        headers.append(header)
+        return header
     }
 
     private func numberBadge(_ n: Int, at origin: CGPoint) -> NSView {

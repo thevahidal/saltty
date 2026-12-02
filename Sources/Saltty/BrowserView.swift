@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-// A web page as a pane. Back and forward are trackpad swipes; there's no address bar.
+// A web page as a pane. Its header (PaneHeaderView) has the address bar and navigation.
 // Agents drive it with `saltty browser …` (see `perform`).
 final class BrowserView: NSView {
     let id = PaneID.next()
@@ -21,10 +21,14 @@ final class BrowserView: NSView {
         webView.autoresizingMask = [.width, .height]
         webView.frame = bounds
         addSubview(webView)
-        // Title and address show in the pane label and are saved with the tab.
+        // Title and address show in the pane header and are saved with the tab.
         observers = [
             webView.observe(\.title) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
             webView.observe(\.url) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
+            webView.observe(\.canGoBack) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
+            webView.observe(\.canGoForward) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
+            webView.observe(\.isLoading) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
+            webView.observe(\.estimatedProgress) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
         ]
         load(url)
     }
@@ -41,6 +45,15 @@ final class BrowserView: NSView {
     }
 
     var url: URL? { webView.url }
+
+    // Typed into the address bar.
+    func go(_ text: String) {
+        if let url = browserURL(from: text) { load(url) }
+    }
+
+    func reloadOrStop() {
+        if webView.isLoading { webView.stopLoading() } else { webView.reload() }
+    }
 
     var label: String {
         let title = webView.title ?? ""
@@ -193,4 +206,13 @@ final class FocusWebView: WKWebView {
         if let action, NSApp.sendAction(action, to: nil, from: self) { return true }
         return super.performKeyEquivalent(with: event)
     }
+}
+
+// A full URL as is; a bare host gets http for localhost and https otherwise.
+func browserURL(from text: String) -> URL? {
+    let text = text.trimmingCharacters(in: .whitespaces)
+    guard !text.isEmpty, !text.contains(" ") else { return nil }
+    if text.contains("://") || text.hasPrefix("file:") { return URL(string: text) }
+    let local = text.hasPrefix("localhost") || text.hasPrefix("127.0.0.1")
+    return URL(string: (local ? "http://" : "https://") + text)
 }

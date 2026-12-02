@@ -16,7 +16,9 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         didSet { superview?.needsLayout = true }
     }
     // Reported by the shell (OSC 7); nil until it first reports.
-    var pwd: String?
+    var pwd: String? {
+        didSet { if pwd != oldValue { superview?.needsLayout = true } }
+    }
     // Typed into the shell on start, and again whenever the tab is restored.
     var command: String?
     private var markedText = NSMutableAttributedString()
