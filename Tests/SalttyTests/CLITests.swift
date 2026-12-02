@@ -37,3 +37,11 @@ import Testing
 @Test func commandOutsideSaltty() {
     #expect(CLI.run(["ping"], environment: [:]) == 1)
 }
+
+@Test func browserOpenParsesAndFixesUrls() throws {
+    let request = try CLI.parse(["browser", "open", "localhost:3000/x"], pane: 2)
+    #expect(request == Request(cmd: "browser", pane: 2, args: ["url": "http://localhost:3000/x"]))
+    #expect(CLI.browserURL("example.com")?.absoluteString == "https://example.com")
+    #expect(CLI.browserURL("file:///tmp/a.html")?.absoluteString == "file:///tmp/a.html")
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "go", "x"], pane: nil) }
+}

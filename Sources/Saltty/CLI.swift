@@ -2,7 +2,7 @@ import Foundation
 
 // `Saltty <command>` talks to the running app through the socket and exits; it never starts the UI.
 enum CLI {
-    static let commands = ["ping", "set-status", "notify", "split", "send-keys"]
+    static let commands = ["ping", "set-status", "notify", "split", "send-keys", "browser"]
 
     static let usage = """
         usage: Saltty <command>
@@ -10,6 +10,7 @@ enum CLI {
           notify <title> [body]
           split <left|right|up|down> [--pane N] [--cwd DIR] [--focus] [-- command...]
           send-keys [--pane N] [--enter] <text>
+          browser open <url> [--pane N]   open in this tab's browser pane, or a new one
           setup claude    add Claude Code hooks that report agent state, and a zsh wrapper
                           so agent teammates open as panes (asks before each)
         """
@@ -79,10 +80,22 @@ enum CLI {
         case "send-keys":
             guard positional.count == 1 else { throw ParseError(description: "send-keys needs the text") }
             request.args["text"] = positional[0]
+        case "browser":
+            guard positional.count == 2, positional[0] == "open", let url = browserURL(positional[1]) else {
+                throw ParseError(description: "browser open needs a URL")
+            }
+            request.args["url"] = url.absoluteString
         default:
             break
         }
         return request
+    }
+
+    // `example.com` gets https, `localhost:3000` gets http; anything with a scheme is kept.
+    static func browserURL(_ text: String) -> URL? {
+        if text.contains("://") { return URL(string: text) }
+        let local = text.hasPrefix("localhost") || text.hasPrefix("127.0.0.1")
+        return URL(string: (local ? "http://" : "https://") + text)
     }
 
     private static func fail(_ message: String) -> Int32 {

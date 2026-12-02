@@ -1,15 +1,16 @@
 import AppKit
 import GhosttyKit
 
-// One tab: a split tree of terminals. Knows nothing about keys.
+// One tab: a split tree of terminals and browser panes. Always has a terminal. Knows nothing about keys.
 final class PaneContainerView: NSView {
     private static var nextID = 1
     let id: Int
     private let app: ghostty_app_t
-    private var tree: SplitTree<TerminalView>
+    private var tree: SplitTree<NSView>
     private var overlays: [NSView] = []
     private let gap: CGFloat = 1
-    private(set) var lastFocused: TerminalView?
+    private var lastFocused: NSView?
+    private var lastTerminal: TerminalView?
     // Set by renaming; nil means "use the folder name".
     var customName: String?
     // Focus or a pane's cwd changed.
@@ -50,12 +51,19 @@ final class PaneContainerView: NSView {
         id = Self.nextID
         Self.nextID += 1
         if let spec {
-            tree = SplitTree(spec.layout) { TerminalView(app: app, cwd: $0, command: $1) }
+            tree = SplitTree(spec.layout) { leaf in
+                if case .browser(let address) = leaf, let url = URL(string: address) { return BrowserView(url: url) }
+                if case .pane(let cwd, let command) = leaf { return TerminalView(app: app, cwd: cwd, command: command) }
+                return TerminalView(app: app)
+            }
             customName = spec.name
         } else {
             tree = .leaf(TerminalView(app: app, parent: parent))
         }
-        lastFocused = tree.panes[0]
+        // A saved tab of browser panes alone would have no folder or shell.
+        if !tree.panes.contains(where: { $0 is TerminalView }) {
+            tree = tree.splitting(tree.panes[0], .left, with: TerminalView(app: app))
+        }
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         wantsLayer = true
         layer?.backgroundColor = Theme.line.cgColor
@@ -63,30 +71,42 @@ final class PaneContainerView: NSView {
     }
 
     var spec: TabSpec {
-        TabSpec(name: customName, layout: tree.spec { .pane(cwd: $0.pwd, command: $0.command) })
+        TabSpec(name: customName, layout: tree.spec { pane in
+            if let browser = pane as? BrowserView, let url = browser.url { return .browser(url: url.absoluteString) }
+            let terminal = pane as? TerminalView
+            return .pane(cwd: terminal?.pwd, command: terminal?.command)
+        })
     }
 
-    var panes: [TerminalView] { tree.panes }
+    // Terminals only; `allPanes` has browser panes too.
+    var panes: [TerminalView] { tree.panes.compactMap { $0 as? TerminalView } }
+
+    var allPanes: [NSView] { tree.panes }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
     override var isFlipped: Bool { true }
 
-    var firstPane: TerminalView { tree.panes[0] }
-
     var paneCount: Int { tree.panes.count }
 
-    // Only a pane of this tab; another tab's focus doesn't count.
-    var focused: TerminalView? {
-        guard let pane = window?.firstResponder as? TerminalView, pane.superview === self else { return nil }
-        return pane
+    // Only a terminal of this tab; another tab's focus doesn't count.
+    var focused: TerminalView? { focusedPane as? TerminalView }
+
+    // A terminal or browser pane of this tab.
+    var focusedPane: NSView? {
+        guard let view = window?.firstResponder as? NSView else { return nil }
+        return tree.panes.first { view.isDescendant(of: $0) }
     }
 
-    // The pane to show this tab's folder and to focus when switching back to it.
-    var mainPane: TerminalView { lastFocused ?? firstPane }
+    // The terminal that names this tab and gives its folder.
+    var mainPane: TerminalView { lastTerminal ?? panes[0] }
 
     func restoreFocus() {
-        window?.makeFirstResponder(mainPane)
+        focus(lastFocused ?? mainPane)
+    }
+
+    func focus(_ pane: NSView) {
+        window?.makeFirstResponder((pane as? BrowserView)?.webView ?? pane)
     }
 
     override func layout() {
@@ -103,8 +123,9 @@ final class PaneContainerView: NSView {
     private func updateOverlays() {
         overlays.forEach { $0.removeFromSuperview() }
         overlays = []
-        let focused = focused
+        let focused = focusedPane
         if let focused { lastFocused = focused }
+        if let terminal = focused as? TerminalView { lastTerminal = terminal }
         let alpha: CGFloat = faded ? 0.35 : 1
         for (i, pane) in tree.panes.enumerated() {
             pane.alphaValue = alpha
@@ -115,8 +136,10 @@ final class PaneContainerView: NSView {
                 line.alphaValue = alpha
                 add(line, above: pane)
             }
+            let terminal = pane as? TerminalView
+            let name = terminal.map { $0.title ?? $0.processName ?? "" } ?? (pane as? BrowserView)?.label ?? ""
             let label = nameLabel(
-                (["\(i + 1) · \(pane.title ?? pane.processName ?? "")"] + [pane.status?.rawValue].compactMap { $0 }).joined(separator: " · "),
+                (["\(i + 1) · \(name)"] + [terminal?.status?.rawValue].compactMap { $0 }).joined(separator: " · "),
                 in: pane.frame)
             label.alphaValue = alpha
             add(label, above: pane)
@@ -161,31 +184,46 @@ final class PaneContainerView: NSView {
     // MARK: Panes
 
     func split(_ direction: Direction) {
-        if let target = focused { split(target, direction) }
+        if let target = focusedPane { split(target, direction) }
     }
 
+    // Beside a browser pane, the new terminal starts in the tab's folder.
     @discardableResult
-    func split(_ target: TerminalView, _ direction: Direction, cwd: String? = nil, command: String? = nil, focus: Bool = true) -> TerminalView? {
-        guard let parent = target.surface else { return nil }
-        let pane = TerminalView(app: app, parent: parent, cwd: cwd, command: command)
+    func split(_ target: NSView, _ direction: Direction, cwd: String? = nil, command: String? = nil, focus: Bool = true) -> TerminalView? {
+        let parent = (target as? TerminalView)?.surface
+        let pane = TerminalView(app: app, parent: parent, cwd: cwd ?? (parent == nil ? mainPane.pwd : nil), command: command)
+        insert(pane, beside: target, direction, focus: focus)
+        return pane
+    }
+
+    // Reuses this tab's browser pane, or opens one right of `target` without taking focus.
+    func openBrowser(_ url: URL, beside target: NSView) {
+        if let browser = tree.panes.lazy.compactMap({ $0 as? BrowserView }).first {
+            browser.load(url)
+        } else {
+            insert(BrowserView(url: url), beside: target, .right, focus: false)
+        }
+    }
+
+    private func insert(_ pane: NSView, beside target: NSView, _ direction: Direction, focus: Bool) {
         tree = tree.splitting(target, direction, with: pane)
         addSubview(pane)
         needsLayout = true
         layoutSubtreeIfNeeded()
-        if focus { window?.makeFirstResponder(pane) }
-        return pane
+        if focus { self.focus(pane) }
+        onChange()
     }
 
     func focus(_ direction: Direction, atEdge edge: PaneEdge) {
-        guard let from = focused else { return }
+        guard let from = focusedPane else { return }
         if let to = tree.neighbor(of: from, direction, in: bounds, gap: gap) {
-            window?.makeFirstResponder(to)
+            focus(to)
             return
         }
         switch edge {
         case .stop: break
         case .wrap:
-            if let to = tree.wrapped(from: from, direction, in: bounds, gap: gap) { window?.makeFirstResponder(to) }
+            if let to = tree.wrapped(from: from, direction, in: bounds, gap: gap) { focus(to) }
         case .split: split(direction)
         }
     }
@@ -194,14 +232,19 @@ final class PaneContainerView: NSView {
     func focus(number: Int) {
         let panes = tree.panes
         guard (1...panes.count).contains(number) else { return }
-        window?.makeFirstResponder(panes[number - 1])
+        focus(panes[number - 1])
     }
 
+    // A terminal asks Ghostty first, which confirms if a process is running; a browser pane just closes.
     func closeFocused() {
-        if let surface = focused?.surface { ghostty_surface_request_close(surface) }
+        if let surface = focused?.surface {
+            ghostty_surface_request_close(surface)
+        } else if let browser = focusedPane {
+            close(browser, confirm: false)
+        }
     }
 
-    func close(_ pane: TerminalView, confirm: Bool) {
+    func close(_ pane: NSView, confirm: Bool) {
         guard tree.panes.contains(where: { $0 === pane }) else { return }
         if confirm {
             let alert = NSAlert()
@@ -211,13 +254,15 @@ final class PaneContainerView: NSView {
             alert.addButton(withTitle: "Cancel")
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
-        let wasFocused = focused === pane
+        let wasFocused = focusedPane === pane
         if copyMode?.pane === pane { copyMode = nil }
         hintViews = []
         pane.removeFromSuperview()
-        pane.close()
+        (pane as? TerminalView)?.close()
         if lastFocused === pane { lastFocused = nil }
-        guard let rest = tree.removing(pane) else {
+        if lastTerminal === pane { lastTerminal = nil }
+        // The last terminal takes the tab with it, browser panes and all.
+        guard let rest = tree.removing(pane), rest.panes.contains(where: { $0 is TerminalView }) else {
             onEmpty()
             return
         }

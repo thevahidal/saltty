@@ -2,6 +2,7 @@ import Foundation
 
 indirect enum LayoutSpec: Codable, Equatable {
     case pane(cwd: String?, command: String?)
+    case browser(url: String)
     case split(axis: Axis, first: LayoutSpec, second: LayoutSpec)
 }
 
@@ -16,10 +17,11 @@ struct SessionSpec: Codable, Equatable {
 }
 
 extension SplitTree {
-    init(_ spec: LayoutSpec, make: (_ cwd: String?, _ command: String?) -> Pane) {
+    // `make` gets each leaf: `.pane` or `.browser`.
+    init(_ spec: LayoutSpec, make: (LayoutSpec) -> Pane) {
         switch spec {
-        case .pane(let cwd, let command):
-            self = .leaf(make(cwd, command))
+        case .pane, .browser:
+            self = .leaf(make(spec))
         case .split(let axis, let first, let second):
             self = .split(axis, SplitTree(first, make: make), SplitTree(second, make: make))
         }

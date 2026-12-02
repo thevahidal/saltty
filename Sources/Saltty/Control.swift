@@ -72,6 +72,10 @@ extension WindowView {
         case "close":
             tab.close(pane, confirm: false)
             return .success
+        case "browser":
+            guard let url = args["url"].flatMap(URL.init(string:)) else { return .failure("not a URL") }
+            tab.openBrowser(url, beside: pane)
+            return .success
         case "send-keys":
             pane.sendText((args["text"] ?? "") + (args["enter"] != nil ? "\r" : ""))
             return .success
