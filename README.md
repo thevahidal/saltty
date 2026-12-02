@@ -54,6 +54,7 @@ To do:
 
 - A `+` button in the top bar to create a new tab.
 - Consider capital letters (⇧ + letter) for some keys, e.g. split with `S` then `h j k l` instead of `s` then `h j k l`.
+- An optional top bar on each pane, similar to the tab bar.
 
 ### Copy mode
 
