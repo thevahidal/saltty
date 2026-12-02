@@ -86,6 +86,11 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - Tap ⌘, `f` labels URLs, paths, `file:line` and git hashes across panes.
 - Label opens, `⇧` + label copies.
 
+## 9. Clickable links
+
+- URLs, paths and `file:line` in terminal output are clickable (⌘-click), underline and show the target on hover, and open: URLs in the browser, paths in the default app or editor.
+- Shares its detection with hint mode (step 8).
+
 ## Later
 
 - Project switcher (`⌘P`) with saved layouts and worktree-per-task.
