@@ -87,7 +87,7 @@ enum CLI {
         return 1
     }
 
-    private static func send(_ request: Request, to path: String) -> Response? {
+    static func send(_ request: Request, to path: String) -> Response? {
         guard var address = ControlSocket.address(path) else { return nil }
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return nil }

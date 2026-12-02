@@ -12,6 +12,10 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
             (superview as? PaneContainerView)?.onChange()
         }
     }
+    // Set through the control socket (a teammate's name); shown in the label instead of the program.
+    var title: String? {
+        didSet { superview?.needsLayout = true }
+    }
     // Reported by the shell (OSC 7); nil until it first reports.
     var pwd: String?
     // Typed into the shell on start, and again whenever the tab is restored.
@@ -39,6 +43,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
             ("TERM_PROGRAM", "saltty"),
             ("SALTTY_PANE_ID", String(id)),
             ("SALTTY_SOCKET", ControlSocket.path),
+            ("SALTTY_BIN", ControlSocket.bin),
         ].map { ghostty_env_var_s(key: UnsafePointer(strdup($0.0)), value: UnsafePointer(strdup($0.1))) }
         defer { env.forEach { free(UnsafeMutableRawPointer(mutating: $0.key)); free(UnsafeMutableRawPointer(mutating: $0.value)) } }
         surface = withCString(cwd) { cwdPtr in

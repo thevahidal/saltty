@@ -60,6 +60,18 @@ extension WindowView {
                 return .failure("cannot split")
             }
             return Response(ok: true, pane: new.id)
+        case "pane-info":
+            return Response(ok: true, pane: pane.id, tab: tab.id)
+        case "list-panes":
+            let id = args["tab"].flatMap { Int($0) }
+            guard let listed = id.map({ id in tabs.first { $0.id == id } }) ?? tab else { return .failure("no tab \(id ?? 0)") }
+            return Response(ok: true, panes: listed.panes.map(\.id))
+        case "set-title":
+            pane.title = args["title"]
+            return .success
+        case "close":
+            tab.close(pane, confirm: false)
+            return .success
         case "send-keys":
             pane.sendText((args["text"] ?? "") + (args["enter"] != nil ? "\r" : ""))
             return .success

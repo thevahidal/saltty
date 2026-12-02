@@ -88,12 +88,22 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - Paths and `file:line` open in a split running `$EDITOR +line file`, resolved from the pane's folder; folders open in Finder ✓
 - Only visible rows are read (`Hints.swift`, `HintView.swift`). Labels sit over a target's first cells. A URL or path soft-wrapped onto the next row is only found up to the wrap.
 
+## 9. Agent teammates as panes
+
+- Claude Code's agent teams put teammates in tmux panes when `$TMUX` is set. saltty answers as `tmux` instead (`Tmux.swift`), so teammates open as saltty panes beside the lead. ✓
+- `tmux` is a link to the Saltty binary in `saltty-<pid>/bin` (`$SALTTY_BIN`). Only the calls Claude makes are mapped; layout and style calls do nothing, anything else fails loudly. ✓
+- `Saltty setup claude` offers a `claude()` zsh wrapper that sets `TMUX`, `TMUX_PANE` and PATH for claude alone, so nothing else thinks it's in tmux and the real tmux is untouched.
+
+## 10. Browser pane
+
+- WKWebView pane in the split tree, saved with the tab. `Saltty browser open <url>` reuses the tab's browser pane or splits one beside the caller.
+- `$BROWSER` in saltty panes points at it.
+
 ## Later
 
 - Project switcher (`⌘P`) with saved layouts and worktree-per-task.
 - Git worktrees: agents create many, so think about how saltty shows them (tab or pane per worktree, branch in the bar) and cleans up the stale ones.
-- Browser pane (WKWebView) with web hints and `saltty browser …` commands.
-- Agent teams as real panes, via a `tmux` shim that maps tmux commands to the socket.
+- Web hints in the browser pane.
 - `ctrl+hjkl` across Neovim and saltty splits.
 - A `+` button in the top bar to create a new tab.
 - An optional top bar on each pane, similar to the tab bar.

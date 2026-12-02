@@ -19,6 +19,8 @@ struct Response: Codable, Equatable {
     var ok: Bool
     var error: String?
     var pane: Int?
+    var panes: [Int]?
+    var tab: Int?
 
     static let success = Response(ok: true)
     static func failure(_ message: String) -> Response { Response(ok: false, error: message) }
@@ -27,6 +29,8 @@ struct Response: Codable, Equatable {
 // One JSON request per line, one JSON reply per line. Same-user only: the directory is 0700.
 final class ControlSocket {
     static let path = NSTemporaryDirectory() + "saltty-\(getpid())/sock"
+    // On PATH inside the `claude()` wrapper: `tmux` here is saltty.
+    static let bin = (path as NSString).deletingLastPathComponent + "/bin"
     private var listener: Int32 = -1
 
     func start(handler: @escaping @Sendable (Request) -> Response) {
@@ -34,6 +38,10 @@ final class ControlSocket {
         try? FileManager.default.createDirectory(
             atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         unlink(Self.path)
+        try? FileManager.default.createDirectory(atPath: Self.bin, withIntermediateDirectories: true)
+        if let binary = Bundle.main.executablePath {
+            try? FileManager.default.createSymbolicLink(atPath: Self.bin + "/tmux", withDestinationPath: binary)
+        }
         listener = socket(AF_UNIX, SOCK_STREAM, 0)
         guard listener >= 0, var address = Self.address(Self.path) else { return }
         let bound = withUnsafePointer(to: &address) {
@@ -55,6 +63,7 @@ final class ControlSocket {
     func stop() {
         if listener >= 0 { close(listener) }
         unlink(Self.path)
+        try? FileManager.default.removeItem(atPath: Self.bin)
         rmdir((Self.path as NSString).deletingLastPathComponent)
     }
 

@@ -3,6 +3,8 @@ import GhosttyKit
 
 // One tab: a split tree of terminals. Knows nothing about keys.
 final class PaneContainerView: NSView {
+    private static var nextID = 1
+    let id: Int
     private let app: ghostty_app_t
     private var tree: SplitTree<TerminalView>
     private var overlays: [NSView] = []
@@ -45,6 +47,8 @@ final class PaneContainerView: NSView {
 
     init(app: ghostty_app_t, parent: ghostty_surface_t? = nil, spec: TabSpec? = nil) {
         self.app = app
+        id = Self.nextID
+        Self.nextID += 1
         if let spec {
             tree = SplitTree(spec.layout) { TerminalView(app: app, cwd: $0, command: $1) }
             customName = spec.name
@@ -112,7 +116,7 @@ final class PaneContainerView: NSView {
                 add(line, above: pane)
             }
             let label = nameLabel(
-                (["\(i + 1) · \(pane.processName ?? "")"] + [pane.status?.rawValue].compactMap { $0 }).joined(separator: " · "),
+                (["\(i + 1) · \(pane.title ?? pane.processName ?? "")"] + [pane.status?.rawValue].compactMap { $0 }).joined(separator: " · "),
                 in: pane.frame)
             label.alphaValue = alpha
             add(label, above: pane)
