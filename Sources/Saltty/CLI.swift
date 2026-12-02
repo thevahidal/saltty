@@ -10,7 +10,8 @@ enum CLI {
           notify <title> [body]
           split <left|right|up|down> [--pane N] [--cwd DIR] [--focus] [-- command...]
           send-keys [--pane N] [--enter] <text>
-          setup claude    add Claude Code hooks that report agent state (asks first)
+          setup claude    add Claude Code hooks that report agent state, and a zsh wrapper
+                          so agent teammates open as panes (asks before each)
         """
 
     // Returns an exit code, or nil when the arguments aren't a CLI command and the app should start.
@@ -31,9 +32,11 @@ enum CLI {
         guard args == ["claude"] else { return fail("usage: Saltty setup claude") }
         let path = NSHomeDirectory() + "/.claude/settings.json"
         let binary = Bundle.main.executablePath ?? CommandLine.arguments[0]
-        return ClaudeSetup.run(settingsPath: path, binary: binary) {
-            readLine()?.lowercased().hasPrefix("y") == true
-        }
+        let ask = { readLine()?.lowercased().hasPrefix("y") == true }
+        let hooks = ClaudeSetup.run(settingsPath: path, binary: binary, confirm: ask)
+        print()
+        let wrapper = ShellSetup.run(rcPath: NSHomeDirectory() + "/.zshrc", confirm: ask)
+        return max(hooks, wrapper)
     }
 
     struct ParseError: Error, CustomStringConvertible {

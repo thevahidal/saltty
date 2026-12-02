@@ -88,11 +88,11 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - Paths and `file:line` open in a split running `$EDITOR +line file`, resolved from the pane's folder; folders open in Finder ✓
 - Only visible rows are read (`Hints.swift`, `HintView.swift`). Labels sit over a target's first cells. A URL or path soft-wrapped onto the next row is only found up to the wrap.
 
-## 9. Agent teammates as panes
+## 9. Agent teammates as panes ✓
 
 - Claude Code's agent teams put teammates in tmux panes when `$TMUX` is set. saltty answers as `tmux` instead (`Tmux.swift`), so teammates open as saltty panes beside the lead. ✓
 - `tmux` is a link to the Saltty binary in `saltty-<pid>/bin` (`$SALTTY_BIN`). Only the calls Claude makes are mapped; layout and style calls do nothing, anything else fails loudly. ✓
-- `Saltty setup claude` offers a `claude()` zsh wrapper that sets `TMUX`, `TMUX_PANE` and PATH for claude alone, so nothing else thinks it's in tmux and the real tmux is untouched.
+- `Saltty setup claude` offers a `claude()` zsh wrapper that sets `TMUX`, `TMUX_PANE` and PATH for claude alone, so nothing else thinks it's in tmux and the real tmux is untouched. ✓
 
 ## 10. Browser pane
 

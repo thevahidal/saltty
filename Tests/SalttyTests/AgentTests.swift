@@ -26,3 +26,10 @@ import Testing
     #expect(stop.count == 2)
     #expect(NSDictionary(dictionary: ClaudeSetup.merged(once, binary: "/x/Saltty")).isEqual(once))
 }
+
+@Test func shellWrapperIsAddedOnce() {
+    let once = ShellSetup.added(to: "export A=1")!
+    #expect(once.hasPrefix("export A=1\n\n" + ShellSetup.marker))
+    #expect(ShellSetup.added(to: once) == nil)
+    #expect(ShellSetup.added(to: "")!.hasPrefix("\n" + ShellSetup.marker))
+}

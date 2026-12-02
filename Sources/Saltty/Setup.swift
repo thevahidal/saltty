@@ -74,3 +74,42 @@ enum ClaudeSetup {
         return 0
     }
 }
+
+// Also part of `Saltty setup claude`: a zsh `claude()` wrapper, so agent teammates open as saltty panes.
+// It sets TMUX for claude alone; nothing else in saltty thinks it's inside tmux.
+enum ShellSetup {
+    static let marker = "# saltty: Claude Code teammates open as saltty panes"
+    static let snippet = """
+        \(marker)
+        [[ -n $SALTTY_BIN ]] && claude() { PATH="$SALTTY_BIN:$PATH" TMUX="$SALTTY_SOCKET,0,0" TMUX_PANE="%$SALTTY_PANE_ID" command claude "$@" }
+        """
+
+    // nil when the wrapper is already there.
+    static func added(to rc: String) -> String? {
+        guard !rc.contains(marker) else { return nil }
+        return rc + (rc.isEmpty || rc.hasSuffix("\n") ? "" : "\n") + "\n" + snippet + "\n"
+    }
+
+    static func run(rcPath: String, confirm: () -> Bool) -> Int32 {
+        let rc = FileManager.default.contents(atPath: rcPath).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        guard let updated = added(to: rc) else {
+            print("Teammate wrapper already in \(rcPath).")
+            return 0
+        }
+        print("Will add this to the end of \(rcPath), so agent teammates open as saltty panes:\n")
+        print(snippet)
+        print("\nAdd it? [y/N] ", terminator: "")
+        guard confirm() else {
+            print("Nothing written.")
+            return 1
+        }
+        do {
+            try Data(updated.utf8).write(to: URL(filePath: rcPath), options: .atomic)
+        } catch {
+            FileHandle.standardError.write(Data("saltty: \(error)\n".utf8))
+            return 1
+        }
+        print("Done. Open a new shell for it to take effect.")
+        return 0
+    }
+}

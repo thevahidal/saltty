@@ -57,6 +57,12 @@ Tabs in the top bar also take a click to switch and a double-click to rename. Ta
 
 `Saltty setup claude` shows the Claude Code hooks it would add to `~/.claude/settings.json`, asks, then writes them. Tabs then show a dot: amber waiting, purple running, green done.
 
+### Agent teammates as panes
+
+`Saltty setup claude` also offers a `claude()` wrapper for `~/.zshrc`. Inside saltty it runs `claude` with `TMUX` and `TMUX_PANE` set and saltty's own `tmux` first on PATH, so Claude Code's [agent teams](https://code.claude.com/docs/en/agent-teams) open teammates as saltty panes, named after the teammate. Nothing else in saltty sees `TMUX`, and your real tmux is untouched.
+
+Agent teams are experimental. Turn them on with `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` and `"teammateMode": "tmux"` (or `claude --teammate-mode tmux`). Each teammate halves the pane it splits; Claude's layout requests are ignored, so many teammates make small panes.
+
 To do:
 
 - Consider capital letters (⇧ + letter) for some keys, e.g. split with `S` then `h j k l` instead of `s` then `h j k l`.
