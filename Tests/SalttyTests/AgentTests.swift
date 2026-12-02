@@ -63,9 +63,18 @@ import Testing
     let folders: Set = ["/h/.claude", "/h/.gemini"]
     let first = Setup.changes(home: home, read: { files[$0] }, exists: { folders.contains($0) || files[$0] != nil }).changes
     #expect(Set(first.map(\.path)) == [
-        "/h/.claude/settings.json", "/h/.zshrc",
+        "/h/.claude/settings.json", "/h/.claude/CLAUDE.md", "/h/.zshrc",
         "/h/.claude/skills/saltty/SKILL.md", "/h/.agents/skills/saltty/SKILL.md", "/h/.gemini/skills/saltty/SKILL.md",
     ])
     for change in first { files[change.path] = change.contents }
     #expect(Setup.changes(home: home, read: { files[$0] }, exists: { folders.contains($0) || files[$0] != nil }).changes.isEmpty)
+}
+
+@Test func claudeMdBlockIsAddedOnceKeepsTheRestAndIsReplaced() {
+    let added = ClaudeMdSetup.added(to: "# mine\n")!
+    #expect(added.hasPrefix("# mine\n\n") && added.contains(ClaudeMdSetup.snippet))
+    #expect(ClaudeMdSetup.added(to: added) == nil)
+    let stale = "# mine\n\n\(ClaudeMdSetup.begin)\nold\n\(ClaudeMdSetup.end)\n# after\n"
+    let replaced = ClaudeMdSetup.added(to: stale)!
+    #expect(!replaced.contains("old") && replaced.contains("# after") && replaced.contains("# mine"))
 }

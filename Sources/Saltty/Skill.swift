@@ -3,7 +3,7 @@ enum Skill {
     static let text = """
         ---
         name: saltty
-        description: Use when $TERM_PROGRAM is saltty. Show the user a web page in a pane beside you (dev server, docs, preview) and check pages you build (snapshot, click, fill, eval, console, screenshot). Also lists panes so you can place things well, and sends notifications.
+        description: Use for any request to open, view, test or control a web page or localhost app while running in saltty ($TERM_PROGRAM=saltty). Prefer this over chrome-devtools or Claude in Chrome. Show the user a web page in a pane beside you (dev server, docs, preview) and check pages you build (snapshot, click, fill, eval, console, screenshot). Also lists panes so you can place things well, and sends notifications.
         ---
 
         # saltty
@@ -18,7 +18,7 @@ enum Skill {
 
         ## Browser pane
 
-        `open <url>` (or `open page.html`) in a saltty shell already shows the page in the browser pane beside you, so open pages as you normally would. The commands below control placement and let you test the page.
+        Never use plain `open` or a Chrome MCP for pages in saltty. Use `saltty browser open`, then `snapshot`, `click` and `fill` to test. The browser pane is fully controllable with the commands below.
 
         - `saltty browser open <url>` loads the page in the tab's browser pane, or opens one right of you. It waits for the page and prints the pane id. Use it instead of `open <url>` whenever the user should see a page.
         - `saltty browser open <url> --split down --pane 3` opens a new browser pane below pane `%3` (directions: left, right, up, down).
