@@ -1,0 +1,154 @@
+import AppKit
+
+// The row above a pane. A terminal shows where it is; a browser has navigation and an address bar.
+final class PaneHeaderView: NSView, NSTextFieldDelegate {
+    static let height: CGFloat = 24
+    let pane: NSView
+    private let number = NSTextField.mono("", color: Theme.faint)
+    private let dot = NSView()
+    private let name = NSTextField.mono("", color: Theme.faint)
+    private let cwd = NSTextField.mono("", color: Theme.faint)
+    private let branchIcon = NSImageView()
+    private let branch = NSTextField.mono("", color: Theme.faint)
+    private let back = PaneHeaderView.button("chevron.left")
+    private let forward = PaneHeaderView.button("chevron.right")
+    private let reload = PaneHeaderView.button("arrow.clockwise")
+    private let address = NSTextField()
+    private let progress = NSView()
+    private let focusLine = NSView()
+    private var browser: BrowserView? { pane as? BrowserView }
+
+    init(pane: NSView) {
+        self.pane = pane
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = Theme.panel.cgColor
+        dot.wantsLayer = true
+        dot.layer?.cornerRadius = 3
+        branchIcon.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)
+        branchIcon.contentTintColor = Theme.faint
+        for label in [name, cwd, branch] { label.lineBreakMode = .byTruncatingTail }
+        cwd.lineBreakMode = .byTruncatingMiddle
+        address.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        address.textColor = Theme.text
+        address.drawsBackground = true
+        address.backgroundColor = Theme.raised
+        address.isBordered = false
+        address.focusRingType = .none
+        address.wantsLayer = true
+        address.layer?.cornerRadius = 4
+        address.lineBreakMode = .byTruncatingTail
+        address.cell?.usesSingleLineMode = true
+        address.delegate = self
+        back.target = self
+        back.action = #selector(goBack)
+        forward.target = self
+        forward.action = #selector(goForward)
+        reload.target = self
+        reload.action = #selector(reloadOrStop)
+        for view in [progress, focusLine] {
+            view.wantsLayer = true
+            view.layer?.backgroundColor = Theme.accent.cgColor
+        }
+        let views: [NSView] = pane is BrowserView
+            ? [number, back, forward, reload, address]
+            : [number, dot, name, cwd, branchIcon, branch]
+        (views + [progress, focusLine]).forEach(addSubview)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    override var isFlipped: Bool { true }
+
+    private static func button(_ symbol: String) -> NSButton {
+        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage(), target: nil, action: nil)
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.contentTintColor = Theme.muted
+        return button
+    }
+
+    func update(index: Int, focused: Bool) {
+        let color = focused ? Theme.text : Theme.faint
+        number.stringValue = "\(index)"
+        number.textColor = color
+        focusLine.isHidden = !focused
+        if let terminal = pane as? TerminalView {
+            dot.layer?.backgroundColor = (terminal.status?.color ?? Theme.underline).cgColor
+            name.stringValue = terminal.title ?? terminal.processName ?? ""
+            name.textColor = color
+            cwd.stringValue = terminal.pwd.map(abbreviatingHome) ?? ""
+            let branchName = terminal.pwd.flatMap(gitBranch)
+            branch.stringValue = branchName ?? ""
+            branchIcon.isHidden = branchName == nil
+        } else if let browser {
+            back.isEnabled = browser.webView.canGoBack
+            forward.isEnabled = browser.webView.canGoForward
+            let loading = browser.webView.isLoading
+            reload.image = NSImage(systemSymbolName: loading ? "xmark" : "arrow.clockwise", accessibilityDescription: nil)
+            // Leave what's being typed alone.
+            if address.currentEditor() == nil { address.stringValue = browser.url?.absoluteString ?? "" }
+            progress.isHidden = !loading
+            progress.frame = NSRect(x: 0, y: bounds.height - 1, width: bounds.width * browser.webView.estimatedProgress, height: 1)
+        }
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        focusLine.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 1)
+        let h = bounds.height
+        place(number, x: 10)
+        var x = number.frame.maxX + 8
+        if browser != nil {
+            for button in [back, forward, reload] {
+                button.frame = NSRect(x: x, y: 2, width: 20, height: h - 4)
+                x += 22
+            }
+            address.frame = NSRect(x: x + 4, y: 3, width: max(0, bounds.width - x - 14), height: h - 6)
+        } else {
+            dot.frame = NSRect(x: x, y: (h - 6) / 2, width: 6, height: 6)
+            x = dot.frame.maxX + 8
+            var right = bounds.width - 10
+            if !branch.stringValue.isEmpty {
+                let width = min(branch.intrinsicContentSize.width, bounds.width / 4)
+                branch.frame = NSRect(x: right - width, y: (h - branch.frame.height) / 2, width: width, height: branch.frame.height)
+                branchIcon.frame = NSRect(x: branch.frame.minX - 16, y: (h - 12) / 2, width: 12, height: 12)
+                right = branchIcon.frame.minX - 10
+            }
+            let nameWidth = min(name.intrinsicContentSize.width, max(0, right - x) / 2)
+            name.frame = NSRect(x: x, y: (h - name.frame.height) / 2, width: nameWidth, height: name.frame.height)
+            x = name.frame.maxX + 10
+            cwd.frame = NSRect(x: x, y: (h - cwd.frame.height) / 2, width: max(0, right - x), height: cwd.frame.height)
+        }
+    }
+
+    private func place(_ label: NSTextField, x: CGFloat) {
+        label.sizeToFit()
+        label.frame.origin = CGPoint(x: x, y: (bounds.height - label.frame.height) / 2)
+    }
+
+    @objc private func goBack() { browser?.webView.goBack() }
+    @objc private func goForward() { browser?.webView.goForward() }
+    @objc private func reloadOrStop() { browser?.reloadOrStop() }
+
+    // Enter goes there, Esc puts the old address back; both hand focus to the page.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard let browser else { return false }
+        if selector == #selector(insertNewline(_:)) {
+            browser.go(address.stringValue)
+        } else if selector == #selector(cancelOperation(_:)) {
+            address.stringValue = browser.url?.absoluteString ?? ""
+        } else {
+            return false
+        }
+        window?.makeFirstResponder(browser.webView)
+        return true
+    }
+}
+
+func abbreviatingHome(_ path: String) -> String {
+    let home = NSHomeDirectory()
+    if path == home { return "~" }
+    return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+}

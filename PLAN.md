@@ -43,7 +43,7 @@ Design canvas: https://claude.ai/artifact/MCadSBwm8C8cgLvyMjptQm (private to the
 
 What those two show:
 - Near-black window `#0C0C0D`, 12px radius. 36px top bar: window buttons, tabs, git branch on the right. We dropped the design's cwd there: the tab already shows the folder.
-- Panes split by 1px `#1E1E21`. The focused pane has a 1px amber (`#E5B567`) line along its top. A faint `a · nvim` label sits in each pane's top-right corner.
+- Panes split by 1px `#1E1E21`. The focused pane has a 1px amber (`#E5B567`) line along its top. Each pane has a 24px header: a terminal shows number, status dot, name, cwd and git branch; a browser shows back, forward, reload and an address bar.
 - 24px status bar: mode badge (`TERM`, or amber `LEADER`), tab name, pane count, key hints on the right.
 - While the leader waits, panes fade to 35% and a which-key panel (3 columns of `key → action`) sits at the bottom.
 - Chrome fonts are JetBrains Mono and Inter; AppKit uses SF Mono and SF.
