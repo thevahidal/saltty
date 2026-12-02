@@ -47,6 +47,7 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `1–9` | go to tab N |
 | `r` (tap only) | rename the tab |
 | `[` | copy mode |
+| `f` (tap only) | hints: label URLs, paths and git hashes |
 | `a` (tap only) | jump to the next agent waiting for you |
 | `o` (tap only) | jump back to where you were |
 
@@ -75,6 +76,18 @@ Plain keys, no ⌘, until you leave.
 | `n` / `N` | next / previous match |
 | `esc` | drop the selection, or leave |
 
+### Hints
+
+Tap ⌘, `f`: every URL, path, `file:line` and git hash in the tab's panes gets a label.
+
+| Key | Does |
+|---|---|
+| label | open a URL; copy a git hash |
+| `⇧` + label | copy |
+| `esc` | cancel |
+
+Opening paths and `file:line` comes next.
+
 ## Config
 
 Optional `~/.config/saltty/config`, read at launch, Ghostty-style:
@@ -87,4 +100,4 @@ Terminal settings (fonts, colors, shell) stay in your Ghostty config. saltty shi
 
 ## Status
 
-Early. Splits, tabs, copy mode and the keys above work. See [PLAN.md](PLAN.md).
+Early. Splits, tabs, copy mode, hints and the keys above work. See [PLAN.md](PLAN.md).

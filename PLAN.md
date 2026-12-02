@@ -83,8 +83,10 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 
 ## 8. Hint mode
 
-- Tap ⌘, `f` labels URLs, paths, `file:line` and git hashes across panes.
-- Label opens, `⇧` + label copies.
+- Tap ⌘, `f` labels URLs, paths, `file:line` and git hashes across panes. ✓
+- Label opens, `⇧` + label copies. URLs open in the browser, hashes copy ✓
+- Paths and `file:line` open in a split running `$EDITOR +line file`; directories in Finder.
+- Only visible rows are read (`Hints.swift`, `HintView.swift`). Labels sit over a target's first cells. A URL or path soft-wrapped onto the next row is only found up to the wrap.
 
 ## Later
 

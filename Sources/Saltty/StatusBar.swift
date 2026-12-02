@@ -18,7 +18,13 @@ final class StatusBar: NSView {
         (KeyCap("n"), .mono("next")),
         (KeyCap("esc"), .mono("exit")),
     ]
-    private var copy = false
+    private let hintHints: [(KeyCap, NSTextField)] = [
+        (KeyCap("label"), .mono("open")),
+        (KeyCap("⇧ label"), .mono("copy")),
+        (KeyCap("esc"), .mono("cancel")),
+    ]
+    // The key hints on show for the current mode.
+    private var shown: [(KeyCap, NSTextField)] = []
     private let line = NSView()
 
     override init(frame: NSRect) {
@@ -30,7 +36,7 @@ final class StatusBar: NSView {
         addSubview(badge)
         addSubview(info)
         addSubview(waiting)
-        for (cap, text) in hints + copyHints {
+        for (cap, text) in hints + copyHints + hintHints {
             addSubview(cap)
             addSubview(text)
         }
@@ -44,23 +50,25 @@ final class StatusBar: NSView {
 
     override var isFlipped: Bool { true }
 
-    // `mode` is nil in the terminal, `COPY` in copy mode, or what saltty is waiting on (`LEADER`, `SPLIT`, `GO`).
+    // `mode` is nil in the terminal, `COPY` or `HINT` in those modes, or what saltty is waiting on (`LEADER`, `SPLIT`, `GO`).
     // `detail` replaces the tab info, e.g. copy mode's search.
     func show(mode: String?, tab: String, panes: Int, detail: String? = nil) {
-        copy = mode == "COPY"
+        shown = switch mode {
+        case nil: hints
+        case "COPY": copyHints
+        case "HINT": hintHints
+        default: []
+        }
         badgeLabel.stringValue = mode ?? "TERM"
         badgeLabel.textColor = mode == nil ? Theme.text : Theme.window
         badge.layer?.backgroundColor = (mode == nil ? Theme.raised : Theme.accent).cgColor
         info.stringValue = detail ?? "\(tab) · \(panes) \(panes == 1 ? "pane" : "panes")"
         info.textColor = detail == nil ? Theme.muted : Theme.text
-        waiting.isHidden = mode == nil || copy
-        for (cap, text) in hints {
-            cap.isHidden = mode != nil
-            text.isHidden = mode != nil
-        }
-        for (cap, text) in copyHints {
-            cap.isHidden = !copy
-            text.isHidden = !copy
+        waiting.isHidden = mode == nil || !shown.isEmpty
+        for (cap, text) in hints + copyHints + hintHints {
+            let hidden = !shown.contains { $0.0 === cap }
+            cap.isHidden = hidden
+            text.isHidden = hidden
         }
         needsLayout = true
     }
@@ -80,7 +88,7 @@ final class StatusBar: NSView {
         var right = bounds.width - 10
         waiting.sizeToFit()
         waiting.setFrameOrigin(NSPoint(x: right - waiting.frame.width, y: centerY(waiting)))
-        for (cap, text) in (copy ? copyHints : hints).reversed() {
+        for (cap, text) in shown.reversed() {
             text.sizeToFit()
             text.setFrameOrigin(NSPoint(x: right - text.frame.width, y: centerY(text)))
             cap.setFrameOrigin(NSPoint(x: text.frame.minX - 6 - cap.frame.width, y: centerY(cap)))

@@ -31,6 +31,14 @@ final class PaneContainerView: NSView {
             needsLayout = true
         }
     }
+    // One per pane while hint mode is up, in pane order.
+    var hintViews: [HintView] = [] {
+        didSet {
+            oldValue.forEach { $0.removeFromSuperview() }
+            hintViews.forEach { addSubview($0) }
+            needsLayout = true
+        }
+    }
 
     // Set while the tab is pinned: the file name under ~/.config/saltty/tabs.
     var pinnedFile: String?
@@ -83,6 +91,7 @@ final class PaneContainerView: NSView {
             pane.frame = frame
         }
         copyMode?.frame = copyMode?.pane.frame ?? .zero
+        for view in hintViews { view.frame = view.pane.frame }
         updateOverlays()
         onChange()
     }
@@ -200,6 +209,7 @@ final class PaneContainerView: NSView {
         }
         let wasFocused = focused === pane
         if copyMode?.pane === pane { copyMode = nil }
+        hintViews = []
         pane.removeFromSuperview()
         pane.close()
         if lastFocused === pane { lastFocused = nil }

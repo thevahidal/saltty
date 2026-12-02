@@ -7,13 +7,7 @@ final class CopyModeView: NSView {
     private var mode: CopyMode
 
     init?(pane: TerminalView) {
-        guard let grid = pane.grid else { return nil }
-        var lines = pane.readScreen()
-        let total = Int(pane.scrollbar.total)
-        if total > 0 {
-            lines = Array(lines.prefix(total)) + Array(repeating: "", count: max(0, total - lines.count))
-        }
-        let top = total > 0 ? Int(pane.scrollbar.offset) : max(0, lines.count - grid.rows)
+        guard let grid = pane.grid, let (lines, top) = pane.readScrollback() else { return nil }
         // Start on the terminal cursor if it's in view, else on the bottom row.
         let cursorRow = lines.count - grid.rows + grid.cursorRow
         let visible = (top..<top + grid.rows).contains(cursorRow)
