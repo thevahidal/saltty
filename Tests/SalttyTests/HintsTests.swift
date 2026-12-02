@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Saltty
 
@@ -67,4 +68,18 @@ private func texts(_ line: String) -> [String] { Hints.find(in: [line]).map(\.te
 @Test func hintModeWithNothingExits() {
     var mode = HintMode(targets: [[]])
     #expect(mode.key("a") == .exit)
+}
+
+@Test func resolvesPathsAgainstThePaneFolder() {
+    #expect(Hints.resolve("Sources/A.swift:42:17", in: "/repo") == "/repo/Sources/A.swift")
+    #expect(Hints.resolve("./build", in: "/repo/x") == "/repo/x/build")
+    #expect(Hints.resolve("../b.md:3", in: "/repo/x") == "/repo/b.md")
+    #expect(Hints.resolve("/usr/bin", in: nil) == "/usr/bin")
+    #expect(Hints.resolve("~/dev", in: nil) == NSHomeDirectory() + "/dev")
+    #expect(Hints.resolve("a/b", in: nil) == nil)
+}
+
+@Test func editCommandQuotesThePath() {
+    #expect(Hints.editCommand(path: "/r/A.swift", line: 42) == "${EDITOR:-nvim} +42 '/r/A.swift'")
+    #expect(Hints.editCommand(path: "/r/it's", line: nil) == #"${EDITOR:-nvim} '/r/it'\''s'"#)
 }

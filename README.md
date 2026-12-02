@@ -82,11 +82,9 @@ Tap ⌘, `f`: every URL, path, `file:line` and git hash in the tab's panes gets 
 
 | Key | Does |
 |---|---|
-| label | open a URL; copy a git hash |
+| label | open: a URL in the browser, a folder in Finder, a file or `file:line` in `$EDITOR` in a split; a git hash is copied |
 | `⇧` + label | copy |
 | `esc` | cancel |
-
-Opening paths and `file:line` comes next.
 
 ## Config
 

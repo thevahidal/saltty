@@ -47,6 +47,21 @@ enum Hints {
         }
     }
 
+    // A path target as an absolute path, without its `:line:col`. Nil if it's relative and there's no folder.
+    static func resolve(_ text: String, in cwd: String?) -> String? {
+        let path = (text.replacingOccurrences(of: #"(:\d+){1,2}$"#, with: "", options: .regularExpression) as NSString)
+            .expandingTildeInPath
+        if path.hasPrefix("/") { return (path as NSString).standardizingPath }
+        guard let cwd else { return nil }
+        return ((cwd as NSString).appendingPathComponent(path) as NSString).standardizingPath
+    }
+
+    // Typed into a shell, so `$EDITOR` comes from the user's shell config.
+    static func editCommand(path: String, line: Int?) -> String {
+        let quoted = "'" + path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+        return (["${EDITOR:-nvim}"] + [line.map { "+\($0)" }].compactMap { $0 } + [quoted]).joined(separator: " ")
+    }
+
     // Home row first, no pinky `;`. Past one letter's worth, every label has two, so none is a prefix of another.
     static func labels(_ count: Int) -> [String] {
         let keys = "asdfjklghweruio".map(String.init)

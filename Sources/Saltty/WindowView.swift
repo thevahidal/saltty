@@ -359,14 +359,29 @@ final class WindowView: NSView {
         switch result {
         case .stay: panes.hintViews.forEach { $0.typed = mode.typed }
         case .exit: endHints()
-        case .pick(_, let target, let copy):
+        case .pick(let index, let target, let copy):
+            let pane = panes.hintViews[index].pane
             endHints()
             if copy || target.kind == .hash {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(target.text, forType: .string)
             } else if target.kind == .url, let url = URL(string: target.text) {
                 NSWorkspace.shared.open(url)
+            } else if case .path(let line) = target.kind {
+                open(target.text, line: line, from: pane)
             }
+        }
+    }
+
+    // A folder opens in Finder, a file in the editor in a split beside the pane it was found in.
+    private func open(_ text: String, line: Int?, from pane: TerminalView) {
+        var isFolder: ObjCBool = false
+        guard let path = Hints.resolve(text, in: pane.pwd),
+              FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) else { return }
+        if isFolder.boolValue {
+            NSWorkspace.shared.open(URL(fileURLWithPath: path))
+        } else {
+            panes.split(pane, .right, cwd: pane.pwd, command: Hints.editCommand(path: path, line: line))
         }
     }
 
