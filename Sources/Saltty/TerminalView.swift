@@ -42,7 +42,6 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
             ("SALTTY_PANE_ID", String(id)),
             ("SALTTY_SOCKET", ControlSocket.path),
             ("SALTTY_BIN", ControlSocket.bin),
-            ("SALTTY_TMUX_BIN", ControlSocket.tmuxBin),
             ("BROWSER", ControlSocket.bin + "/saltty-browser"),
         ].map { ghostty_env_var_s(key: UnsafePointer(strdup($0.0)), value: UnsafePointer(strdup($0.1))) }
         defer { env.forEach { free(UnsafeMutableRawPointer(mutating: $0.key)); free(UnsafeMutableRawPointer(mutating: $0.value)) } }

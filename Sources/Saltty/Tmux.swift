@@ -80,6 +80,10 @@ enum Tmux {
     }
 
     static func run(_ args: [String], environment: [String: String] = ProcessInfo.processInfo.environment) -> Int32 {
+        // Only the `claude()` wrapper points $TMUX at saltty; everyone else gets the real tmux.
+        guard let socket = environment["SALTTY_SOCKET"], environment["TMUX"]?.hasPrefix(socket + ",") == true else {
+            return realTmux(args, path: environment["PATH"] ?? "")
+        }
         switch parse(args, environment: environment) {
         case .done(let text):
             if !text.isEmpty { print(text) }
@@ -104,6 +108,21 @@ enum Tmux {
             }
             return 0
         }
+    }
+
+    // The first `tmux` on PATH that isn't saltty.
+    private static func realTmux(_ args: [String], path: String) -> Int32 {
+        let me = Bundle.main.executablePath.map { URL(filePath: $0).resolvingSymlinksInPath().path }
+        let candidates = path.split(separator: ":").map { $0 + "/tmux" } + ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
+        guard let real = candidates.first(where: {
+            FileManager.default.isExecutableFile(atPath: $0) && URL(filePath: $0).resolvingSymlinksInPath().path != me
+        }) else {
+            FileHandle.standardError.write(Data("saltty: tmux not found\n".utf8))
+            return 127
+        }
+        let argv = ([real] + args).map { strdup($0) } + [nil]
+        execv(real, argv)
+        return 127
     }
 
     private static func id(_ prefix: String, _ target: String) -> Int? {

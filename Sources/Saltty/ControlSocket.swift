@@ -31,10 +31,10 @@ struct Response: Codable, Equatable {
 // One JSON request per line, one JSON reply per line. Same-user only: the directory is 0700.
 final class ControlSocket {
     static let path = NSTemporaryDirectory() + "saltty-\(getpid())/sock"
-    // Links to the Saltty binary. `bin` is on PATH in every saltty shell (`saltty`, `open`, `saltty-browser` for $BROWSER);
-    // `tmuxBin` only inside the `claude()` wrapper, so nothing else mistakes saltty for tmux.
-    static let bin = (path as NSString).deletingLastPathComponent + "/bin"
-    static let tmuxBin = (path as NSString).deletingLastPathComponent + "/tmux-bin"
+    // Links to the Saltty binary, at a fixed place so a PATH set elsewhere (like Claude Code's `env.PATH`) can name it.
+    // Each link hands off to the real command outside saltty, so the folder is safe on any PATH.
+    static let bin = NSHomeDirectory() + "/.local/share/saltty/bin"
+    static let links = ["saltty", "open", "saltty-browser", "tmux"]
     private var listener: Int32 = -1
 
     // The handler runs on the main queue and may reply later, e.g. after a page loads.
@@ -45,10 +45,12 @@ final class ControlSocket {
         try? FileManager.default.createDirectory(
             atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         unlink(Self.path)
+        // The latest launch wins, so the links follow a rebuilt or moved saltty.
         if let binary = Bundle.main.executablePath {
-            for link in [Self.bin + "/saltty", Self.bin + "/open", Self.bin + "/saltty-browser", Self.tmuxBin + "/tmux"] {
-                try? FileManager.default.createDirectory(
-                    atPath: (link as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(atPath: Self.bin, withIntermediateDirectories: true)
+            for name in Self.links {
+                let link = Self.bin + "/" + name
+                try? FileManager.default.removeItem(atPath: link)
                 try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: binary)
             }
         }
@@ -73,8 +75,6 @@ final class ControlSocket {
     func stop() {
         if listener >= 0 { close(listener) }
         unlink(Self.path)
-        try? FileManager.default.removeItem(atPath: Self.bin)
-        try? FileManager.default.removeItem(atPath: Self.tmuxBin)
         rmdir((Self.path as NSString).deletingLastPathComponent)
     }
 

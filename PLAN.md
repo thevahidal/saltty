@@ -91,8 +91,9 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 ## 9. Agent teammates as panes ✓
 
 - Claude Code's agent teams put teammates in tmux panes when `$TMUX` is set. saltty answers as `tmux` instead (`Tmux.swift`), so teammates open as saltty panes beside the lead. ✓
-- `tmux` is a link to the Saltty binary in `saltty-<pid>/bin` (`$SALTTY_BIN`). Only the calls Claude makes are mapped; layout and style calls do nothing, anything else fails loudly. ✓
-- `Saltty setup claude` offers a `claude()` zsh wrapper that sets `TMUX`, `TMUX_PANE` and PATH for claude alone, so nothing else thinks it's in tmux and the real tmux is untouched. ✓
+- `tmux` is a link to the Saltty binary in `~/.local/share/saltty/bin` (`$SALTTY_BIN`). It answers only when `$TMUX` is saltty's; otherwise it runs the real tmux. Only the calls Claude makes are mapped; layout and style calls do nothing, anything else fails loudly. ✓
+- The `claude()` zsh wrapper sets `TMUX`, `TMUX_PANE` and the agent-teams flag for claude alone, so nothing else thinks it's in tmux. ✓
+- The links live at a fixed path because Claude Code's `env.PATH` setting replaces the shell's PATH; setup adds the folder there. ✓
 
 ## 10. Browser pane ✓
 
@@ -106,6 +107,15 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - Hooks call `$SALTTY_BIN/saltty`, so they survive rebuilds and moves; older hooks are replaced. ✓
 - `saltty panes`: the tab's layout for agents to place things. Terminals and browser panes share pane ids. ✓
 - Browser automation: `snapshot` (text with refs), `click`, `fill`, `eval`, `console`, `screenshot`, `url`; `open --split`. The socket can answer after a page loads. ✓
+
+## Previews
+
+Panes that show what agents make, next to them. Each is a pane kind like the browser pane, opened by `saltty` commands and by `open`.
+
+- Browser ✓ (step 10–11).
+- Markdown: render a `.md` file and follow changes as an agent writes it; `open notes.md` could land here.
+- Images and PDFs, so a screenshot or a generated chart shows beside the agent.
+- Diffs: what an agent changed, before you commit.
 
 ## Goal: what Claude desktop offers, in a terminal
 

@@ -58,8 +58,8 @@ Tabs in the top bar also take a click to switch and a double-click to rename. Ta
 Run `Saltty setup` once from a saltty pane. It lists every file it would change, shows what it adds, and writes only after you say yes. Running it again only adds what's missing.
 
 - **Every coding agent it finds** gets a `saltty` skill: Claude Code, Codex and others that read `~/.agents/skills`, Gemini CLI, opencode, Cursor, Copilot, Goose. The skill teaches the agent to check `saltty panes`, open pages in the browser pane, and test them.
-- **zsh**: inside saltty only, `saltty` goes on PATH, and a `claude()` wrapper makes Claude Code think it's in tmux. Nothing else in saltty sees `TMUX`, and your real tmux is untouched.
-- **Claude Code**: hooks that put a dot on the tab (amber waiting, purple running, green done), and `"teammateMode": "auto"` (kept if you've set your own).
+- **zsh**: inside saltty only, saltty's commands go first on PATH (`saltty`, `open`, `tmux`, all links in `~/.local/share/saltty/bin`), and a `claude()` wrapper makes Claude Code think it's in tmux. saltty's `tmux` answers only when `$TMUX` is saltty's, which only that wrapper sets; anywhere else it runs your real tmux. Likewise `open` only sends pages to saltty inside saltty.
+- **Claude Code**: hooks that put a dot on the tab (amber waiting, purple running, green done), and `"teammateMode": "auto"` (kept if you've set your own). If your settings set `env.PATH`, Claude uses that instead of your shell's PATH, so setup adds saltty's folder to the front of it.
 
 With that, Claude Code's [agent teams](https://code.claude.com/docs/en/agent-teams) open teammates as saltty panes, named after the teammate. Each teammate halves the pane it splits; Claude's layout requests are ignored for now, so many teammates make small panes.
 

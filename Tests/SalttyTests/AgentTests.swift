@@ -22,26 +22,39 @@ import Testing
         "teammateMode": "in-process",
         "hooks": ["Stop": [["hooks": [["type": "command", "command": "echo hi"]]], ["hooks": [["type": "command", "command": old]]]]],
     ]
-    let once = ClaudeSetup.merged(existing)
+    let once = ClaudeSetup.merged(existing, bin: "/b")
     #expect(once["model"] as? String == "opus")
     #expect(once["teammateMode"] as? String == "in-process")
     let stop = (once["hooks"] as! [String: Any])["Stop"] as! [[String: Any]]
     let commands = stop.flatMap { ($0["hooks"] as! [[String: Any]]).map { $0["command"] as! String } }
     #expect(commands == ["echo hi", ClaudeSetup.command(status: "done")])
-    #expect(NSDictionary(dictionary: ClaudeSetup.merged(once)).isEqual(once))
-    #expect(ClaudeSetup.merged([:])["teammateMode"] as? String == "auto")
-    guard case .failure = ClaudeSetup.updated("[1]") else { Issue.record("a JSON array must be refused"); return }
+    #expect(NSDictionary(dictionary: ClaudeSetup.merged(once, bin: "/b")).isEqual(once))
+    #expect(ClaudeSetup.merged([:], bin: "/b")["teammateMode"] as? String == "auto")
+    guard case .failure = ClaudeSetup.updated("[1]", bin: "/b") else { Issue.record("a JSON array must be refused"); return }
 }
 
-@Test func shellBlockIsAddedOnceAndReplacesTheOldOne() {
+@Test func claudeEnvPathGetsSalttysFolderOnce() {
+    let settings: [String: Any] = ["env": ["PATH": "/usr/bin:/bin", "A": "1"]]
+    let once = ClaudeSetup.merged(settings, bin: "/b")
+    #expect((once["env"] as! [String: Any])["PATH"] as? String == "/b:/usr/bin:/bin")
+    #expect((once["env"] as! [String: Any])["A"] as? String == "1")
+    #expect(NSDictionary(dictionary: ClaudeSetup.merged(once, bin: "/b")).isEqual(once))
+    #expect(ClaudeSetup.merged([:], bin: "/b")["env"] == nil)
+}
+
+@Test func shellBlockIsAddedOnceAndReplacesOlderOnes() {
     let once = ShellSetup.added(to: "export A=1")!
     #expect(once.hasPrefix("export A=1\n\n" + ShellSetup.marker))
     #expect(ShellSetup.added(to: once) == nil)
-    let old = "export A=1\n\n\(ShellSetup.oldMarker)\n[[ -n $SALTTY_BIN ]] && claude() { :; }\nexport B=2\n"
-    let replaced = ShellSetup.added(to: old)!
-    #expect(!replaced.contains(ShellSetup.oldMarker))
-    #expect(replaced.contains("export B=2"))
-    #expect(replaced.contains(ShellSetup.marker))
+    let oneLine = "export A=1\n\n# saltty: Claude Code teammates open as saltty panes\n[[ -n $SALTTY_BIN ]] && claude() { :; }\nexport B=2\n"
+    let block = "export A=1\n# saltty: `saltty` on PATH, and Claude Code teammates as saltty panes\nif [[ -n $SALTTY_BIN ]]; then\n  path=($SALTTY_BIN $path)\n  claude() { :; }\nfi\nexport B=2\n"
+    for old in [oneLine, block] {
+        let replaced = ShellSetup.added(to: old)!
+        #expect(replaced.components(separatedBy: "# saltty: ").count == 2)
+        #expect(replaced.contains("export A=1") && replaced.contains("export B=2"))
+        #expect(!replaced.contains("claude() { :; }"))
+        #expect(replaced.contains(ShellSetup.marker))
+    }
 }
 
 @Test func setupProposesOnlyWhatsMissingForAgentsThatExist() {

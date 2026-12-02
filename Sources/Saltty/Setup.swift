@@ -28,12 +28,12 @@ enum Setup {
 
         if exists(home + "/.claude") {
             let path = home + "/.claude/settings.json"
-            switch ClaudeSetup.updated(read(path)) {
+            switch ClaudeSetup.updated(read(path), bin: ControlSocket.bin) {
             case .success(let text): propose(path, "Claude Code: agent state on tabs, teammates as panes inside saltty", text)
             case .failure(let error): notes.append("\(path): \(error.text); not touching it")
             }
         }
-        propose(home + "/.zshrc", "zsh: `saltty` on PATH in saltty shells, and the `claude()` wrapper", ShellSetup.added(to: read(home + "/.zshrc") ?? ""))
+        propose(home + "/.zshrc", "zsh: saltty's commands (`saltty`, `open`, `tmux`) first on PATH in saltty shells, and the `claude()` wrapper", ShellSetup.added(to: read(home + "/.zshrc") ?? ""))
         for folder in skillFolders where folder.needs.map({ exists(home + "/" + $0) }) ?? true {
             propose(home + "/" + folder.skills + "/saltty/SKILL.md", "skill: how agents use saltty's panes and browser", Skill.text)
         }
@@ -55,7 +55,8 @@ enum Setup {
         for change in changes { print("  \(change.path)\n      \(change.why)") }
         if changes.contains(where: { $0.path.hasSuffix("settings.json") }) {
             print("\nClaude Code settings: adds\n" + ClaudeSetup.json(ClaudeSetup.additions).indented)
-            print("  and removes saltty's older hooks if there are any. Other settings are kept.")
+            print("  removes saltty's older hooks if there are any, and puts \(ControlSocket.bin) first in `env.PATH`")
+            print("  if you set one (that PATH replaces the shell's, so saltty's commands would be missing). Other settings are kept.")
         }
         if changes.contains(where: { $0.path.hasSuffix(".zshrc") }) {
             print("\nAppended to ~/.zshrc (replacing saltty's older block if there is one):\n" + ShellSetup.snippet.indented)
@@ -108,7 +109,8 @@ enum ClaudeSetup {
     static var additions: [String: Any] { ["hooks": hooks, "teammateMode": "auto"] }
 
     // Adds our hooks next to the existing ones and drops saltty's older ones. A teammateMode already set is kept.
-    static func merged(_ settings: [String: Any]) -> [String: Any] {
+    // A PATH in `env` replaces the shell's in every session, so saltty's folder goes in front of it.
+    static func merged(_ settings: [String: Any], bin: String) -> [String: Any] {
         var result = settings
         var all = settings["hooks"] as? [String: Any] ?? [:]
         for (event, entries) in hooks {
@@ -120,6 +122,11 @@ enum ClaudeSetup {
         }
         result["hooks"] = all
         if result["teammateMode"] == nil { result["teammateMode"] = "auto" }
+        if var env = result["env"] as? [String: Any], let path = env["PATH"] as? String,
+           !path.split(separator: ":").contains(Substring(bin)) {
+            env["PATH"] = bin + ":" + path
+            result["env"] = env
+        }
         return result
     }
 
@@ -130,7 +137,7 @@ enum ClaudeSetup {
     }
 
     // The new file's text, or why it can't be changed.
-    static func updated(_ text: String?) -> Result<String, SetupError> {
+    static func updated(_ text: String?, bin: String) -> Result<String, SetupError> {
         var settings: [String: Any] = [:]
         if let text, !text.isEmpty {
             guard let parsed = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
@@ -138,7 +145,7 @@ enum ClaudeSetup {
             }
             settings = parsed
         }
-        let merged = merged(settings)
+        let merged = merged(settings, bin: bin)
         // Unchanged settings keep their exact text.
         if let text, NSDictionary(dictionary: merged).isEqual(settings) { return .success(text) }
         return .success(json(merged) + "\n")
@@ -150,23 +157,27 @@ enum ClaudeSetup {
     }
 }
 
-// ~/.zshrc: inside saltty only, `saltty` on PATH, and `claude` run as if inside tmux so teammates become panes.
+// ~/.zshrc: inside saltty only, saltty's commands first on PATH, and `claude` run as if inside tmux
+// so teammates become panes. saltty's `tmux` answers only when $TMUX is saltty's.
 enum ShellSetup {
-    static let marker = "# saltty: `saltty` on PATH, and Claude Code teammates as saltty panes"
-    static let oldMarker = "# saltty: Claude Code teammates open as saltty panes"
+    static let marker = "# saltty: its commands on PATH, and Claude Code teammates as saltty panes"
     static let snippet = """
         \(marker)
         if [[ -n $SALTTY_BIN ]]; then
           path=($SALTTY_BIN $path)
-          claude() { PATH="$SALTTY_TMUX_BIN:$PATH" TMUX="$SALTTY_SOCKET,0,0" TMUX_PANE="%$SALTTY_PANE_ID" CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 command claude "$@" }
+          claude() { TMUX="$SALTTY_SOCKET,0,0" TMUX_PANE="%$SALTTY_PANE_ID" CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 command claude "$@" }
         fi
         """
 
-    // nil when the current block is already there. An older one-line block is replaced.
+    // nil when the current block is already there. Older saltty blocks are replaced.
     static func added(to rc: String) -> String? {
         guard !rc.contains(marker) else { return nil }
         var lines = rc.components(separatedBy: "\n")
-        if let old = lines.firstIndex(of: oldMarker) { lines.removeSubrange(old..<min(old + 2, lines.count)) }
+        while let old = lines.firstIndex(where: { $0.hasPrefix("# saltty: ") }) {
+            let next = old + 1 < lines.count ? lines[old + 1] : ""
+            let end = next.hasPrefix("if ") ? (lines[old...].firstIndex(of: "fi") ?? old + 1) : old + 1
+            lines.removeSubrange(old...min(end, lines.count - 1))
+        }
         let kept = lines.joined(separator: "\n")
         return kept + (kept.isEmpty || kept.hasSuffix("\n") ? "" : "\n") + "\n" + snippet + "\n"
     }
