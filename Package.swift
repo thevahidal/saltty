@@ -12,7 +12,7 @@ let package = Package(
         .executableTarget(
             name: "Saltty",
             dependencies: ["GhosttyKit"],
-            resources: [.copy("Resources/theme")],
+            exclude: ["Resources"],
             linkerSettings: [
                 .linkedFramework("Carbon"),
                 .linkedLibrary("c++"),

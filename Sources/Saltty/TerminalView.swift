@@ -58,6 +58,8 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
                 }
             }
         }
+        // Surfaces start focused; only becomeFirstResponder should focus one, or every pane blinks.
+        if let surface { ghostty_surface_set_focus(surface, false) }
     }
 
     private func withCString<R>(_ string: String?, _ body: (UnsafePointer<CChar>?) -> R) -> R {
