@@ -7,11 +7,9 @@ final class GhosttyApp {
 
     let app: ghostty_app_t
 
-    init() {
+    init(theme: String) {
         let config = ghostty_config_new()
-        if let theme = Bundle.module.path(forResource: "theme", ofType: nil) {
-            ghostty_config_load_file(config, theme)
-        }
+        ghostty_config_load_file(config, theme)
         ghostty_config_load_default_files(config)
         ghostty_config_load_recursive_files(config)
         ghostty_config_finalize(config)

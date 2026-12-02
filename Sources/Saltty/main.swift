@@ -12,11 +12,14 @@ default: break
 }
 if let code = CLI.run(arguments) { exit(code) }
 
-// Dev-only: until saltty is a .app bundle, load resources and the icon from the repo.
+// Saltty.app carries its resources; `swift run` reads them from the repo.
+let bundled = Bundle.main.bundleURL.pathExtension == "app"
 let repo = URL(filePath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-let resources = repo.appending(path: "vendor/ghostty/zig-out/share/ghostty").path
-setenv("GHOSTTY_RESOURCES_DIR", resources, 0)
+let resources = bundled ? Bundle.main.resourceURL! : repo
+let ghosttyResources = resources.appending(path: bundled ? "ghostty" : "vendor/ghostty/zig-out/share/ghostty")
+let theme = resources.appending(path: bundled ? "theme" : "Sources/Saltty/Resources/theme")
+setenv("GHOSTTY_RESOURCES_DIR", ghosttyResources.path, 0)
 
 guard ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SUCCESS else {
     fatalError("ghostty_init failed")
@@ -47,9 +50,9 @@ let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.regular)
-app.applicationIconImage = NSImage(contentsOf: repo.appending(path: "assets/icon.png"))
+if !bundled { app.applicationIconImage = NSImage(contentsOf: repo.appending(path: "assets/icon.png")) }
 
-GhosttyApp.shared = GhosttyApp()
+GhosttyApp.shared = GhosttyApp(theme: theme.path)
 let window = NSWindow(
     contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
     styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],

@@ -33,6 +33,12 @@ scripts/build-ghostty.sh
 swift run
 ```
 
+To build `Saltty.app` and install it in `~/Applications` (so Spotlight finds it):
+
+```
+scripts/bundle.sh --install
+```
+
 ## Keys
 
 Hold ⌘ and type, or tap ⌘ alone and then type.
