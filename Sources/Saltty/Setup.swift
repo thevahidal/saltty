@@ -10,7 +10,7 @@ enum Setup {
 
     // An agent's skills folder, used when the folder named first exists (nil: always).
     static let skillFolders: [(needs: String?, skills: String)] = [
-        (".claude", ".claude/skills"),
+        (".claude", ".claude/skills"), // Claude's entry follows claudeDir
         (nil, ".agents/skills"), // Codex, and other agents that share it
         (".gemini", ".gemini/skills"),
         (".config/opencode", ".config/opencode/skills"),
@@ -19,35 +19,39 @@ enum Setup {
         (".config/goose", ".config/goose/skills"),
     ]
 
-    static func changes(home: String, read: (String) -> String?, exists: (String) -> Bool) -> (changes: [Change], notes: [String]) {
+    static func changes(home: String, claudeDir: String? = nil, read: (String) -> String?, exists: (String) -> Bool) -> (changes: [Change], notes: [String]) {
+        let claudeDir = claudeDir ?? home + "/.claude"
         var changes: [Change] = []
         var notes: [String] = []
         func propose(_ path: String, _ why: String, _ contents: String?) {
             if let contents, contents != read(path) { changes.append(Change(path: path, why: why, contents: contents)) }
         }
 
-        if exists(home + "/.claude") {
-            let path = home + "/.claude/settings.json"
+        if exists(claudeDir) {
+            let path = claudeDir + "/settings.json"
             switch ClaudeSetup.updated(read(path), bin: ControlSocket.bin) {
             case .success(let text): propose(path, "Claude Code: agent state on tabs, teammates as panes inside saltty", text)
             case .failure(let error): notes.append("\(path): \(error.text); not touching it")
             }
         }
-        if exists(home + "/.claude") {
-            let path = home + "/.claude/CLAUDE.md"
+        if exists(claudeDir) {
+            let path = claudeDir + "/CLAUDE.md"
             propose(path, "Claude Code: use saltty's browser pane, not a Chrome MCP, inside saltty", ClaudeMdSetup.added(to: read(path) ?? ""))
         }
         propose(home + "/.zshrc", "zsh: saltty's commands (`saltty`, `open`, `tmux`) first on PATH in saltty shells, and the `claude()` wrapper", ShellSetup.added(to: read(home + "/.zshrc") ?? ""))
-        for folder in skillFolders where folder.needs.map({ exists(home + "/" + $0) }) ?? true {
-            propose(home + "/" + folder.skills + "/saltty/SKILL.md", "skill: how agents use saltty's panes and browser", Skill.text)
+        for folder in skillFolders {
+            let isClaude = folder.needs == ".claude"
+            guard folder.needs.map({ exists(isClaude ? claudeDir : home + "/" + $0) }) ?? true else { continue }
+            let skills = isClaude ? claudeDir + "/skills" : home + "/" + folder.skills
+            propose(skills + "/saltty/SKILL.md", "skill: how agents use saltty's panes and browser", Skill.text)
         }
         return (changes, notes)
     }
 
-    static func run(home: String = NSHomeDirectory(), confirm: () -> Bool) -> Int32 {
+    static func run(home: String = NSHomeDirectory(), claudeDir: String? = nil, confirm: () -> Bool) -> Int32 {
         let fm = FileManager.default
         let (changes, notes) = Self.changes(
-            home: home,
+            home: home, claudeDir: claudeDir,
             read: { fm.contents(atPath: $0).map { String(decoding: $0, as: UTF8.self) } },
             exists: { fm.fileExists(atPath: $0) })
         notes.forEach { print("Note: \($0)") }
@@ -66,7 +70,7 @@ enum Setup {
             print("\nAppended to ~/.zshrc (replacing saltty's older block if there is one):\n" + ShellSetup.snippet.indented)
         }
         if changes.contains(where: { $0.path.hasSuffix("CLAUDE.md") }) {
-            print("\nAppended to ~/.claude/CLAUDE.md (replacing saltty's block if there is one):\n" + ClaudeMdSetup.snippet.indented)
+            print("\nAppended to Claude Code's CLAUDE.md (replacing saltty's block if there is one):\n" + ClaudeMdSetup.snippet.indented)
         }
         if changes.contains(where: { $0.path.hasSuffix("SKILL.md") }) {
             print("\nThe skill file:\n" + Skill.text.indented)

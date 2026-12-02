@@ -18,7 +18,7 @@ enum CLI {
           browser click <ref|css>     browser fill <ref|css> <text>
           browser eval <js>           browser screenshot [file.png]
           browser console             browser url
-          setup                       show, then write: agent skill, Claude Code hooks and teammate
+          setup [--claude-dir <dir>]  show, then write: agent skill, Claude Code hooks and teammate
                                       panes, and `saltty` on PATH in saltty shells (asks first)
         """
 
@@ -39,8 +39,15 @@ enum CLI {
 
     // `setup claude` is the older name; setup now covers every agent it finds.
     private static func setup(_ args: [String]) -> Int32 {
-        guard args.isEmpty || args == ["claude"] else { return fail("usage: saltty setup") }
-        return Setup.run { readLine()?.lowercased().hasPrefix("y") == true }
+        var args = args
+        if args.first == "claude" { args.removeFirst() }
+        var claudeDir = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"]
+        if args.first == "--claude-dir", args.count == 2 {
+            claudeDir = args[1]
+            args = []
+        }
+        guard args.isEmpty else { return fail("usage: saltty setup [--claude-dir <folder>]") }
+        return Setup.run(claudeDir: claudeDir.map { ($0 as NSString).expandingTildeInPath }) { readLine()?.lowercased().hasPrefix("y") == true }
     }
 
     struct ParseError: Error, CustomStringConvertible {

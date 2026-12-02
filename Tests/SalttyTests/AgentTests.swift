@@ -78,3 +78,11 @@ import Testing
     let replaced = ClaudeMdSetup.added(to: stale)!
     #expect(!replaced.contains("old") && replaced.contains("# after") && replaced.contains("# mine"))
 }
+
+@Test func setupFollowsAnotherClaudeFolder() {
+    let paths = Setup.changes(home: "/h", claudeDir: "/h/.claude-work", read: { _ in nil }, exists: { $0 == "/h/.claude-work" }).changes.map(\.path)
+    #expect(paths.contains("/h/.claude-work/settings.json"))
+    #expect(paths.contains("/h/.claude-work/CLAUDE.md"))
+    #expect(paths.contains("/h/.claude-work/skills/saltty/SKILL.md"))
+    #expect(!paths.contains { $0.hasPrefix("/h/.claude/") })
+}
