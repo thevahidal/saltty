@@ -19,6 +19,7 @@ final class WindowView: NSView {
     // The wait state the which-key panel was last scheduled or shown for.
     private var whichKeyFor = LeaderController.Waiting.none
     private var hintMode: HintMode?
+    private var quitHint: NSView?
 
     var panes: PaneContainerView { tabs[current] }
 
@@ -88,6 +89,27 @@ final class WindowView: NSView {
         let width = min(880, area.width - 32)
         let height = whichKey.preferredHeight
         whichKey.frame = NSRect(x: area.midX - width / 2, y: area.maxY - 16 - height, width: width, height: height)
+    }
+
+    // First ⌘Q shows a hint; a second one while it is up quits.
+    func requestQuit() {
+        if quitHint != nil { NSApp.terminate(nil); return }
+        let label = NSTextField.mono("Press ⌘Q again to quit", size: 13, color: Theme.text, weight: .medium)
+        let hint = NSView(frame: NSRect(x: 0, y: 0, width: label.frame.width + 40, height: label.frame.height + 24))
+        hint.wantsLayer = true
+        hint.layer?.backgroundColor = Theme.panel.cgColor
+        hint.layer?.borderColor = Theme.raisedBorder.cgColor
+        hint.layer?.borderWidth = 1
+        hint.layer?.cornerRadius = 12
+        label.setFrameOrigin(NSPoint(x: 20, y: 12))
+        hint.addSubview(label)
+        hint.setFrameOrigin(NSPoint(x: bounds.midX - hint.frame.width / 2, y: bounds.midY - hint.frame.height / 2))
+        addSubview(hint)
+        quitHint = hint
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.quitHint?.removeFromSuperview()
+            self?.quitHint = nil
+        }
     }
 
     // MARK: Tabs
