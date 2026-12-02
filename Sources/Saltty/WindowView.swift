@@ -268,7 +268,7 @@ final class WindowView: NSView {
                 return nil
             }
             if event.isARepeat, swallowed.contains(event.keyCode) { return nil }
-            let result = leader.key(event.charactersIgnoringModifiers ?? "", cmdOnly: mods == .command)
+            let result = leader.key(event.charactersIgnoringModifiers ?? "", cmdOnly: mods == .command, cmdShift: mods == [.command, .shift])
             if case .perform(let action) = result { run(action) }
             refreshWaiting()
             if case .pass = result {

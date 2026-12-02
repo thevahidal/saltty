@@ -53,7 +53,7 @@ struct LeaderController {
     // A click while ⌘ is down means it wasn't a tap.
     mutating func otherInput() { tapClean = false }
 
-    mutating func key(_ key: String, cmdOnly: Bool) -> KeyResult {
+    mutating func key(_ key: String, cmdOnly: Bool, cmdShift: Bool = false) -> KeyResult {
         tapClean = false
         switch waiting {
         case .split:
@@ -67,6 +67,8 @@ struct LeaderController {
             waiting = .none
             return command(key, held: false) ?? .eat
         case .none:
+            // ⌘⇧ + h/j/k/l splits directly, like ⌘S then h/j/k/l.
+            if cmdShift { return Self.direction(key.lowercased()).map { .perform(.split($0)) } ?? .pass }
             guard cmdOnly else { return .pass }
             return command(key, held: true) ?? .pass
         }
