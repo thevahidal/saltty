@@ -29,7 +29,7 @@ struct Response: Codable, Equatable {
 // One JSON request per line, one JSON reply per line. Same-user only: the directory is 0700.
 final class ControlSocket {
     static let path = NSTemporaryDirectory() + "saltty-\(getpid())/sock"
-    // On PATH inside the `claude()` wrapper: `tmux` here is saltty.
+    // Links to the Saltty binary: `tmux` (on PATH inside the `claude()` wrapper) and `saltty-browser` ($BROWSER).
     static let bin = (path as NSString).deletingLastPathComponent + "/bin"
     private var listener: Int32 = -1
 
@@ -39,8 +39,10 @@ final class ControlSocket {
             atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         unlink(Self.path)
         try? FileManager.default.createDirectory(atPath: Self.bin, withIntermediateDirectories: true)
-        if let binary = Bundle.main.executablePath {
-            try? FileManager.default.createSymbolicLink(atPath: Self.bin + "/tmux", withDestinationPath: binary)
+        for name in ["tmux", "saltty-browser"] {
+            if let binary = Bundle.main.executablePath {
+                try? FileManager.default.createSymbolicLink(atPath: Self.bin + "/" + name, withDestinationPath: binary)
+            }
         }
         listener = socket(AF_UNIX, SOCK_STREAM, 0)
         guard listener >= 0, var address = Self.address(Self.path) else { return }

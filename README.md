@@ -92,6 +92,14 @@ Tap ⌘, `f`: every URL, path, `file:line` and git hash in the tab's panes gets 
 | `⇧` + label | copy |
 | `esc` | cancel |
 
+### Browser pane
+
+`Saltty browser open <url>` opens a web page in a pane beside the one you ran it from, or loads it in the tab's browser pane if there already is one. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes it. Swipe for back and forward. The page is saved with the tab.
+
+`$BROWSER` in saltty panes points at it, so tools that honour it (`python -m webbrowser`, `gh browse`, many dev servers) open there too. macOS `open` and Claude Code's own sign-in links still use your default browser. A sign-in started through `$BROWSER` opens in the pane, without your normal browser's cookies.
+
+A tab always keeps a terminal: closing its last terminal closes the tab, browser pane and all.
+
 ## Config
 
 Optional `~/.config/saltty/config`, read at launch, Ghostty-style:
@@ -104,4 +112,4 @@ Terminal settings (fonts, colors, shell) stay in your Ghostty config. saltty shi
 
 ## Status
 
-Early. Splits, tabs, copy mode, hints and the keys above work. See [PLAN.md](PLAN.md).
+Early. Splits, tabs, copy mode, hints, teammate panes, the browser pane and the keys above work. See [PLAN.md](PLAN.md).

@@ -2,7 +2,11 @@ import AppKit
 import GhosttyKit
 
 let arguments = Array(CommandLine.arguments.dropFirst())
-if (CommandLine.arguments[0] as NSString).lastPathComponent == "tmux" { exit(Tmux.run(arguments)) }
+switch (CommandLine.arguments[0] as NSString).lastPathComponent {
+case "tmux": exit(Tmux.run(arguments))
+case "saltty-browser": exit(CLI.run(["browser", "open"] + arguments.prefix(1)) ?? 1)
+default: break
+}
 if let code = CLI.run(arguments) { exit(code) }
 
 // Dev-only: until saltty is a .app bundle, load resources and the icon from the repo.

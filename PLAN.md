@@ -94,10 +94,11 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - `tmux` is a link to the Saltty binary in `saltty-<pid>/bin` (`$SALTTY_BIN`). Only the calls Claude makes are mapped; layout and style calls do nothing, anything else fails loudly. ✓
 - `Saltty setup claude` offers a `claude()` zsh wrapper that sets `TMUX`, `TMUX_PANE` and PATH for claude alone, so nothing else thinks it's in tmux and the real tmux is untouched. ✓
 
-## 10. Browser pane
+## 10. Browser pane ✓
 
-- WKWebView pane in the split tree, saved with the tab. `Saltty browser open <url>` reuses the tab's browser pane or splits one beside the caller.
-- `$BROWSER` in saltty panes points at it.
+- WKWebView pane in the split tree, saved with the tab. `Saltty browser open <url>` reuses the tab's browser pane or splits one beside the caller. ✓
+- `$BROWSER` in saltty panes points at it (`saltty-browser` link in `$SALTTY_BIN`). ✓
+- A tab always has a terminal; its last terminal closing closes the tab. Copy mode and hints skip browser panes. No address bar yet.
 
 ## Later
 
