@@ -93,6 +93,8 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - Browser pane (WKWebView) with web hints and `saltty browser …` commands.
 - Agent teams as real panes, via a `tmux` shim that maps tmux commands to the socket.
 - `ctrl+hjkl` across Neovim and saltty splits.
+- A `+` button in the top bar to create a new tab.
+- An optional top bar on each pane, similar to the tab bar.
 
 ## Read first
 
