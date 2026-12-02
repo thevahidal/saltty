@@ -108,6 +108,11 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - `saltty panes`: the tab's layout for agents to place things. Terminals and browser panes share pane ids. ✓
 - Browser automation: `snapshot` (text with refs), `click`, `fill`, `eval`, `console`, `screenshot`, `url`; `open --split`. The socket can answer after a page loads. ✓
 
+## 12. Clickable links
+
+- URLs, paths and `file:line` in terminal output are clickable (⌘-click), underline and show the target on hover, and open: URLs in the browser, paths in the default app or editor.
+- Shares its detection with hint mode (step 8).
+
 ## Previews
 
 Panes that show what agents make, next to them. Each is a pane kind like the browser pane, opened by `saltty` commands and by `open`.
