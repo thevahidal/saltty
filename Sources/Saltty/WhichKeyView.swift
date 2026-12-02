@@ -9,15 +9,7 @@ final class WhichKeyView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        wantsLayer = true
-        layer?.backgroundColor = Theme.panel.cgColor
-        layer?.borderColor = Theme.raisedBorder.cgColor
-        layer?.borderWidth = 1
-        layer?.cornerRadius = 12
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = 0.6
-        layer?.shadowRadius = 32
-        layer?.shadowOffset = NSSize(width: 0, height: -24)
+        stylePanel()
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
@@ -77,4 +69,18 @@ final class WhichKeyView: NSView {
 
 private extension LeaderController.Hint {
     var color: NSColor { action.hasPrefix("+") ? Theme.prefix : Theme.accent }
+}
+
+extension NSView {
+    func stylePanel() {
+        wantsLayer = true
+        layer?.backgroundColor = Theme.panel.cgColor
+        layer?.borderColor = Theme.raisedBorder.cgColor
+        layer?.borderWidth = 1
+        layer?.cornerRadius = 12
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = 0.6
+        layer?.shadowRadius = 32
+        layer?.shadowOffset = NSSize(width: 0, height: -24)
+    }
 }

@@ -23,6 +23,12 @@ final class StatusBar: NSView {
         (KeyCap("⇧ label"), .mono("copy")),
         (KeyCap("esc"), .mono("cancel")),
     ]
+    private let treeHints: [(KeyCap, NSTextField)] = [
+        (KeyCap("j k"), .mono("move")),
+        (KeyCap("⏎"), .mono("open")),
+        (KeyCap("x"), .mono("remove")),
+        (KeyCap("esc"), .mono("close")),
+    ]
     // The key hints on show for the current mode.
     private var shown: [(KeyCap, NSTextField)] = []
     private let line = NSView()
@@ -36,7 +42,7 @@ final class StatusBar: NSView {
         addSubview(badge)
         addSubview(info)
         addSubview(waiting)
-        for (cap, text) in hints + copyHints + hintHints {
+        for (cap, text) in hints + copyHints + hintHints + treeHints {
             addSubview(cap)
             addSubview(text)
         }
@@ -50,13 +56,14 @@ final class StatusBar: NSView {
 
     override var isFlipped: Bool { true }
 
-    // `mode` is nil in the terminal, `COPY` or `HINT` in those modes, or what saltty is waiting on (`LEADER`, `SPLIT`, `GO`).
+    // `mode` is nil in the terminal, `COPY`, `HINT` or `TREE` in those modes, or what saltty is waiting on (`LEADER`, `SPLIT`, `GO`).
     // `detail` replaces the tab info, e.g. copy mode's search.
     func show(mode: String?, tab: String, panes: Int, detail: String? = nil) {
         shown = switch mode {
         case nil: hints
         case "COPY": copyHints
         case "HINT": hintHints
+        case "TREE": treeHints
         default: []
         }
         badgeLabel.stringValue = mode ?? "TERM"
@@ -65,7 +72,7 @@ final class StatusBar: NSView {
         info.stringValue = detail ?? "\(tab) · \(panes) \(panes == 1 ? "pane" : "panes")"
         info.textColor = detail == nil ? Theme.muted : Theme.text
         waiting.isHidden = mode == nil || !shown.isEmpty
-        for (cap, text) in hints + copyHints + hintHints {
+        for (cap, text) in hints + copyHints + hintHints + treeHints {
             let hidden = !shown.contains { $0.0 === cap }
             cap.isHidden = hidden
             text.isHidden = hidden

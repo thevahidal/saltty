@@ -96,12 +96,30 @@ extension WindowView {
             return .success
         case "panes":
             return Response(ok: true, tab: tab.id, text: tab.describe(caller: pane))
+        case "worktrees":
+            guard let dir = pane.pwd, let worktrees = listWorktrees(in: dir) else { return .failure("not in a git repository") }
+            return Response(ok: true, text: describe(worktrees))
         case "send-keys":
             pane.sendText((args["text"] ?? "") + (args["enter"] != nil ? "\r" : ""))
             return .success
         default:
             return .failure("unknown command \(request.cmd)")
         }
+    }
+
+    // Tabs with a pane inside the worktree.
+    func openTabs(in worktree: Worktree, of worktrees: [Worktree]) -> [PaneContainerView] {
+        tabs.filter { tab in tab.panes.contains { $0.pwd.flatMap { owner(of: $0, in: worktrees) } == worktree } }
+    }
+
+    private func describe(_ worktrees: [Worktree]) -> String {
+        worktrees.map { worktree in
+            let open = openTabs(in: worktree, of: worktrees)
+            var line = "\(worktree.path)  \(worktree.branch ?? "(detached)")  \(worktree.dirty ? "dirty" : "clean")"
+            if !open.isEmpty { line += "  tab=" + open.map(name(of:)).joined(separator: ",") }
+            if let status = open.compactMap(\.status).max(by: { $0.urgency < $1.urgency }) { line += "  status=\(status.rawValue)" }
+            return line
+        }.joined(separator: "\n")
     }
 
     // osascript: UNUserNotificationCenter needs an app bundle, which saltty doesn't have yet.
