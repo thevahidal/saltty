@@ -41,7 +41,7 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 |---|---|
 | `h j k l` | move between panes |
 | `s` then `h j k l` | split that way |
-| `g` then `1–9` | go to pane N (numbers show while ⌘ is held) |
+| `g` then `1–9` | go to pane N (numbers show once `g` is pressed) |
 | `w` | close the pane |
 | `t` | new tab |
 | `1–9` | go to tab N |

@@ -14,7 +14,6 @@ final class WindowView: NSView {
     private var leader = LeaderController()
     // Keys saltty ate, so their keyUp and auto-repeats don't reach the terminal.
     private var swallowed: Set<UInt16> = []
-    private var holdNumbers = false
     private var saving = true
     // The wait state the which-key panel was last scheduled or shown for.
     private var whichKeyFor = LeaderController.Waiting.none
@@ -51,8 +50,6 @@ final class WindowView: NSView {
     // ⌘Tab hides its Tab key from us, so the switch looks like a ⌘ tap.
     private func resetLeader() {
         leader.reset()
-        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(showHoldNumbers), object: nil)
-        holdNumbers = false
         refreshWaiting()
     }
 
@@ -242,14 +239,7 @@ final class WindowView: NSView {
         case .leftMouseDown, .rightMouseDown:
             leader.otherInput()
         case .flagsChanged:
-            let wasHeld = leader.isCmdHeld
             leader.modifiersChanged(cmdOnly: mods == .command, cmd: mods.contains(.command), at: event.timestamp)
-            if leader.isCmdHeld, !wasHeld {
-                perform(#selector(showHoldNumbers), with: nil, afterDelay: 0.3)
-            } else if !leader.isCmdHeld {
-                NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(showHoldNumbers), object: nil)
-                holdNumbers = false
-            }
             refreshWaiting()
         case .keyUp:
             return swallowed.remove(event.keyCode) == nil ? event : nil
@@ -276,11 +266,6 @@ final class WindowView: NSView {
             break
         }
         return event
-    }
-
-    @objc private func showHoldNumbers() {
-        holdNumbers = true
-        refreshWaiting()
     }
 
     private func run(_ action: LeaderAction) {
@@ -315,7 +300,7 @@ final class WindowView: NSView {
 
     private func refreshWaiting() {
         let waiting = leader.waiting
-        panes.showNumbers = holdNumbers || waiting == .go
+        panes.showNumbers = waiting == .go
         status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount, detail: panes.copyMode?.status)
         guard waiting != whichKeyFor else { return }
         whichKeyFor = waiting
