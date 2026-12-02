@@ -11,6 +11,9 @@ final class BrowserView: NSView {
     private var consoleLines: [String] = []
     // fetch and XHR requests since the last `saltty browser network`.
     private var networkLines: [String] = []
+    private var markup: MarkupView?
+    private var bar: AnnotateBar?
+    private var picked: [String: Any]?
 
     init(url: URL) {
         let config = WKWebViewConfiguration()
@@ -95,6 +98,89 @@ final class BrowserView: NSView {
             MainActor.assumeIsolated {
                 guard let self else { return then() }
                 self.whenLoaded(waited: waited + 0.1, then)
+            }
+        }
+    }
+
+    // MARK: Annotate
+
+    var isAnnotating: Bool { bar != nil }
+
+    func toggleAnnotate() {
+        if isAnnotating { stopAnnotate() } else { startAnnotate() }
+    }
+
+    private func startAnnotate() {
+        let markup = MarkupView(frame: bounds)
+        markup.autoresizingMask = [.width, .height]
+        let bar = AnnotateBar(markup: markup)
+        markup.onChange = { [weak bar] in bar?.refresh() }
+        markup.onEscape = { [weak self] in self?.stopAnnotate() }
+        bar.onTool = { [weak self] tool in self?.pick(tool == .pick) }
+        bar.onSend = { [weak self] in self?.addToChat() }
+        bar.onClose = { [weak self] in self?.stopAnnotate() }
+        addSubview(markup)
+        addSubview(bar)
+        self.markup = markup
+        self.bar = bar
+        pick(true)
+        changed()
+    }
+
+    private func stopAnnotate() {
+        markup?.removeFromSuperview()
+        bar?.removeFromSuperview()
+        markup = nil
+        bar = nil
+        picked = nil
+        webView.evaluateJavaScript("window.__salttyPick?.stop()")
+        window?.makeFirstResponder(webView)
+        changed()
+    }
+
+    override func layout() {
+        super.layout()
+        if let bar {
+            let size = bar.fittingSize
+            bar.frame = NSRect(x: max(4, (bounds.width - size.width) / 2), y: 12, width: size.width, height: size.height)
+        }
+    }
+
+    // Waits for a click on the page, then waits for the next one while the pick tool stays on.
+    private func pick(_ on: Bool) {
+        guard on else { return webView.evaluateJavaScript("window.__salttyPick?.cancel()") }
+        webView.callAsyncJavaScript(BrowserScripts.pick, arguments: [:], in: nil, in: .page) { [weak self] result in
+            MainActor.assumeIsolated {
+                guard let self, let bar = self.bar, case .success(let value) = result,
+                      let element = value as? [String: Any] else { return }
+                self.picked = element
+                bar.picked = element["tag"] as? String
+                if self.markup?.tool == .pick { self.pick(true) }
+            }
+        }
+    }
+
+    // Saves the page and its marks as a PNG and pastes its path, with the picked element, into the tab's agent terminal.
+    private func addToChat() {
+        guard let markup, let container = superview as? PaneContainerView else { return }
+        let terminal = container.mainPane
+        let path = NSTemporaryDirectory() + "saltty-annotate-\(id)-\(Int(Date().timeIntervalSince1970)).png"
+        var lines = ["Screenshot of \(url?.absoluteString ?? "the page"): \(path)"]
+        if let picked {
+            let component = (picked["component"] as? String).map { " in <\($0)>" } ?? ""
+            lines.append("Picked element `\(picked["selector"] as? String ?? "")`\(component):")
+            lines.append(picked["html"] as? String ?? "")
+            lines.append("Computed styles: \(picked["styles"] as? String ?? "")")
+        }
+        webView.takeSnapshot(with: nil) { image, _ in
+            MainActor.assumeIsolated {
+                guard let image, let png = markup.png(over: image), (try? png.write(to: URL(filePath: path))) != nil else {
+                    NSSound.beep()
+                    return
+                }
+                self.stopAnnotate()
+                terminal.paste(lines.joined(separator: "\n") + " ")
+                container.focus(terminal)
             }
         }
     }

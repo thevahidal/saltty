@@ -401,6 +401,12 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         }
     }
 
+    // As a bracketed paste, so newlines don't submit an agent's prompt.
+    func paste(_ text: String) {
+        guard let surface else { return }
+        text.withCString { ghostty_surface_text(surface, $0, UInt(text.utf8.count)) }
+    }
+
     private func syncPreedit() {
         guard let surface else { return }
         let text = markedText.string
