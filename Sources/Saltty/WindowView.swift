@@ -331,6 +331,7 @@ final class WindowView: NSView {
         switch action {
         case .focus(let direction): panes.focus(direction, atEdge: settings.paneEdge)
         case .split(let direction): panes.split(direction)
+        case .resize(let direction): panes.resize(direction)
         case .goToPane(let number): panes.focus(number: number)
         case .close: panes.closeFocused()
         case .newTab: addTab(parent: (panes.focused ?? panes.mainPane).surface)
@@ -364,6 +365,7 @@ final class WindowView: NSView {
         case .none: picker != nil ? "TREE" : hintMode != nil ? "HINT" : panes.copyMode == nil ? nil : "COPY"
         case .leader: "LEADER"
         case .split: "SPLIT"
+        case .resize: "RESIZE"
         case .go: "GO"
         }
     }
@@ -517,6 +519,7 @@ final class WindowView: NSView {
         let (key, title) = switch leader.waiting {
         case .none, .leader: ("⌘", "leader")
         case .split: ("⌘ s", "split")
+        case .resize: ("⌘ r", "resize")
         case .go: ("⌘ g", "go to pane")
         }
         whichKey.show(key: key, title: title, hints: LeaderController.hints(for: leader.waiting))

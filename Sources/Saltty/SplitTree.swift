@@ -16,16 +16,30 @@ enum Direction {
         case .down: .up
         }
     }
+
+    var axis: Axis {
+        switch self {
+        case .left, .right: .horizontal
+        case .up, .down: .vertical
+        }
+    }
+
+    // Toward the second child of a split.
+    var isForward: Bool { self == .right || self == .down }
 }
 
 indirect enum SplitTree<Pane: AnyObject> {
     case leaf(Pane)
-    case split(Axis, SplitTree, SplitTree)
+    // The ratio is the first child's share of the space.
+    case split(Axis, CGFloat, SplitTree, SplitTree)
+
+    // Which child to enter at each split: false is the first.
+    typealias Path = [Bool]
 
     var panes: [Pane] {
         switch self {
         case .leaf(let pane): [pane]
-        case .split(_, let a, let b): a.panes + b.panes
+        case .split(_, _, let a, let b): a.panes + b.panes
         }
     }
 
@@ -35,13 +49,13 @@ indirect enum SplitTree<Pane: AnyObject> {
         case .leaf(let pane):
             guard pane === target else { return self }
             switch direction {
-            case .left: return .split(.horizontal, .leaf(new), .leaf(pane))
-            case .right: return .split(.horizontal, .leaf(pane), .leaf(new))
-            case .up: return .split(.vertical, .leaf(new), .leaf(pane))
-            case .down: return .split(.vertical, .leaf(pane), .leaf(new))
+            case .left: return .split(.horizontal, 0.5, .leaf(new), .leaf(pane))
+            case .right: return .split(.horizontal, 0.5, .leaf(pane), .leaf(new))
+            case .up: return .split(.vertical, 0.5, .leaf(new), .leaf(pane))
+            case .down: return .split(.vertical, 0.5, .leaf(pane), .leaf(new))
             }
-        case .split(let axis, let a, let b):
-            return .split(axis, a.splitting(target, direction, with: new), b.splitting(target, direction, with: new))
+        case .split(let axis, let ratio, let a, let b):
+            return .split(axis, ratio, a.splitting(target, direction, with: new), b.splitting(target, direction, with: new))
         }
     }
 
@@ -49,10 +63,10 @@ indirect enum SplitTree<Pane: AnyObject> {
         switch self {
         case .leaf(let pane):
             return pane === target ? nil : self
-        case .split(let axis, let a, let b):
+        case .split(let axis, let ratio, let a, let b):
             switch (a.removing(target), b.removing(target)) {
             case (nil, let rest), (let rest, nil): return rest
-            case (let a?, let b?): return .split(axis, a, b)
+            case (let a?, let b?): return .split(axis, ratio, a, b)
             }
         }
     }
@@ -62,20 +76,67 @@ indirect enum SplitTree<Pane: AnyObject> {
         switch self {
         case .leaf(let pane):
             return [(pane, rect)]
-        case .split(let axis, let a, let b):
-            let (ra, rb): (CGRect, CGRect)
-            switch axis {
-            case .horizontal:
-                let w = (rect.width - gap) / 2
-                ra = CGRect(x: rect.minX, y: rect.minY, width: w, height: rect.height)
-                rb = CGRect(x: rect.minX + w + gap, y: rect.minY, width: rect.width - w - gap, height: rect.height)
-            case .vertical:
-                let h = (rect.height - gap) / 2
-                ra = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: h)
-                rb = CGRect(x: rect.minX, y: rect.minY + h + gap, width: rect.width, height: rect.height - h - gap)
-            }
+        case .split(let axis, let ratio, let a, let b):
+            let (ra, rb) = Self.slots(axis, ratio, rect, gap)
             return a.frames(in: ra, gap: gap) + b.frames(in: rb, gap: gap)
         }
+    }
+
+    private static func slots(_ axis: Axis, _ ratio: CGFloat, _ rect: CGRect, _ gap: CGFloat) -> (CGRect, CGRect) {
+        switch axis {
+        case .horizontal:
+            let w = (rect.width - gap) * ratio
+            return (
+                CGRect(x: rect.minX, y: rect.minY, width: w, height: rect.height),
+                CGRect(x: rect.minX + w + gap, y: rect.minY, width: rect.width - w - gap, height: rect.height)
+            )
+        case .vertical:
+            let h = (rect.height - gap) * ratio
+            return (
+                CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: h),
+                CGRect(x: rect.minX, y: rect.minY + h + gap, width: rect.width, height: rect.height - h - gap)
+            )
+        }
+    }
+
+    // The line between the two children of each split, with the path to its split.
+    func dividers(in rect: CGRect, gap: CGFloat) -> [(path: Path, axis: Axis, frame: CGRect)] {
+        guard case .split(let axis, let ratio, let a, let b) = self else { return [] }
+        let (ra, rb) = Self.slots(axis, ratio, rect, gap)
+        let line = axis == .horizontal
+            ? CGRect(x: ra.maxX, y: rect.minY, width: gap, height: rect.height)
+            : CGRect(x: rect.minX, y: ra.maxY, width: rect.width, height: gap)
+        let first = a.dividers(in: ra, gap: gap).map { ([false] + $0.path, $0.axis, $0.frame) }
+        let second = b.dividers(in: rb, gap: gap).map { ([true] + $0.path, $0.axis, $0.frame) }
+        return [([], axis, line)] + first + second
+    }
+
+    // The split whose divider is the nearest one on that side of the pane.
+    func divider(of target: Pane, _ direction: Direction) -> Path? {
+        guard case .split(let axis, _, let a, let b) = self else { return nil }
+        let inFirst = a.panes.contains { $0 === target }
+        guard inFirst || b.panes.contains(where: { $0 === target }) else { return nil }
+        if let rest = (inFirst ? a : b).divider(of: target, direction) { return [!inFirst] + rest }
+        return axis == direction.axis && inFirst == direction.isForward ? [] : nil
+    }
+
+    // `firstSize` gets the split's area, its axis and the first child's size, and returns the new size.
+    // Both sides keep at least `minSize`.
+    func resizing(
+        _ path: Path, in rect: CGRect, gap: CGFloat, minSize: CGFloat,
+        firstSize: (CGRect, Axis, CGFloat) -> CGFloat
+    ) -> SplitTree {
+        guard case .split(let axis, let ratio, let a, let b) = self else { return self }
+        let (ra, rb) = Self.slots(axis, ratio, rect, gap)
+        guard let second = path.first else {
+            let space = max(1, (axis == .horizontal ? rect.width : rect.height) - gap)
+            let size = firstSize(rect, axis, axis == .horizontal ? ra.width : ra.height)
+            let low = min(minSize / space, 0.5)
+            return .split(axis, min(max(size / space, low), 1 - low), a, b)
+        }
+        let rest = Array(path.dropFirst())
+        if second { return .split(axis, ratio, a, b.resizing(rest, in: rb, gap: gap, minSize: minSize, firstSize: firstSize)) }
+        return .split(axis, ratio, a.resizing(rest, in: ra, gap: gap, minSize: minSize, firstSize: firstSize), b)
     }
 
     // The nearest pane on that side that overlaps on the other axis; ties go to the closest center.

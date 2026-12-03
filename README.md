@@ -47,11 +47,12 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 |---|---|
 | `h j k l` | move between panes |
 | `s` then `h j k l` | split that way |
+| `r` (tap only) then `h j k l` | move the pane's edge that way, repeat until `esc`; dragging a divider with the mouse works too |
 | `g` then `1–9` | go to pane N (numbers show once `g` is pressed) |
 | `w` | close the pane |
 | `t` | new tab |
 | `1–9` | go to tab N |
-| `r` (tap only) | rename the tab |
+| `n` (tap only) | rename the tab |
 | `[` | copy mode |
 | `f` (tap only) | hints: label URLs, paths and git hashes |
 | `a` (tap only) | jump to the next agent waiting for you |
