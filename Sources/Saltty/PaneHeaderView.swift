@@ -2,7 +2,9 @@ import AppKit
 
 // The row above a pane. A terminal shows where it is; a browser has navigation and an address bar.
 final class PaneHeaderView: NSView, NSTextFieldDelegate {
-    static let height: CGFloat = 24
+    private static let fullHeight: CGFloat = 24
+    // A lone pane needs no header.
+    static func height(paneCount: Int) -> CGFloat { paneCount > 1 ? fullHeight : 0 }
     let pane: NSView
     private let number = NSTextField.mono("", color: Theme.faint)
     private let dot = NSView()

@@ -116,8 +116,10 @@ final class PaneContainerView: NSView {
     override func layout() {
         super.layout()
         for (pane, slot) in tree.frames(in: bounds, gap: gap) {
-            let header = PaneHeaderView.height
-            headerView(for: pane).frame = NSRect(x: slot.minX, y: slot.minY, width: slot.width, height: header)
+            let header = PaneHeaderView.height(paneCount: paneCount)
+            let headerView = headerView(for: pane)
+            headerView.isHidden = header == 0
+            headerView.frame = NSRect(x: slot.minX, y: slot.minY, width: slot.width, height: header)
             pane.frame = NSRect(x: slot.minX, y: slot.minY + header, width: slot.width, height: max(0, slot.height - header))
         }
         copyMode?.frame = copyMode?.pane.frame ?? .zero

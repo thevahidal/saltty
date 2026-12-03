@@ -25,3 +25,8 @@ import Testing
     #expect(abbreviatingHome(home + "/dev/x") == "~/dev/x")
     #expect(abbreviatingHome("/tmp") == "/tmp")
 }
+
+@Test func headerShowsOnlyWithSplits() {
+    #expect(PaneHeaderView.height(paneCount: 1) == 0)
+    #expect(PaneHeaderView.height(paneCount: 2) > 0)
+}
