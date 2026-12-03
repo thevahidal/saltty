@@ -3,6 +3,7 @@ import Foundation
 enum LeaderAction {
     case focus(Direction)
     case split(Direction)
+    case resize(Direction)
     case goToPane(Int)
     case close
     case newTab
@@ -18,7 +19,7 @@ enum LeaderAction {
 
 // saltty's keys: hold ⌘ and type, or tap ⌘ alone and then type. Same letters both ways.
 struct LeaderController {
-    enum Waiting { case none, leader, split, go }
+    enum Waiting { case none, leader, split, resize, go }
     enum KeyResult { case pass, eat, perform(LeaderAction) }
     // An action starting with "+" opens more keys.
     struct Hint { let key: String, action: String }
@@ -60,6 +61,13 @@ struct LeaderController {
         case .split:
             waiting = .none
             return Self.direction(key).map { .perform(.split($0)) } ?? .eat
+        case .resize:
+            // Stays in resize mode until a key that isn't h/j/k/l.
+            guard let direction = Self.direction(key) else {
+                waiting = .none
+                return .eat
+            }
+            return .perform(.resize(direction))
         case .go:
             waiting = .none
             return Int(key).map { .perform(.goToPane($0)) } ?? .eat
@@ -81,11 +89,12 @@ struct LeaderController {
         switch key {
         case "s": waiting = .split
         case "g": waiting = .go
+        case "r" where !held: waiting = .resize
         case "w": return .perform(.close)
         case "t": return .perform(.newTab)
         case "[": return .perform(.copyMode)
         // Tap only: held keys stay off macOS shortcuts we don't replace on purpose.
-        case "r" where !held: return .perform(.renameTab)
+        case "n" where !held: return .perform(.renameTab)
         case "p" where !held: return .perform(.pinTab)
         case "a" where !held: return .perform(.nextWaiting)
         case "o" where !held: return .perform(.jumpBack)
@@ -105,7 +114,7 @@ struct LeaderController {
             Hint(key: "w", action: "close pane"),
             Hint(key: "t", action: "new tab"),
             Hint(key: "1–9", action: "go to tab"),
-            Hint(key: "r", action: "rename tab"),
+            Hint(key: "n", action: "rename tab"),
             Hint(key: "[", action: "copy mode"),
             Hint(key: "f", action: "hints"),
             Hint(key: "p", action: "pin tab"),
@@ -113,6 +122,7 @@ struct LeaderController {
             Hint(key: "o", action: "back"),
             Hint(key: "d", action: "worktrees"),
             Hint(key: "s", action: "+split"),
+            Hint(key: "r", action: "+resize pane"),
             Hint(key: "g", action: "+go to pane"),
         ]
         case .split: [
@@ -120,6 +130,12 @@ struct LeaderController {
             Hint(key: "j", action: "split down"),
             Hint(key: "k", action: "split up"),
             Hint(key: "l", action: "split right"),
+        ]
+        case .resize: [
+            Hint(key: "h", action: "edge left"),
+            Hint(key: "j", action: "edge down"),
+            Hint(key: "k", action: "edge up"),
+            Hint(key: "l", action: "edge right"),
         ]
         case .go: [Hint(key: "1–9", action: "go to pane")]
         }

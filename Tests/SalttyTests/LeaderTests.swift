@@ -20,6 +20,20 @@ import Testing
     }
 }
 
+@Test func resizeModeRepeatsUntilAnotherKey() {
+    var leader = LeaderController()
+    leader.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
+    leader.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
+    _ = leader.key("r", cmdOnly: false)
+    #expect(leader.waiting == .resize)
+    for key in ["l", "l", "h"] {
+        guard case .perform(.resize) = leader.key(key, cmdOnly: false) else { Issue.record("\(key) did not resize"); return }
+        #expect(leader.waiting == .resize)
+    }
+    _ = leader.key("\u{1b}", cmdOnly: false)
+    #expect(leader.waiting == .none)
+}
+
 @Test func dOpensWorktreesOnlyAfterATap() {
     var held = LeaderController()
     guard case .pass = held.key("d", cmdOnly: true) else { Issue.record("held ⌘d should pass"); return }

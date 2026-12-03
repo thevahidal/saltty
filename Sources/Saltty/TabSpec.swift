@@ -23,14 +23,14 @@ extension SplitTree {
         case .pane, .browser:
             self = .leaf(make(spec))
         case .split(let axis, let first, let second):
-            self = .split(axis, SplitTree(first, make: make), SplitTree(second, make: make))
+            self = .split(axis, 0.5, SplitTree(first, make: make), SplitTree(second, make: make))
         }
     }
 
     func spec(_ leaf: (Pane) -> LayoutSpec) -> LayoutSpec {
         switch self {
         case .leaf(let pane): leaf(pane)
-        case .split(let axis, let a, let b): .split(axis: axis, first: a.spec(leaf), second: b.spec(leaf))
+        case .split(let axis, _, let a, let b): .split(axis: axis, first: a.spec(leaf), second: b.spec(leaf))
         }
     }
 }

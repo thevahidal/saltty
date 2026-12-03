@@ -9,6 +9,9 @@ final class PaneContainerView: NSView {
     private var tree: SplitTree<NSView>
     private var overlays: [NSView] = []
     private var headers: [PaneHeaderView] = []
+    private var dividers: [DividerView] = []
+    private let minPaneSize: CGFloat = 80
+    private let resizeStep: CGFloat = 30
     private let gap: CGFloat = 1
     private var lastFocused: NSView?
     private var lastTerminal: TerminalView?
@@ -124,8 +127,42 @@ final class PaneContainerView: NSView {
         }
         copyMode?.frame = copyMode?.pane.frame ?? .zero
         for view in hintViews { view.frame = view.pane.frame }
+        updateDividers()
         updateOverlays()
         onChange()
+    }
+
+    // One per split, kept across layouts so a drag in progress survives.
+    private func updateDividers() {
+        let lines = tree.dividers(in: bounds, gap: gap)
+        while dividers.count > lines.count { dividers.removeLast().removeFromSuperview() }
+        while dividers.count < lines.count {
+            let divider = DividerView()
+            divider.onDrag = { [weak self, unowned divider] point in self?.drag(divider, to: point) }
+            addSubview(divider)
+            dividers.append(divider)
+        }
+        for (divider, line) in zip(dividers, lines) {
+            divider.path = line.path
+            divider.axis = line.axis
+            divider.frame = line.frame.insetBy(dx: line.axis == .horizontal ? -3 : 0, dy: line.axis == .vertical ? -3 : 0)
+        }
+    }
+
+    private func drag(_ divider: DividerView, to point: CGPoint) {
+        resize(divider.path) { rect, axis, _ in
+            axis == .horizontal ? point.x - rect.minX - gap / 2 : point.y - rect.minY - gap / 2
+        }
+    }
+
+    func resize(_ direction: Direction) {
+        guard let pane = focusedPane, let path = tree.divider(of: pane, direction) else { return }
+        resize(path) { _, _, size in size + (direction.isForward ? resizeStep : -resizeStep) }
+    }
+
+    private func resize(_ path: SplitTree<NSView>.Path, firstSize: (CGRect, Axis, CGFloat) -> CGFloat) {
+        tree = tree.resizing(path, in: bounds, gap: gap, minSize: minPaneSize, firstSize: firstSize)
+        needsLayout = true
     }
 
     private func updateOverlays() {
@@ -238,7 +275,7 @@ final class PaneContainerView: NSView {
 
     private func insert(_ pane: NSView, beside target: NSView, _ direction: Direction, focus: Bool) {
         tree = tree.splitting(target, direction, with: pane)
-        addSubview(pane)
+        addSubview(pane, positioned: .below, relativeTo: dividers.first)
         needsLayout = true
         layoutSubtreeIfNeeded()
         if focus { self.focus(pane) }
@@ -306,4 +343,21 @@ final class PaneContainerView: NSView {
 // Lets clicks through to the pane underneath.
 private final class PassThroughView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+// A strip over a split's line, above the panes so they can't take the drag.
+private final class DividerView: NSView {
+    var path: SplitTree<NSView>.Path = []
+    var axis = Axis.horizontal
+    var onDrag: (CGPoint) -> Void = { _ in }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: axis == .horizontal ? .resizeLeftRight : .resizeUpDown)
+    }
+
+    override func mouseDown(with event: NSEvent) {}
+
+    override func mouseDragged(with event: NSEvent) {
+        onDrag(superview?.convert(event.locationInWindow, from: nil) ?? .zero)
+    }
 }
