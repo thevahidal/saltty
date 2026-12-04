@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>saltty — Ghostty, with salt</title>
-<meta name="description" content="A keyboard-first macOS terminal built on libghostty, with tools for working with coding agents.">
+<title>saltty — Don't try.</title>
+<meta name="description" content="A macOS terminal on libghostty. Keyboard first, with room for coding agents.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Pixel&text=saltty&display=swap">
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-JYQVVSH5F8"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
@@ -26,7 +27,7 @@
   main { max-width: 920px; margin: 0 auto; padding: 0 20px; }
   a { color: var(--accent); }
   h1, h2, h3 { color: var(--text); line-height: 1.2; }
-  h1 { font: 700 44px/1.1 var(--mono); }
+  h1 { font: 400 72px/1.1 "Geist Pixel", var(--mono); }
   h2 { font-size: 24px; margin-bottom: 20px; }
   h3 { font-size: 16px; margin-bottom: 6px; }
   section { padding: 48px 0; border-top: 1px solid var(--line); }
@@ -88,7 +89,6 @@
   footer { border-top: 1px solid var(--line); padding: 28px 0 48px; text-align: center; font-size: 14px; color: var(--faint); }
 
   @media (max-width: 640px) {
-    h1 { font-size: 36px; }
     .status .info { display: none; }
   }
 </style>
@@ -98,33 +98,33 @@
   <header>
     <img src="icon.svg" alt="">
     <h1>saltty</h1>
-    <p class="tagline">Ghostty, with salt.</p>
-    <p>A keyboard-first macOS terminal built on <a href="https://github.com/ghostty-org/ghostty">libghostty</a>. It keeps Ghostty's rendering and speed, and adds a LazyVim-style way to drive the terminal itself, plus good tools for working with coding agents.</p>
+    <p class="tagline">Don't try.</p>
+    <p>A terminal for macOS. <a href="https://github.com/ghostty-org/ghostty">Ghostty</a> does the drawing, because it's good at it. I added keys you can reach without breaking your hand, and a few things for the agents, since they're here now.</p>
     <div class="actions">
-      <a class="button primary" href="https://github.com/thevahidal/saltty">View on GitHub</a>
+      <a class="button primary" href="https://github.com/thevahidal/saltty">Read the code</a>
       <a class="button" href="#build">Build it</a>
     </div>
   </header>
 
-  <p class="try"><strong>Try it:</strong> click the window, then tap <kbd>⌘</kbd> (don't hold it) and type. No <kbd>⌘</kbd>? Use the button in the status bar.</p>
+  <p class="try"><strong>Try it:</strong> click the window. Tap <kbd>⌘</kbd>, let go, type. No <kbd>⌘</kbd>? There's a button at the bottom.</p>
   <div id="demo" class="win" tabindex="0" role="application" aria-label="Interactive demo of a saltty window"></div>
   <button id="reset">reset demo</button>
 
   <section>
-    <h2>What it adds</h2>
+    <h2>What's in it</h2>
     <div class="grid">
-      <div class="card"><h3>Thumb on ⌘, fingers on the home row</h3>Hold ⌘ and type, or tap ⌘ alone and then type. The shell and Neovim never see ⌘, so saltty can't clash with LazyVim or zsh vi mode.</div>
-      <div class="card"><h3>Tabs and splits</h3>One tab per project or task. Split, resize and move between panes from the keyboard.</div>
-      <div class="card"><h3>Copy mode</h3>Vim motions over scrollback: <code>hjkl</code>, <code>w</code> <code>b</code>, <code>v</code>, <code>y</code>, <code>/</code>.</div>
-      <div class="card"><h3>Hints</h3>Labels on URLs, paths, <code>file:line</code> and git hashes. Type the label to open or copy.</div>
-      <div class="card"><h3>Agents</h3>Agent state on tabs, a key to jump to the next one waiting for you, and a <code>saltty</code> CLI that agents and hooks can call.</div>
-      <div class="card"><h3>Browser pane</h3>Open pages beside your terminal. Agents can click, fill and screenshot them, and you can mark up a page and send it to the chat.</div>
+      <div class="card"><h3>Thumb on ⌘</h3>Hold it or tap it, then type. Your shell and Neovim never see ⌘, so nobody fights over keys.</div>
+      <div class="card"><h3>Tabs and splits</h3>One tab for each job. Split it, resize it, move around. Leave the mouse alone.</div>
+      <div class="card"><h3>Copy mode</h3>Vim motions over what already scrolled by: <code>hjkl</code>, <code>w</code> <code>b</code>, <code>v</code>, <code>y</code>, <code>/</code>.</div>
+      <div class="card"><h3>Hints</h3>URLs, paths, <code>file:line</code> and git hashes get a letter. Type the letter. Open it or copy it.</div>
+      <div class="card"><h3>Agents</h3>The tab shows who's working, who's done and who's waiting on you. One key takes you there. There's a <code>saltty</code> command so they can help themselves.</div>
+      <div class="card"><h3>Browser pane</h3>A web page next to your terminal. The agent can click, type and take pictures. You can scribble on it and send it back to the chat.</div>
     </div>
   </section>
 
   <section>
     <h2>Keys</h2>
-    <p>Hold <kbd>⌘</kbd> and type, or tap <kbd>⌘</kbd> alone and then type. Tap and pause to see the keys.</p>
+    <p>Hold <kbd>⌘</kbd> and type, or tap it and type. Forget one? Tap and wait.</p>
     <table>
       <tr><td><kbd>h j k l</kbd></td><td>move between panes</td></tr>
       <tr><td><kbd>s</kbd> then <kbd>h j k l</kbd></td><td>split that way</td></tr>
@@ -136,17 +136,17 @@
       <tr><td><kbd>a</kbd> (tap only)</td><td>jump to the next agent waiting for you</td></tr>
       <tr><td><kbd>d</kbd> (tap only)</td><td>git worktrees</td></tr>
     </table>
-    <p style="margin-top: 16px"><a href="https://github.com/thevahidal/saltty#keys">All keys and commands</a></p>
+    <p style="margin-top: 16px"><a href="https://github.com/thevahidal/saltty#keys">The rest of the keys</a></p>
   </section>
 
   <section id="build">
     <h2>Build from source</h2>
-    <p>saltty is early. It needs macOS 14 or later, Xcode (license accepted, Metal Toolchain installed) and Zig 0.17.0 at <code>~/.local/share/zig/0.17.0/</code> (or set <code>ZIG</code>).</p>
+    <p>It's early. Things may break. You need macOS 14 or later, Xcode (license accepted, Metal Toolchain installed) and Zig 0.17.0 at <code>~/.local/share/zig/0.17.0/</code> (or set <code>ZIG</code>).</p>
 <pre class="build">git clone --recurse-submodules https://github.com/thevahidal/saltty.git
 cd saltty
 scripts/build-ghostty.sh
 scripts/bundle.sh --install</pre>
-    <p>That installs <code>Saltty.app</code> in <code>~/Applications</code>.</p>
+    <p>That puts <code>Saltty.app</code> in <code>~/Applications</code>.</p>
   </section>
 
   <footer><a href="https://github.com/thevahidal/saltty">github.com/thevahidal/saltty</a></footer>
