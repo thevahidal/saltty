@@ -6,6 +6,13 @@
 <title>saltty — Ghostty, with salt</title>
 <meta name="description" content="A keyboard-first macOS terminal built on libghostty, with tools for working with coding agents.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-JYQVVSH5F8"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-JYQVVSH5F8');
+</script>
 <style>
   /* Colors from Theme.swift and Resources/theme */
   :root {
@@ -34,24 +41,43 @@
   .button { border: 1px solid var(--border); border-radius: 8px; padding: 9px 18px; color: var(--text); text-decoration: none; }
   .button.primary { background: var(--accent); border-color: var(--accent); color: var(--window); font-weight: 600; }
 
-  .win { background: var(--term); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 56px; font: 12px/1.7 var(--mono); }
+  .try { text-align: center; font-size: 15px; margin-bottom: 14px; }
+  .win { background: var(--term); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; font: 12px/1.7 var(--mono); outline: none; user-select: none; }
+  .win:focus { border-color: var(--accent); }
+  .win button, #reset { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  #reset { display: block; margin: 8px 0 56px auto; font-size: 13px; color: var(--faint); text-decoration: underline; }
   .bar { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; background: var(--window); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
   .light { width: 10px; height: 10px; border-radius: 50%; background: var(--border); flex: none; }
-  .tab { padding: 2px 10px; border-radius: 6px; }
-  .tab.on { background: var(--raised); color: var(--text); }
+  .win .tab { padding: 2px 10px; border-radius: 6px; }
+  .win .tab.on { background: var(--raised); color: var(--text); }
   .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .dot.running { background: var(--prefix); } .dot.waiting { background: var(--accent); } .dot.done { background: var(--done); }
   .right { margin-left: auto; color: var(--faint); }
-  .panes { display: grid; grid-template-columns: 1fr 1fr; }
-  .pane { min-width: 0; border-top: 1px solid transparent; }
-  .pane + .pane { border-left: 1px solid var(--line); }
+  .body { position: relative; display: flex; height: 440px; }
+  .slot { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
+  .split { display: flex; flex: 1; gap: 1px; background: var(--line); min-width: 0; min-height: 0; }
+  .split.column { flex-direction: column; }
+  .pane { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--term); border-top: 1px solid transparent; }
   .pane.on { border-top-color: var(--accent); }
-  .head { height: 24px; line-height: 24px; padding: 0 10px; color: var(--faint); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
-  .win pre { font-size: 12px; padding: 10px; min-height: 210px; overflow: hidden; }
-  .y { color: var(--accent); } .g { color: var(--done); } .p { color: var(--prefix); } .r { color: var(--red); } .b { color: var(--blue); } .f { color: var(--faint); } .w { color: var(--text); }
-  .page { padding: 18px; min-height: 210px; font-family: Inter, system-ui, sans-serif; }
+  .faded .pane { opacity: 0.35; }
+  .head { flex: none; height: 24px; line-height: 24px; padding: 0 10px; color: var(--faint); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+  .win pre { font-size: 12px; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .y { color: var(--accent); } .g { color: var(--done); } .p { color: var(--prefix); } .w { color: var(--text); }
+  .sel { background: #26262b; color: var(--text); }
+  .cursor { background: var(--muted); color: var(--window); }
+  .target { color: var(--text); text-decoration: underline; }
+  .win button.label { background: var(--accent); color: var(--window); font-weight: 700; padding: 0; line-height: inherit; }
+  .page { padding: 18px; font-family: Inter, system-ui, sans-serif; }
   .page div { height: 8px; border-radius: 4px; background: var(--raised); margin-top: 10px; }
-  .status { height: 24px; border-top: 1px solid var(--line); background: var(--window); border-bottom: 0; font-size: 11px; }
+  .page .cta { width: 120px; height: auto; background: var(--accent); color: var(--window); text-align: center; margin-top: 18px; padding: 2px; }
+  .whichkey { position: absolute; inset: auto 12px 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 20px; padding: 14px 18px; background: #151517; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 24px 32px #0009; }
+  .whichkey span { color: var(--text); }
+  .win .whichkey button { font-weight: 700; padding: 0 3px; }
+  .status { height: 28px; border-top: 1px solid var(--line); border-bottom: 0; font-size: 11px; }
+  .status .info { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .win .status button { border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; margin-left: 3px; }
   .badge { background: var(--raised); color: var(--text); font-weight: 700; padding: 0 6px; border-radius: 4px; }
+  .badge.hot { background: var(--accent); color: var(--window); }
 
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
   .card { border: 1px solid var(--line); background: var(--term); border-radius: 10px; padding: 18px; font-size: 15px; }
@@ -63,8 +89,7 @@
 
   @media (max-width: 640px) {
     h1 { font-size: 36px; }
-    .panes { grid-template-columns: 1fr; }
-    .pane + .pane { border-left: 0; }
+    .status .info { display: none; }
   }
 </style>
 </head>
@@ -81,43 +106,9 @@
     </div>
   </header>
 
-  <div class="win" role="img" aria-label="Illustration of a saltty window: a terminal pane running an agent beside a browser pane">
-    <div class="bar">
-      <span class="light"></span><span class="light"></span><span class="light"></span>
-      <span class="tab on"><span class="dot" style="background: var(--prefix)"></span>web</span>
-      <span class="tab"><span class="dot" style="background: var(--accent)"></span>api</span>
-      <span class="tab"><span class="dot" style="background: var(--done)"></span>docs</span>
-      <span class="right">main</span>
-    </div>
-    <div class="panes">
-      <div class="pane on">
-        <div class="head"><span class="w">1</span> · zsh · ~/dev/web · main</div>
-<pre><span class="g">❯</span> <span class="w">saltty panes</span>
-%1  terminal  <span class="y">focused you</span>
-%2  browser   localhost:3000
-
-<span class="g">❯</span> <span class="w">saltty browser snapshot</span>
-heading "Welcome back"
-<span class="p">[e1]</span> textbox "Email"
-<span class="p">[e2]</span> textbox "Password"
-<span class="p">[e3]</span> button "Sign in"
-
-<span class="g">❯</span> <span class="w">saltty browser click e3</span>
-<span class="g">❯</span> ▋</pre>
-      </div>
-      <div class="pane">
-        <div class="head">‹ › ↻ &nbsp;localhost:3000</div>
-        <div class="page">
-          <h3>Welcome back</h3>
-          <div></div><div></div><div style="width: 40%; background: var(--accent); height: 24px; margin-top: 18px"></div>
-        </div>
-      </div>
-    </div>
-    <div class="bar status">
-      <span class="badge">TERM</span><span>web · 2 panes</span>
-      <span class="right">⌘ tap for keys &nbsp; ⌘t new tab</span>
-    </div>
-  </div>
+  <p class="try"><strong>Try it:</strong> click the window, then tap <kbd>⌘</kbd> (don't hold it) and type. No <kbd>⌘</kbd>? Use the button in the status bar.</p>
+  <div id="demo" class="win" tabindex="0" role="application" aria-label="Interactive demo of a saltty window"></div>
+  <button id="reset">reset demo</button>
 
   <section>
     <h2>What it adds</h2>
@@ -160,5 +151,6 @@ scripts/bundle.sh --install</pre>
 
   <footer><a href="https://github.com/thevahidal/saltty">github.com/thevahidal/saltty</a></footer>
 </main>
+<script src="demo.js"></script>
 </body>
 </html>
