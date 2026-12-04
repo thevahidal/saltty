@@ -4,17 +4,18 @@
 
 # saltty
 
-Ghostty, with salt.
+Don't try.
 
-A keyboard-first macOS terminal built on [libghostty](https://github.com/ghostty-org/ghostty). It keeps Ghostty's rendering and speed, and adds a LazyVim-style way to drive the terminal itself, plus good tools for working with coding agents.
+A terminal for macOS. [Ghostty](https://github.com/ghostty-org/ghostty) does the drawing, because it's good at it. I added keys you can reach without breaking your hand, and a few things for the agents, since they're here now.
 
-## Ideas
+## What's in it
 
-- **Thumb on ⌘, fingers on the home row.** Every saltty key works two ways with the same letters: hold ⌘ and type, or tap ⌘ alone and then type. Cmd is never seen by the shell or Neovim, so saltty can't clash with LazyVim or zsh vi mode.
-- **Tabs.** One per project or task, switched with `⌘1–9` or a fuzzy project switcher (`⌘P`).
-- **Copy mode.** Vim motions over scrollback: `hjkl`, `w`/`b`, `v`, `y`, `/`.
-- **Hint mode.** Labels on URLs, paths, `file:line` and git hashes. Type the label to open or copy.
-- **Agent tools on top, not instead.** Agent state on tabs, a key to jump to the next agent waiting for you, and a `saltty` CLI over a local socket that agents and hooks can call.
+- **Thumb on ⌘.** Hold it or tap it, then type. Your shell and Neovim never see ⌘, so nobody fights over keys.
+- **Tabs and splits.** One tab for each job. Split it, resize it, move around. Leave the mouse alone.
+- **Copy mode.** Vim motions over what already scrolled by: `hjkl`, `w` `b`, `v`, `y`, `/`.
+- **Hints.** URLs, paths, `file:line` and git hashes get a letter. Type the letter. Open it or copy it.
+- **Agents.** The tab shows who's working, who's done and who's waiting on you. One key takes you there. There's a `saltty` command so they can help themselves.
+- **Browser pane.** A web page next to your terminal. The agent can click, type and take pictures. You can scribble on it and send it back to the chat.
 
 ## Rules
 
@@ -141,4 +142,4 @@ Terminal settings (fonts, colors, shell) stay in your Ghostty config. saltty shi
 
 ## Status
 
-Early. Splits, tabs, copy mode, hints, teammate panes, the browser pane and the keys above work. See [PLAN.md](PLAN.md).
+It's early. Things may break. Splits, tabs, copy mode, hints, teammate panes, the browser pane and the keys above work. See [PLAN.md](PLAN.md).
