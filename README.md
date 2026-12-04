@@ -6,7 +6,7 @@
 
 Don't try.
 
-A terminal for macOS. [Ghostty](https://github.com/ghostty-org/ghostty) does the drawing, because it's good at it. I added keys you can reach without breaking your hand, and a few things for the agents, since they're here now.
+A terminal for macOS. [libghostty](https://github.com/ghostty-org/ghostty) does the drawing, because it's good at it. I added keys you can reach without breaking your hand, and a few things for the agents, since they're here now.
 
 ## What's in it
 
