@@ -49,6 +49,7 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `h j k l` | move between panes |
 | `s` then `h j k l` | split that way |
 | `r` (tap only) then `h j k l` | move the pane's edge that way, repeat until `esc`; dragging a divider with the mouse works too |
+| `e` (tap only) then `e g c r m` | lay out the panes: `e` even out, `g` grid, `c` columns side by side, `r` rows, `m` the focused pane large with the rest stacked beside it |
 | `g` then `1–9` | go to pane N (numbers show once `g` is pressed) |
 | `w` | close the pane |
 | `t` | new tab |

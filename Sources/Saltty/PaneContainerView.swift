@@ -201,6 +201,10 @@ final class PaneContainerView: NSView {
         arrange(tree.evened(in: bounds, gap: gap))
     }
 
+    func apply(_ layout: PaneLayout) {
+        arrange(tree.arranged(layout, main: focusedPane, in: bounds, gap: gap))
+    }
+
     private func arrange(_ new: SplitTree<NSView>) {
         tree = new
         needsLayout = true
