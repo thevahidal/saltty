@@ -47,15 +47,19 @@ final class GhosttyApp {
                 GhosttyApp.writeClipboard(location, content, len, confirm)
             },
             close_surface_cb: { userdata, processAlive in
-                nonisolated(unsafe) let userdata = userdata
+                let pane = GhosttyApp.view(userdata!)
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        let pane = Unmanaged<TerminalView>.fromOpaque(userdata!).takeUnretainedValue()
                         (pane.superview as? PaneContainerView)?.close(pane, confirm: processAlive)
                     }
                 }
             }
         )
+    }
+
+    // Taken while the surface is alive, so a queued closure holds the view even if its pane closes first.
+    nonisolated private static func view(_ userdata: UnsafeMutableRawPointer) -> TerminalView {
+        Unmanaged<TerminalView>.fromOpaque(userdata).takeUnretainedValue()
     }
 
     // MARK: Clipboard (text only)
@@ -91,7 +95,7 @@ final class GhosttyApp {
         _ confirm: UnsafePointer<ghostty_clipboard_confirm_s>?,
         _ state: UnsafeMutableRawPointer?
     ) {
-        nonisolated(unsafe) let userdata = userdata
+        let view = Self.view(userdata!)
         nonisolated(unsafe) let state = state
         let request = confirm?.pointee
         let text = request.flatMap { c in
@@ -104,7 +108,7 @@ final class GhosttyApp {
 
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                guard let surface = Unmanaged<TerminalView>.fromOpaque(userdata!).takeUnretainedValue().surface else { return }
+                guard let surface = view.surface else { return }
                 let alert = NSAlert()
                 alert.messageText = "Allow paste?"
                 alert.informativeText = text ?? "A program wants to read the clipboard."
@@ -165,19 +169,19 @@ final class GhosttyApp {
         switch action.tag {
         case GHOSTTY_ACTION_QUIT:
             DispatchQueue.main.async {
-                if let view = NSApp.windows.first?.contentView as? WindowView { view.requestQuit() } else { NSApp.terminate(nil) }
+                if let view = NSApp.keyWindow?.contentView as? WindowView { view.requestQuit() } else { NSApp.terminate(nil) }
             }
             return true
         case GHOSTTY_ACTION_SET_TITLE:
             guard let ptr = action.action.set_title.title else { return false }
             let title = String(cString: ptr)
-            DispatchQueue.main.async { NSApp.windows.first?.title = title }
             // Refresh the pane's label. Shells set the title just before the command starts, so look a moment later.
             if target.tag == GHOSTTY_TARGET_SURFACE, let userdata = ghostty_surface_userdata(target.target.surface) {
-                nonisolated(unsafe) let pane = userdata
+                let view = Self.view(userdata)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                     MainActor.assumeIsolated {
-                        Unmanaged<TerminalView>.fromOpaque(pane).takeUnretainedValue().superview?.needsLayout = true
+                        view.window?.title = title
+                        view.superview?.needsLayout = true
                     }
                 }
             }
@@ -187,26 +191,25 @@ final class GhosttyApp {
                   let ptr = action.action.pwd.pwd,
                   let userdata = ghostty_surface_userdata(target.target.surface) else { return false }
             let pwd = String(cString: ptr)
-            nonisolated(unsafe) let pane = userdata
+            let view = Self.view(userdata)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    let view = Unmanaged<TerminalView>.fromOpaque(pane).takeUnretainedValue()
                     view.pwd = pwd
                     (view.superview as? PaneContainerView)?.onChange()
                 }
             }
             return true
         case GHOSTTY_ACTION_TOGGLE_FULLSCREEN:
-            DispatchQueue.main.async { NSApp.windows.first?.toggleFullScreen(nil) }
+            DispatchQueue.main.async { NSApp.keyWindow?.toggleFullScreen(nil) }
             return true
         case GHOSTTY_ACTION_SCROLLBAR:
             guard target.tag == GHOSTTY_TARGET_SURFACE,
                   let userdata = ghostty_surface_userdata(target.target.surface) else { return false }
             let scrollbar = action.action.scrollbar
-            nonisolated(unsafe) let pane = userdata
+            let view = Self.view(userdata)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    Unmanaged<TerminalView>.fromOpaque(pane).takeUnretainedValue().scrollbar = scrollbar
+                    view.scrollbar = scrollbar
                 }
             }
             return true

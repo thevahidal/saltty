@@ -52,6 +52,7 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `g` then `1–9` | go to pane N (numbers show once `g` is pressed) |
 | `w` | close the pane |
 | `t` | new tab |
+| `n` (held) | new window |
 | `1–9` | go to tab N |
 | `n` (tap only) | rename the tab |
 | `m` (tap only) then `h l` | move the tab left or right, repeat until `esc`; dragging a tab with the mouse works too. Pinned tabs stay on the left |
@@ -62,6 +63,8 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `d` (tap only) | worktrees: `j k` move, `⏎` or `1–9` open its tab (or a new one), `x` remove |
 
 Tabs in the top bar also take a click to switch, a double-click to rename and a drag to reorder. Tap ⌘ and pause to see the keys.
+
+Each window has its own tabs, so put one on every screen. All of them, and where they sit, come back at launch; pinned tabs reopen in the first. The red button closes a window and its tabs, and on the last window quits.
 
 ### Agents: `saltty setup`
 

@@ -8,8 +8,9 @@ import Testing
         first: .pane(cwd: "/tmp", command: "claude --continue"),
         second: .split(axis: .vertical, first: .pane(cwd: nil, command: nil), second: .pane(cwd: "/", command: nil))
     ))
-    let data = try JSONEncoder().encode(SessionSpec(tabs: [spec], current: 0))
-    #expect(try JSONDecoder().decode(SessionSpec.self, from: data) == SessionSpec(tabs: [spec], current: 0))
+    let session = SessionSpec(windows: [WindowSpec(tabs: [spec], current: 0, frame: "0 0 900 600 0 0 1440 900 ")])
+    let data = try JSONEncoder().encode(session)
+    #expect(try JSONDecoder().decode(SessionSpec.self, from: data) == session)
 }
 
 @Test func missingKeysDecodeAsNil() throws {
@@ -46,4 +47,10 @@ import Testing
     #expect(try JSONDecoder().decode(TabSpec.self, from: data).layout == layout)
     let old = #"{"layout":{"browser":{"url":"https://x.org"}}}"#
     #expect(try JSONDecoder().decode(TabSpec.self, from: Data(old.utf8)).layout == .browser(url: "https://x.org"))
+}
+
+@Test func oldSessionsOpenAsOneWindow() throws {
+    let old = #"{"current":1,"tabs":[{"layout":{"pane":{"cwd":"/tmp"}}}]}"#
+    let session = try JSONDecoder().decode(SessionSpec.self, from: Data(old.utf8))
+    #expect(session.windows == [WindowSpec(tabs: [TabSpec(layout: .pane(cwd: "/tmp", command: nil))], current: 1)])
 }

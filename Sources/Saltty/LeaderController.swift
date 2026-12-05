@@ -8,6 +8,7 @@ enum LeaderAction {
     case goToPane(Int)
     case close
     case newTab
+    case newWindow
     case goToTab(Int)
     case renameTab
     case copyMode
@@ -101,8 +102,9 @@ struct LeaderController {
         case "w": return .perform(.close)
         case "t": return .perform(.newTab)
         case "[": return .perform(.copyMode)
+        // Held is macOS's new window; tapped renames.
+        case "n": return .perform(held ? .newWindow : .renameTab)
         // Tap only: held keys stay off macOS shortcuts we don't replace on purpose.
-        case "n" where !held: return .perform(.renameTab)
         case "p" where !held: return .perform(.pinTab)
         case "a" where !held: return .perform(.nextWaiting)
         case "o" where !held: return .perform(.jumpBack)
@@ -123,6 +125,7 @@ struct LeaderController {
             Hint(key: "t", action: "new tab"),
             Hint(key: "1–9", action: "go to tab"),
             Hint(key: "n", action: "rename tab"),
+            Hint(key: "⌘n", action: "new window"),
             Hint(key: "[", action: "copy mode"),
             Hint(key: "f", action: "hints"),
             Hint(key: "p", action: "pin tab"),

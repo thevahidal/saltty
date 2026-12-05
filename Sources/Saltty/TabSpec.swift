@@ -12,9 +12,22 @@ struct TabSpec: Codable, Equatable {
     var layout: LayoutSpec
 }
 
-struct SessionSpec: Codable, Equatable {
+struct WindowSpec: Codable, Equatable {
     var tabs: [TabSpec]
     var current: Int
+    var frame: String?
+}
+
+struct SessionSpec: Codable, Equatable {
+    var windows: [WindowSpec]
+}
+
+extension SessionSpec {
+    // Sessions from before multiple windows are a single window's fields.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        windows = try container.decodeIfPresent([WindowSpec].self, forKey: .windows) ?? [WindowSpec(from: decoder)]
+    }
 }
 
 extension SplitTree {
