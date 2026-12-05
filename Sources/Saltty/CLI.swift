@@ -2,15 +2,17 @@ import Foundation
 
 // `Saltty <command>` talks to the running app through the socket and exits; it never starts the UI.
 enum CLI {
-    static let commands = ["ping", "set-status", "notify", "split", "send-keys", "browser", "panes", "worktrees"]
+    static let commands = ["ping", "set-status", "notify", "split", "resize", "send-keys", "browser", "panes", "worktrees"]
 
     static let usage = """
         usage: Saltty <command>
           set-status <running|waiting|done|clear> [--pane N]
           notify <title> [body]
           split <left|right|up|down|auto> [--pane N] [--cwd DIR] [--focus] [-- command...]
+          resize [--pane N] [--width P%] [--height P%]
+                                      size a pane, as a share of the tab
           send-keys [--pane N] [--enter] <text>
-          panes                       this tab's panes: id, kind, name, place, cwd or url
+          panes                       this tab's panes: id, kind, name, place, size, cwd or url
           worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status
           browser open <url|file> [--split left|right|up|down|auto] [--pane N]
                                       load in the tab's browser pane, or with --split a new one beside pane N
@@ -35,8 +37,10 @@ enum CLI {
         guard let first = args.first, commands.contains(first) else { return nil }
         guard let socket = environment["SALTTY_SOCKET"] else { return fail("not running inside saltty") }
         let pane = environment["SALTTY_PANE_ID"].flatMap { Int($0) }
-        let request: Request
+        var request: Request
         do { request = try parse(args, pane: pane) } catch { return fail("\(error)\n\(usage)") }
+        // `--pane` replaces `pane`, so layout replies need to be told who asked.
+        if let pane, ["panes", "resize", "move", "even"].contains(request.cmd) { request.args["caller"] = String(pane) }
         guard let response = send(request, to: socket) else { return fail("cannot reach saltty at \(socket)") }
         guard response.ok else { return fail(response.error ?? "failed") }
         if request.cmd == "split", let id = response.pane { print(id) }
@@ -79,6 +83,9 @@ enum CLI {
             case "--grep":
                 guard let value = rest.popFirst() else { throw ParseError(description: "--grep needs a pattern") }
                 request.args["grep"] = value
+            case "--width", "--height":
+                guard let value = rest.popFirst() else { throw ParseError(description: "\(arg) needs a percentage") }
+                request.args[String(arg.dropFirst(2))] = value.hasSuffix("%") ? String(value.dropLast()) : value
             case "--focus": request.args["focus"] = "1"
             case "--enter": request.args["enter"] = "1"
             case "--new-tab": request.args["newTab"] = "1"
@@ -101,6 +108,10 @@ enum CLI {
         case "split":
             guard positional.count == 1 else { throw ParseError(description: "split needs a direction") }
             request.args["direction"] = positional[0]
+        case "resize":
+            guard positional.isEmpty, request.args["width"] != nil || request.args["height"] != nil else {
+                throw ParseError(description: "resize needs --width, --height or both")
+            }
         case "send-keys":
             guard positional.count == 1 else { throw ParseError(description: "send-keys needs the text") }
             request.args["text"] = positional[0]

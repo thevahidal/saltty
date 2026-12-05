@@ -77,6 +77,7 @@ extension WindowView {
     func handleControl(_ request: Request) -> Response {
         if request.cmd == "ping" { return .success }
         guard let id = request.pane else { return .failure("no pane given") }
+        if request.cmd == "resize" { return resize(id, request.args) }
         guard let (tab, pane) = pane(id: id) else { return .failure("no pane \(id)") }
         let args = request.args
         switch request.cmd {
@@ -115,7 +116,7 @@ extension WindowView {
             tab.close(pane, confirm: false)
             return .success
         case "panes":
-            return Response(ok: true, tab: tab.id, text: tab.describe(caller: pane))
+            return Response(ok: true, tab: tab.id, text: tab.describe(caller: caller(args)))
         case "worktrees":
             guard let dir = pane.pwd, let worktrees = listWorktrees(in: dir) else { return .failure("not in a git repository") }
             return Response(ok: true, text: describe(worktrees))
@@ -125,6 +126,31 @@ extension WindowView {
         default:
             return .failure("unknown command \(request.cmd)")
         }
+    }
+
+    // Replies with the new layout, so the caller sees what it got.
+    private func resize(_ id: Int, _ args: [String: String]) -> Response {
+        guard let (tab, target) = anyPane(id: id) else { return .failure("no pane \(id)") }
+        var wanted: [(axis: Axis, percent: Int)] = []
+        for (key, axis) in [("width", Axis.horizontal), ("height", .vertical)] {
+            guard let value = args[key] else { continue }
+            guard let percent = Int(value), (1...99).contains(percent) else { return .failure("\(key) must be 1% to 99%") }
+            wanted.append((axis, percent))
+        }
+        func name(_ axis: Axis) -> String { axis == .horizontal ? "width" : "height" }
+        if let full = tab.fullAxis(of: target, among: wanted.map(\.axis)) {
+            return .failure("pane %\(id) already spans the full \(name(full)); nothing changed")
+        }
+        guard let got = tab.resize(target, to: wanted) else { return .failure("cannot resize pane %\(id)") }
+        let notes = zip(wanted, got).filter { abs($0.percent - $1) > 1 }.map { wanted, got in
+            "note: %\(id) \(name(wanted.axis)) is \(got)%, not \(wanted.percent)%: limited by minimum pane sizes"
+        }
+        return Response(ok: true, text: (notes + [tab.describe(caller: caller(args))]).joined(separator: "\n"))
+    }
+
+    // The pane the command ran in; `--pane` may name another.
+    private func caller(_ args: [String: String]) -> NSView? {
+        args["caller"].flatMap { Int($0) }.flatMap { anyPane(id: $0)?.pane }
     }
 
     // Where a new pane goes for a direction name or `auto`.

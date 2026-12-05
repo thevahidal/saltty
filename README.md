@@ -76,7 +76,7 @@ Run `Saltty setup` once from a saltty pane. It lists every file it would change,
 
 With that, Claude Code's [agent teams](https://code.claude.com/docs/en/agent-teams) open teammates as saltty panes, named after the teammate. Each teammate goes where there is most room (the requested side when there is none) and shares that row or column equally; Claude's other tmux layout requests are ignored.
 
-`saltty panes` lists the tab's panes (id, kind, name, position, cwd or url, which is focused, which is you), so an agent can choose where to put things. `saltty worktrees` lists the repo's worktrees (branch, clean or dirty, open tab and agent status).
+`saltty panes` lists the tab's panes (id, kind, name, position, size, cwd or url, which is focused, which is you), so an agent can choose where to put things. `saltty resize --pane N --width 60%` (or `--height`) sizes one. `saltty worktrees` lists the repo's worktrees (branch, clean or dirty, open tab and agent status).
 
 The worktree list (`⌘ d`) tags a worktree `stale` when its remote branch is gone, or its branch is merged into main and has moved on from it. `x` removes one after a confirm, never the main worktree, one with a tab open, or one git refuses (uncommitted changes). A branch fast-forwarded into main looks like a fresh one, so it isn't tagged.
 
