@@ -146,6 +146,23 @@ indirect enum SplitTree<Pane: AnyObject> {
         }
     }
 
+    // Gives `target`'s column or row the width or height `size`. The others keep their proportions
+    // and at least `minSize`. Nil when `target` already spans the whole axis.
+    func sizing(
+        _ target: Pane, _ axis: Axis, to size: CGFloat, in rect: CGRect, gap: CGFloat, minSize: CGFloat
+    ) -> SplitTree? {
+        let sides: [Direction] = axis == .horizontal ? [.left, .right] : [.up, .down]
+        guard sides.contains(where: { divider(of: target, $0) != nil }) else { return nil }
+        return arranging(axis, around: target, in: rect, gap: gap) { sizes, index in
+            let total = sizes.reduce(0, +)
+            let others = total - sizes[index]
+            let smallest = sizes.indices.filter { $0 != index }.map { sizes[$0] }.min() ?? 0
+            let most = total - others * min(1, minSize / max(smallest, 1))
+            let new = max(min(size, most), min(minSize, sizes[index]))
+            return sizes.indices.map { $0 == index ? new : sizes[$0] * (total - new) / max(others, 1) }
+        }
+    }
+
     // The split of one of `candidates` that leaves the resized panes roomiest, earlier candidates winning ties.
     // Nil when every split leaves one of them under half of `comfortable`.
     func roomiestSplit(

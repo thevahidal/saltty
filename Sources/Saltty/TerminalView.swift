@@ -121,6 +121,13 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     var columns: Int { surface.map { max(1, Int(ghostty_surface_size($0).columns)) } ?? 1 }
 
+    var gridSize: (columns: Int, rows: Int)? {
+        surface.map { surface in
+            let size = ghostty_surface_size(surface)
+            return (Int(size.columns), Int(size.rows))
+        }
+    }
+
     // Every row of the screen, scrollback included, one string per row.
     func readScreen() -> [String] {
         guard let surface else { return [] }

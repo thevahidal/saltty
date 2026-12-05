@@ -97,3 +97,17 @@ private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect
     let a = Pane()
     #expect(spot(.leaf(a), [a], in: CGRect(x: 0, y: 0, width: 400, height: 300)) == nil)
 }
+
+@Test func sizingSetsAPaneAndKeepsTheOthersProportional() {
+    let a = Pane(), b = Pane(), c = Pane()
+    let wide = CGRect(x: 0, y: 0, width: 302, height: 100)
+    let base = SplitTree.leaf(a).splitting(a, .right, with: b).splitting(b, .right, with: c)
+        .evening(.horizontal, around: c, in: wide, gap: 1)
+    func widths(_ pane: Pane, _ size: CGFloat) -> [CGFloat]? {
+        base.sizing(pane, .horizontal, to: size, in: wide, gap: 1, minSize: 20)?.frames(in: wide, gap: 1).map { $0.1.width.rounded() }
+    }
+    #expect(widths(b, 200) == [50, 200, 50])
+    #expect(widths(a, 1000) == [260, 20, 20])
+    #expect(widths(a, 1) == [20, 140, 140])
+    #expect(base.sizing(a, .vertical, to: 50, in: wide, gap: 1, minSize: 20)?.panes == nil)
+}

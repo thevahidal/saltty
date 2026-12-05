@@ -169,6 +169,17 @@ final class PaneContainerView: NSView {
         needsLayout = true
     }
 
+    // `percent` is of the whole tab, like the sizes in `describe`.
+    func resize(_ pane: NSView, _ axis: Axis, percent: Int) -> Bool {
+        let total = axis == .horizontal ? bounds.width : bounds.height
+        let size = total * CGFloat(percent) / 100
+        guard let sized = tree.sizing(pane, axis, to: size, in: bounds, gap: gap, minSize: minPaneSize) else { return false }
+        tree = sized
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        return true
+    }
+
     private func updateOverlays() {
         overlays.forEach { $0.removeFromSuperview() }
         overlays = []
@@ -278,7 +289,9 @@ final class PaneContainerView: NSView {
             parts += [
                 "x=\(percent(frame.minX, size.width))", "y=\(percent(frame.minY, size.height))",
                 "w=\(percent(frame.width, size.width))", "h=\(percent(frame.height, size.height))",
+                "points=\(Int(frame.width))x\(Int(frame.height))",
             ]
+            if let grid = (pane as? TerminalView)?.gridSize { parts.append("cells=\(grid.columns)x\(grid.rows)") }
             if let terminal = pane as? TerminalView {
                 if let pwd = terminal.pwd { parts.append("cwd=\(pwd)") }
                 if let status = terminal.status { parts.append("status=\(status.rawValue)") }
@@ -288,7 +301,8 @@ final class PaneContainerView: NSView {
             if pane === caller { parts.append("you") }
             return parts.joined(separator: " ")
         }
-        return (["tab @\(id) \"\(customName ?? mainPane.pwd.map { ($0 as NSString).lastPathComponent } ?? "~")\""] + lines).joined(separator: "\n")
+        let name = customName ?? mainPane.pwd.map { ($0 as NSString).lastPathComponent } ?? "~"
+        return (["tab @\(id) \"\(name)\" points=\(Int(size.width))x\(Int(size.height))"] + lines).joined(separator: "\n")
     }
 
     private func insert(_ pane: NSView, beside target: NSView, _ direction: Direction, focus: Bool, even: Bool) {

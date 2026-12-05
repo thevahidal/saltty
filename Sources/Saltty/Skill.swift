@@ -12,9 +12,15 @@ enum Skill {
 
         ## See the layout first
 
-        `saltty panes` lists the panes of your tab, one per line: id (`%N`), kind (terminal or browser), name, position and size as percentages, cwd or url, and flags `focused` (where the user is) and `you` (your pane).
+        `saltty panes` lists the panes of your tab, one per line: id (`%N`), kind (terminal or browser), name, position and size as percentages of the tab, size in points (and in character cells for a terminal), cwd or url, and flags `focused` (where the user is) and `you` (your pane).
 
         Let saltty place new panes: `auto` picks the spot with the most room, shares the row or column equally, and leaves the `focused` pane unsplit unless it's yours. It fails when there is no room; then close a pane you opened. Name a direction only when the position matters.
+
+        ## Shape the layout
+
+        After opening panes, give each the room its content needs, then check `cells` and `points`. A terminal reads well from about 80 columns, a web page from about 600 points wide (narrower shows its mobile layout); a log or watcher needs little height.
+
+        - `saltty resize --pane 3 --width 60%` (and/or `--height`) sets a pane's share of the tab. The rest of its row or column keeps its proportions. It prints the new layout.
 
         ## Browser pane
 

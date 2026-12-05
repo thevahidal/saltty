@@ -96,3 +96,8 @@ import Testing
     #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "switch", "x"], pane: 1) }
     #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "tabs", "1"], pane: 1) }
 }
+
+@Test func resizeParses() throws {
+    #expect(try CLI.parse(["resize", "--pane", "3", "--width", "60%", "--height", "40"], pane: 1) == Request(cmd: "resize", pane: 3, args: ["width": "60", "height": "40"]))
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["resize"], pane: 1) }
+}
