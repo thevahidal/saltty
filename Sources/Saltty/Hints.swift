@@ -32,7 +32,11 @@ enum Hints {
             let end = line.count
             let next = row + 1 < lines.count ? lines[row + 1] : ""
             let indent = next.prefix { $0 == " " }.count
-            let rest = end >= width - margin ? String(next.dropFirst(indent).prefix { $0 != " " }) : ""
+            var rest = end >= width - margin ? String(next.dropFirst(indent).prefix { $0 != " " }) : ""
+            // A number after `file:12` is more likely the next sentence than the rest of the line number.
+            if rest.first?.isNumber == true, line.range(of: #":\d+$"#, options: .regularExpression) != nil { rest = "" }
+            // A URL can't be checked on disk, so it never takes the next row's word.
+            if line.split(separator: " ").last?.contains("://") == true { rest = "" }
             var here: [Target] = []
             // Wrapped targets first, so their first half isn't taken on its own.
             for wrapped in rest.isEmpty ? [false] : [true, false] {
@@ -59,8 +63,7 @@ enum Hints {
                         var tail: Target.Tail?
                         if wrapped {
                             guard col < end, cols.upperBound > end else { continue }
-                            // A URL can't be checked, so its first row has to be completely full.
-                            guard kind == 0 ? end >= width : kind == 1 && exists(text) else { continue }
+                            guard kind == 1, exists(text) else { continue }
                             tail = Target.Tail(col: indent, count: cols.upperBound - end)
                             carried = indent..<indent + cols.upperBound - end
                         }

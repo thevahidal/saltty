@@ -50,10 +50,14 @@ private func texts(_ line: String) -> [String] { Hints.find(in: [line]).map(\.te
     #expect(Hints.find(in: lines, width: 80) { _ in true }.map(\.text) == ["docs/a.md"])
 }
 
-@Test func joinsAUrlOnlyFromAFullRow() {
-    let lines = ["https://x.org/ab", "cd/ef"]
-    #expect(Hints.find(in: lines, width: 16).map(\.text) == ["https://x.org/abcd/ef"])
-    #expect(Hints.find(in: lines, width: 17).map(\.text) == ["https://x.org/ab", "cd/ef"])
+@Test func neverJoinsAUrlToTheNextRow() {
+    let lines = ["see https://x.org", "Then run it"]
+    #expect(Hints.find(in: lines, width: 17) { _ in true }.map(\.text) == ["https://x.org"])
+}
+
+@Test func leavesALineNumberApartFromANumberOnTheNextRow() {
+    let lines = ["at src/a.swift:1", "2 tests failed"]
+    #expect(Hints.find(in: lines, width: 16) { _ in true }.map(\.text) == ["src/a.swift:1"])
 }
 
 @Test func labelsAreUniqueAndNeverPrefixes() {
