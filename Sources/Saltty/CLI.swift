@@ -12,7 +12,7 @@ enum CLI {
           send-keys [--pane N] [--enter] <text>
           panes                       this tab's panes: id, kind, name, place, cwd or url
           worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status
-          browser open <url> [--split left|right|up|down] [--pane N]
+          browser open <url|file> [--split left|right|up|down] [--pane N]
                                       load in the tab's browser pane, or with --split a new one beside pane N
           browser snapshot            the page as text, with refs for click and fill
           browser click <ref|css>     browser fill <ref|css> <text>
@@ -117,8 +117,8 @@ enum CLI {
         }
         switch action {
         case "open":
-            try need(1, "a URL")
-            guard let url = browserURL(rest[0]) else { throw ParseError(description: "not a URL: \(rest[0])") }
+            try need(1, "a URL or file")
+            guard let url = fileURL(rest[0]) ?? browserURL(rest[0]) else { throw ParseError(description: "not a URL: \(rest[0])") }
             request.args["url"] = url.absoluteString
         case "url", "snapshot", "console", "network":
             try need(0, "nothing else")
@@ -155,6 +155,13 @@ enum CLI {
         default:
             throw ParseError(description: "unknown browser action \(action)")
         }
+    }
+
+    // An existing file the pane can show, so `data.json` isn't read as a host name.
+    static func fileURL(_ text: String, cwd: String = FileManager.default.currentDirectoryPath) -> URL? {
+        guard !text.contains("://"), OpenShim.shows(text) else { return nil }
+        let url = URL(filePath: text, relativeTo: URL(filePath: cwd, directoryHint: .isDirectory)).standardizedFileURL
+        return FileManager.default.fileExists(atPath: url.path) ? url.absoluteURL : nil
     }
 
     // `example.com` gets https, `localhost:3000` gets http; anything with a scheme is kept.

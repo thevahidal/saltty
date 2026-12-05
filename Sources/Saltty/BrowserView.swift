@@ -3,7 +3,7 @@ import WebKit
 
 // A web page as a pane. Its header (PaneHeaderView) has the address bar and navigation.
 // Agents drive it with `saltty browser …` (see `perform`).
-final class BrowserView: NSView {
+final class BrowserView: NSView, WKNavigationDelegate {
     let id = PaneID.next()
     let webView: FocusWebView
     private var observers: [NSKeyValueObservation] = []
@@ -14,6 +14,9 @@ final class BrowserView: NSView {
     private var markup: MarkupView?
     private var bar: AnnotateBar?
     private var picked: [String: Any]?
+    // The CSV or Markdown file on screen, and the one being loaded.
+    private var preview: Preview?
+    private var rendering: URL?
 
     init(url: URL) {
         let config = WKWebViewConfiguration()
@@ -24,6 +27,8 @@ final class BrowserView: NSView {
         webView = FocusWebView(frame: .zero, configuration: config)
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         config.userContentController.add(ConsoleHandler(self), name: "saltty")
+        config.userContentController.addScriptMessageHandler(SaveHandler(self), contentWorld: .page, name: "salttySave")
+        webView.navigationDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         webView.autoresizingMask = [.width, .height]
         webView.frame = bounds
@@ -44,7 +49,11 @@ final class BrowserView: NSView {
 
     // Local files may also read their folder, so a built site's CSS and scripts load.
     func load(_ url: URL) {
-        if url.isFileURL {
+        preview = Preview(url)
+        if let preview {
+            rendering = url
+            webView.loadHTMLString(preview.html, baseURL: url)
+        } else if url.isFileURL {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
             webView.load(URLRequest(url: url))
@@ -59,7 +68,45 @@ final class BrowserView: NSView {
     }
 
     func reloadOrStop() {
-        if webView.isLoading { webView.stopLoading() } else { webView.reload() }
+        if webView.isLoading {
+            webView.stopLoading()
+        } else if let preview {
+            load(preview.file)
+        } else {
+            webView.reload()
+        }
+    }
+
+    // Links, reload and back to a CSV or Markdown file render it again instead of showing its source.
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        guard action.targetFrame?.isMainFrame == true, let url = action.request.url else { return decisionHandler(.allow) }
+        if url == rendering {
+            rendering = nil
+            return decisionHandler(.allow)
+        }
+        // An anchor on the same page.
+        if url.fragment != nil, url.path == preview?.file.path { return decisionHandler(.allow) }
+        if let next = Preview(url) {
+            decisionHandler(.cancel)
+            return load(next.file)
+        }
+        preview = nil
+        decisionHandler(.allow)
+    }
+
+    // From the CSV page's Save. Writes only the file on screen; nil means saved.
+    fileprivate func save(_ message: WKScriptMessage) -> String? {
+        guard let body = message.body as? [String: Any], message.frameInfo.isMainFrame,
+              let token = preview?.token, body["token"] as? String == token,
+              let rows = body["rows"] as? [[String]] else { return "not allowed" }
+        do {
+            try preview?.save(rows, force: body["force"] as? Bool ?? false)
+            return nil
+        } catch Preview.SaveError.changed {
+            return "changed"
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     var label: String {
@@ -298,6 +345,19 @@ private final class ConsoleHandler: NSObject, WKScriptMessageHandler {
         MainActor.assumeIsolated {
             browser?.logged(body["level"] as? String ?? "log", body["text"] as? String ?? "")
         }
+    }
+}
+
+private final class SaveHandler: NSObject, WKScriptMessageHandlerWithReply {
+    weak var browser: BrowserView?
+
+    init(_ browser: BrowserView) { self.browser = browser }
+
+    func userContentController(
+        _ controller: WKUserContentController, didReceive message: WKScriptMessage,
+        replyHandler: @escaping @MainActor (Any?, String?) -> Void
+    ) {
+        MainActor.assumeIsolated { replyHandler(nil, browser.map { $0.save(message) } ?? "pane closed") }
     }
 }
 
