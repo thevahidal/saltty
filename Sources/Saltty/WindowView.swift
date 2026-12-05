@@ -3,9 +3,9 @@ import GhosttyKit
 
 // The window's content: top bar, the current tab, status bar. Also routes saltty's keys.
 final class WindowView: NSView {
-    private let app: ghostty_app_t
+    let app: ghostty_app_t
     private let settings = Settings.load()
-    private let bar = TopBar()
+    let bar = TopBar()
     private let status = StatusBar()
     private let whichKey = WhichKeyView()
     // Every tab stays in the view tree; only the current one is visible.
@@ -161,7 +161,7 @@ final class WindowView: NSView {
         insert(tab, at: tabs.count)
     }
 
-    private func insert(_ tab: PaneContainerView, at index: Int) {
+    func insert(_ tab: PaneContainerView, at index: Int) {
         tab.onChange = { [weak self] in self?.refreshBar() }
         tab.onEmpty = { [weak self, weak tab] in
             guard let self, let tab else { return }
@@ -196,7 +196,7 @@ final class WindowView: NSView {
 
     // Brings the tab's window forward with the tab showing.
     @discardableResult
-    private static func reveal(_ tab: PaneContainerView) -> WindowView? {
+    static func reveal(_ tab: PaneContainerView) -> WindowView? {
         for view in all {
             guard let index = view.tabs.firstIndex(where: { $0 === tab }) else { continue }
             view.window?.makeKeyAndOrderFront(nil)
@@ -687,6 +687,10 @@ final class TopBar: NSView {
     private var gap: (index: Int, width: CGFloat)?
     // Tabs glide to their places only while a drag is rearranging them.
     private var gliding = false
+    // Where a dragged pane would land.
+    enum Spot: Equatable { case tab(Int), newTab }
+    private var spot: Spot?
+    private let spotMark = NSView()
     private let add = BarButton()
     private let branchIcon = NSImageView()
     private let branch = NSTextField.mono("")
@@ -720,6 +724,12 @@ final class TopBar: NSView {
         add.target = self
         add.action = #selector(newTab)
         addSubview(add)
+        spotMark.wantsLayer = true
+        spotMark.layer?.borderColor = Theme.accent.cgColor
+        spotMark.layer?.borderWidth = 1
+        spotMark.layer?.cornerRadius = 6
+        spotMark.isHidden = true
+        addSubview(spotMark)
         branch.lineBreakMode = .byTruncatingTail
         addSubview(branchIcon)
         addSubview(branch)
@@ -820,6 +830,21 @@ final class TopBar: NSView {
         glide()
     }
 
+    // What a pane dropped at this screen point goes into: a tab, or a new one anywhere else on the bar.
+    func spot(at point: NSPoint) -> Spot? {
+        guard let window else { return nil }
+        let local = convert(window.convertPoint(fromScreen: point), from: nil)
+        guard bounds.contains(local) else { return nil }
+        return tabs.firstIndex { $0.frame.contains(local) }.map { .tab($0) } ?? .newTab
+    }
+
+    func mark(_ new: Spot?) {
+        guard new != spot else { return }
+        spot = new
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+    }
+
     func openGap(at index: Int?, width: CGFloat) {
         let new = index.map { (index: $0, width: width) }
         guard new?.index != gap?.index else { return }
@@ -882,6 +907,9 @@ final class TopBar: NSView {
         }
         if let gap, gap.index >= tabs.count { x += gap.width + 2 }
         add.frame = NSRect(x: x + 2, y: (height - 26) / 2, width: 26, height: 26)
+        spotMark.isHidden = spot == nil
+        if case .tab(let i) = spot, tabs.indices.contains(i) { spotMark.frame = tabs[i].frame }
+        if spot == .newTab { spotMark.frame = add.frame }
         x = add.frame.maxX
 
         branch.sizeToFit()

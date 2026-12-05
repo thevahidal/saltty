@@ -57,7 +57,8 @@ final class PaneContainerView: NSView {
     // Set while the tab is pinned: the file name under ~/.config/saltty/tabs.
     var pinnedFile: String?
 
-    init(app: ghostty_app_t, parent: ghostty_surface_t? = nil, spec: TabSpec? = nil) {
+    // `pane` is one dragged out of another tab; a browser gets a new terminal in `cwd` beside it.
+    init(app: ghostty_app_t, parent: ghostty_surface_t? = nil, spec: TabSpec? = nil, pane: NSView? = nil, cwd: String? = nil) {
         self.app = app
         id = Self.nextID
         Self.nextID += 1
@@ -72,11 +73,11 @@ final class PaneContainerView: NSView {
             }
             customName = spec.name
         } else {
-            tree = .leaf(TerminalView(app: app, parent: parent))
+            tree = .leaf(pane ?? TerminalView(app: app, parent: parent))
         }
         // A saved tab of browser panes alone would have no folder or shell.
         if !tree.panes.contains(where: { $0 is TerminalView }) {
-            tree = tree.splitting(tree.panes[0], .left, with: TerminalView(app: app))
+            tree = tree.splitting(tree.panes[0], .left, with: TerminalView(app: app, cwd: cwd))
         }
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         wantsLayer = true
@@ -221,7 +222,8 @@ final class PaneContainerView: NSView {
         let local = convert(point, from: nil)
         guard let (other, frame) = tree.frames(in: bounds, gap: gap).first(where: { $0.1.contains(local) }),
               other !== pane else { return nil }
-        return (other, DropZone(at: local, in: frame))
+        // Panes of different tabs don't trade places.
+        return (other, DropZone(at: local, in: frame, canSwap: tree.panes.contains { $0 === pane }))
     }
 
     func highlight(_ target: DropTarget?) {
@@ -241,6 +243,30 @@ final class PaneContainerView: NSView {
         case .side(let direction): move(pane, direction, of: target.pane)
         }
         focus(pane)
+    }
+
+    // Takes `pane` out without ending it. A tab left with no terminal gets a new one in its place.
+    func detach(_ pane: NSView) {
+        let cwd = (pane as? TerminalView)?.pwd ?? mainPane.pwd
+        copyMode = nil
+        hintViews = []
+        if lastFocused === pane { lastFocused = nil }
+        if lastTerminal === pane { lastTerminal = nil }
+        if let rest = tree.removing(pane), rest.panes.contains(where: { $0 is TerminalView }) {
+            tree = rest
+        } else {
+            let terminal = TerminalView(app: app, cwd: cwd)
+            addSubview(terminal)
+            tree = tree.swapping(pane, terminal)
+        }
+        pane.removeFromSuperview()
+        pane.alphaValue = 1
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+    }
+
+    func adopt(_ pane: NSView, beside target: NSView, _ direction: Direction) {
+        insert(pane, beside: target, direction, focus: false, even: true)
     }
 
     private lazy var dropHighlight: NSView = {

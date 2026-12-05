@@ -216,3 +216,8 @@ private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect
     let tree = SplitTree.leaf(a).splitting(a, .right, with: b).splitting(b, .down, with: c).swapping(a, c)
     #expect(tree.panes.map(ObjectIdentifier.init) == [c, b, a].map(ObjectIdentifier.init))
 }
+
+@Test func aPaneFromAnotherTabOnlyGoesToASide() {
+    let frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+    #expect(DropZone(at: CGPoint(x: 110, y: 50), in: frame, canSwap: false) == .side(.right))
+}

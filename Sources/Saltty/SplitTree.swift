@@ -41,9 +41,9 @@ enum DropZone: Equatable {
     case side(Direction)
 
     // The middle half swaps; elsewhere the nearest edge wins. Top-left origin.
-    init(at point: CGPoint, in frame: CGRect) {
+    init(at point: CGPoint, in frame: CGRect, canSwap: Bool = true) {
         let x = (point.x - frame.minX) / max(frame.width, 1), y = (point.y - frame.minY) / max(frame.height, 1)
-        if abs(x - 0.5) < 0.25, abs(y - 0.5) < 0.25 {
+        if canSwap, abs(x - 0.5) < 0.25, abs(y - 0.5) < 0.25 {
             self = .swap
             return
         }
