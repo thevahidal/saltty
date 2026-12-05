@@ -141,3 +141,21 @@ private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect
     let sized = tree.sizing(a, .horizontal, to: 900, in: wide, gap: 1, minSize: 100)?.frames(in: wide, gap: 1)
     #expect(sized?.first?.1.width.rounded() == 900)
 }
+
+@Test func shrinkingKeepsPanesAcrossAtTheMinimum() {
+    let a = Pane(), b = Pane(), t = Pane(), c = Pane()
+    let tall = CGRect(x: 0, y: 0, width: 1000, height: 901)
+    let tree = SplitTree.leaf(a).splitting(a, .down, with: c).splitting(a, .right, with: t).splitting(a, .down, with: b)
+    let heights = tree.sizing(t, .vertical, to: 135, in: tall, gap: 1, minSize: 120)?.frames(in: tall, gap: 1).map { $0.1.height.rounded() }
+    #expect(heights == [120, 120, 241, 659])
+}
+
+@Test func growingTakesFromWidePanesInANestedNeighbour() {
+    let t = Pane(), h1 = Pane(), h2 = Pane(), q = Pane()
+    let wide = CGRect(x: 0, y: 0, width: 1401, height: 100)
+    let tree = SplitTree.leaf(t).splitting(t, .right, with: h1).splitting(h1, .down, with: q).splitting(h1, .right, with: h2)
+        .resizing([], in: wide, gap: 1, minSize: 20) { _, _, _ in 400 }
+        .resizing([true, false], in: wide, gap: 1, minSize: 20) { _, _, _ in 250 }
+    let widths = tree.sizing(t, .horizontal, to: 900, in: wide, gap: 1, minSize: 240)?.frames(in: wide, gap: 1).map { $0.1.width.rounded() }
+    #expect(widths == [900, 240, 259, 500])
+}
