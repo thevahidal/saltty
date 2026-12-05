@@ -183,16 +183,34 @@ enum BrowserScripts {
     // once `__salttyPick.cancel()` runs. The picked element stays outlined, so screenshots show it.
     static let pick = #"""
     window.__salttyPick?.cancel();
-    const box = window.__salttyPick?.box || document.createElement('div');
-    box.style.cssText = 'position:absolute;z-index:2147483647;pointer-events:none;border:2px solid #E5B567;'
-      + 'background:rgba(229,181,103,.15);border-radius:3px;display:none';
-    document.documentElement.appendChild(box);
-    const show = el => {
-      if (!el) return box.style.display = 'none';
+    const make = () => {
+      const box = document.createElement('div');
+      box.style.cssText = 'position:absolute;z-index:2147483647;pointer-events:none;border:2px solid #5B9CF2;'
+        + 'background:rgba(91,156,242,.15);border-radius:3px;display:none';
+      box.appendChild(document.createElement('div')).style.cssText = 'position:absolute;left:-2px;padding:1px 6px;'
+        + 'border-radius:4px;white-space:nowrap;background:#2F6FD6;color:#fff;font:600 11px/16px -apple-system,sans-serif';
+      return document.documentElement.appendChild(box);
+    };
+    // The picked element keeps its own outline while the other one follows the pointer.
+    const hover = window.__salttyPick?.hover || make();
+    const selected = window.__salttyPick?.selected || make();
+    const show = (box, el) => {
+      if (!el?.isConnected) return box.style.display = 'none';
       const r = el.getBoundingClientRect();
       Object.assign(box.style, { display: 'block', left: r.left + scrollX - 2 + 'px', top: r.top + scrollY - 2 + 'px',
         width: r.width + 4 + 'px', height: r.height + 4 + 'px' });
+      const label = box.firstChild;
+      label.textContent = el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.classList.length ? '.' + el.classList[0] : '');
+      // Above the element, or inside it at the top of the window.
+      label.style.top = r.top < 22 ? '0' : '-22px';
     };
+    // Keeps the picked outline on its element, also after the pointer is put down.
+    const follow = window.__salttyPick?.follow || (() => {
+      show(hover, null);
+      show(selected, window.__salttyPick?.picked);
+    });
+    addEventListener('scroll', follow, true);
+    addEventListener('resize', follow);
     const selectorOf = el => {
       const parts = [];
       for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
@@ -222,19 +240,40 @@ enum BrowserScripts {
     return await new Promise(resolve => {
       const block = e => { e.preventDefault(); e.stopPropagation(); };
       const handlers = {
-        mousemove: e => show(document.elementFromPoint(e.clientX, e.clientY)),
+        mousemove: e => {
+          const el = document.elementFromPoint(e.clientX, e.clientY);
+          show(hover, el === picked ? null : el);
+        },
+        mouseout: e => { if (!e.relatedTarget) show(hover, null); },
         pointerdown: block, mousedown: block, pointerup: block, mouseup: block,
-        click: e => { block(e); picked = e.target; window.__salttyPick.picked = picked; show(picked); done(describe(picked)); },
+        click: e => { block(e); picked = e.target; window.__salttyPick.picked = picked; show(hover, null); show(selected, picked); done(describe(picked)); },
       };
       for (const [type, f] of Object.entries(handlers)) addEventListener(type, f, true);
       const done = value => {
         for (const [type, f] of Object.entries(handlers)) removeEventListener(type, f, true);
         resolve(value);
       };
-      window.__salttyPick = { box, picked,
-        cancel: () => { show(picked); done(null); },
-        stop: () => { done(null); box.remove(); window.__salttyPick = null; } };
+      window.__salttyPick = { hover, selected, picked, follow,
+        unhover: () => show(hover, null),
+        cancel: () => { show(hover, null); done(null); },
+        stop: () => {
+          done(null);
+          removeEventListener('scroll', follow, true);
+          removeEventListener('resize', follow);
+          hover.remove();
+          selected.remove();
+          window.__salttyPick = null;
+        } };
     });
+    """#
+
+    // Tells the pane where the page is scrolled to.
+    static let scrolled = #"""
+    (() => {
+      const report = () => webkit.messageHandlers.saltty.postMessage({ scrollX, scrollY });
+      addEventListener('scroll', report);
+      addEventListener('pageshow', report);
+    })();
     """#
 
     static let scroll = #"""

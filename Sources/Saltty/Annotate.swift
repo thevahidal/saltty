@@ -13,11 +13,11 @@ struct Mark {
     var width: CGFloat
 }
 
-// Drawings over a browser page. In pick mode clicks go through to the page.
+// Drawings over a browser page. With no tool, or the pointer, clicks go through to the page.
 final class MarkupView: NSView, NSTextFieldDelegate {
-    static let colors: [NSColor] = [NSColor(hex: 0xF26B4F), Theme.accent, NSColor(hex: 0x5B9CF2), Theme.done, Theme.text]
+    static let colors: [NSColor] = [NSColor(hex: 0xF26B4F), Theme.accent, Theme.selected, Theme.done, Theme.text]
     static let widths: [CGFloat] = [2, 4, 7]
-    var tool = MarkupTool.pick { didSet { commitText() } }
+    var tool: MarkupTool? { didSet { commitText() } }
     var color = MarkupView.colors[0]
     var width = MarkupView.widths[0]
     private(set) var marks: [Mark] = [] { didSet { needsDisplay = true; onChange() } }
@@ -26,18 +26,35 @@ final class MarkupView: NSView, NSTextFieldDelegate {
     private var field: NSTextField?
     var onChange: () -> Void = {}
     var onEscape: () -> Void = {}
+    // The page underneath, so it still scrolls while a tool is on.
+    weak var page: NSView?
 
     var canUndo: Bool { !marks.isEmpty }
     var canRedo: Bool { !undone.isEmpty }
+    var isDrawing: Bool { tool != nil && tool != .pick }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        // Marks scrolled out of the page must not paint over the toolbar or other panes.
+        clipsToBounds = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    override func scrollWheel(with event: NSEvent) { page?.scrollWheel(with: event) }
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        tool == .pick ? nil : super.hitTest(point)
+        isDrawing ? super.hitTest(point) : nil
     }
 
     override func cancelOperation(_ sender: Any?) { onEscape() }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { onEscape() } else { super.keyDown(with: event) }
+    }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
@@ -45,7 +62,7 @@ final class MarkupView: NSView, NSTextFieldDelegate {
         commitText()
         window?.makeFirstResponder(self)
         switch tool {
-        case .pick: return
+        case .pick, nil: return
         case .text:
             if !wasEditing { addField(at: point) }
             return
@@ -102,13 +119,28 @@ final class MarkupView: NSView, NSTextFieldDelegate {
         field.textColor = color
         field.delegate = self
         let height = ceil(font.ascender - font.descender + font.leading) + 4
-        field.frame = NSRect(x: point.x - 2, y: point.y - height / 2, width: max(0, bounds.width - point.x), height: height)
+        field.frame = NSRect(x: point.x - 2, y: point.y - height / 2, width: max(0, bounds.maxX - point.x), height: height)
         addSubview(field)
         window?.makeFirstResponder(field)
         self.field = field
     }
 
     func controlTextDidEndEditing(_ notification: Notification) { commitText() }
+
+    // `⏎` keeps the text and `esc` drops only it; both leave the keyboard here.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if selector == #selector(cancelOperation(_:)) {
+            let dropped = field
+            field = nil
+            dropped?.removeFromSuperview()
+        } else if selector == #selector(insertNewline(_:)) {
+            commitText()
+        } else {
+            return false
+        }
+        window?.makeFirstResponder(self)
+        return true
+    }
 
     func commitText() {
         guard let field else { return }
@@ -159,6 +191,7 @@ final class MarkupView: NSView, NSTextFieldDelegate {
         context.scaleBy(x: scale, y: scale)
         context.translateBy(x: 0, y: bounds.height)
         context.scaleBy(x: 1, y: -1)
+        context.translateBy(x: -bounds.minX, y: -bounds.minY)
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         page.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
         drawMarks()
@@ -166,7 +199,7 @@ final class MarkupView: NSView, NSTextFieldDelegate {
     }
 }
 
-// The toolbar at the bottom of a browser pane while marking it up.
+// The toolbar under a browser page. Controls show only once they have something to act on.
 final class AnnotateBar: NSView {
     private let markup: MarkupView
     private var tools: [(MarkupTool, NSButton)] = []
@@ -178,15 +211,15 @@ final class AnnotateBar: NSView {
     private let chip = NSTextField.mono("", color: Theme.muted)
     private let send = NSButton(title: "", target: nil, action: nil)
     private let close = AnnotateBar.button("xmark")
-    var onTool: (MarkupTool) -> Void = { _ in }
+    var onTool: (MarkupTool?) -> Void = { _ in }
     var onSend: () -> Void = {}
     var onClose: () -> Void = {}
+    var maxWidth = CGFloat.greatestFiniteMagnitude { didSet { needsLayout = true } }
     // The opening tag of the picked element, shown as a chip.
     var picked: String? {
         didSet {
             chip.stringValue = picked ?? ""
-            chip.isHidden = picked == nil
-            superview?.needsLayout = true
+            refresh()
         }
     }
 
@@ -198,7 +231,7 @@ final class AnnotateBar: NSView {
         layer?.borderColor = Theme.raisedBorder.cgColor
         layer?.borderWidth = 1
         layer?.cornerRadius = 10
-        let symbols: [MarkupTool: String] = [.pick: "cursorarrow.rays", .pen: "pencil", .box: "rectangle", .text: "textformat"]
+        let symbols: [MarkupTool: String] = [.pick: "cursorarrow", .pen: "pencil", .box: "rectangle", .text: "textformat"]
         tools = MarkupTool.allCases.map { ($0, Self.button(symbols[$0])) }
         for (_, button) in tools { button.action = #selector(pickTool(_:)) }
         colorButton.action = #selector(nextColor)
@@ -212,12 +245,13 @@ final class AnnotateBar: NSView {
         send.wantsLayer = true
         send.layer?.backgroundColor = Theme.line.cgColor
         send.layer?.cornerRadius = 6
+        send.image = NSImage(systemSymbolName: "paperplane.fill", accessibilityDescription: "Add to chat")
+        send.contentTintColor = Theme.text
         send.attributedTitle = NSAttributedString(string: "Add to chat", attributes: [
             .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: Theme.text,
         ])
         send.toolTip = "Paste a screenshot and the picked element into the agent's terminal"
         chip.lineBreakMode = .byTruncatingTail
-        chip.isHidden = true
         for view in buttons + [chip, send] {
             (view as? NSButton)?.target = self
             addSubview(view)
@@ -243,8 +277,8 @@ final class AnnotateBar: NSView {
     func refresh() {
         for (tool, button) in tools {
             let on = tool == markup.tool
-            button.contentTintColor = on ? Theme.accent : Theme.muted
-            button.layer?.backgroundColor = on ? Theme.line.cgColor : nil
+            button.contentTintColor = on ? Theme.selected : Theme.muted
+            button.layer?.backgroundColor = on ? Theme.selected.withAlphaComponent(0.18).cgColor : nil
         }
         for button in [undo, redo, clear, close] { button.contentTintColor = Theme.muted }
         undo.isEnabled = markup.canUndo
@@ -262,48 +296,74 @@ final class AnnotateBar: NSView {
                          xRadius: width / 2, yRadius: width / 2).fill()
             return true
         }
+        needsLayout = true
+        superview?.needsLayout = true
     }
 
     private let size: CGFloat = 28
     private let pad: CGFloat = 4
 
     override var fittingSize: NSSize {
-        NSSize(width: layoutViews(dryRun: true), height: size + pad * 2)
+        let (views, compact) = arrangement
+        return NSSize(width: width(of: views, compact: compact), height: size + pad * 2)
+    }
+
+    // What the current state calls for, left to right.
+    private var wanted: [NSView] {
+        var views: [NSView] = tools.map(\.1)
+        if markup.isDrawing { views += [colorButton, widthButton] }
+        if markup.canUndo || markup.canRedo { views += [undo, redo, clear] }
+        if picked != nil { views.append(chip) }
+        if markup.isDrawing || markup.canUndo || picked != nil { views.append(send) }
+        return views + [close]
+    }
+
+    // A narrow pane loses the extras, then "Add to chat" becomes an icon, then the tools go.
+    private var arrangement: (views: [NSView], compact: Bool) {
+        var views = wanted, compact = false
+        func drop(_ view: NSView) {
+            if width(of: views, compact: compact) > maxWidth { views.removeAll { $0 === view } }
+        }
+        [chip, redo, undo, clear, widthButton, colorButton].forEach(drop)
+        compact = width(of: views, compact: false) > maxWidth
+        tools.reversed().forEach { drop($0.1) }
+        return (views, compact)
+    }
+
+    private func itemWidth(_ view: NSView, compact: Bool) -> CGFloat {
+        if view === chip { return min(chip.intrinsicContentSize.width, 180) }
+        if view === send, !compact { return send.attributedTitle.size().width + 24 }
+        return size
+    }
+
+    private func gap(before view: NSView, compact: Bool) -> CGFloat {
+        !compact && (view === chip || view === send) ? 6 : 0
+    }
+
+    private func width(of views: [NSView], compact: Bool) -> CGFloat {
+        views.reduce(pad * 2 - 2) { $0 + gap(before: $1, compact: compact) + itemWidth($1, compact: compact) + 2 }
     }
 
     override func layout() {
         super.layout()
-        _ = layoutViews(dryRun: false)
-    }
-
-    // Returns the width it needs.
-    private func layoutViews(dryRun: Bool) -> CGFloat {
+        let (views, compact) = arrangement
+        send.imagePosition = compact ? .imageOnly : .noImage
+        for view in subviews { view.isHidden = !views.contains(view) }
         var x = pad
-        let place = { (view: NSView, width: CGFloat) in
-            if !dryRun { view.frame = NSRect(x: x, y: self.pad, width: width, height: self.size) }
-            x += width + 2
+        for view in views {
+            x += gap(before: view, compact: compact)
+            let height = view === chip ? chip.intrinsicContentSize.height : size
+            view.frame = NSRect(x: x, y: (size + pad * 2 - height) / 2, width: itemWidth(view, compact: compact), height: height)
+            x += itemWidth(view, compact: compact) + 2
         }
-        for button in tools.map(\.1) + [colorButton, widthButton, undo, redo, clear] { place(button, size) }
-        if !chip.isHidden {
-            x += 6
-            let width = min(chip.intrinsicContentSize.width, 180)
-            if !dryRun {
-                chip.frame = NSRect(x: x, y: (size + pad * 2 - chip.intrinsicContentSize.height) / 2,
-                                    width: width, height: chip.intrinsicContentSize.height)
-            }
-            x += width + 2
-        }
-        x += 6
-        place(send, send.intrinsicContentSize.width + 16)
-        place(close, size)
-        return x - 2 + pad
     }
 
     @objc private func pickTool(_ sender: NSButton) {
         guard let tool = tools.first(where: { $0.1 === sender })?.0 else { return }
-        markup.tool = tool
+        // A second click puts the tool down.
+        markup.tool = markup.tool == tool ? nil : tool
         refresh()
-        onTool(tool)
+        onTool(markup.tool)
     }
 
     @objc private func nextColor() {

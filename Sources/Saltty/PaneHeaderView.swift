@@ -15,7 +15,6 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     private let back = PaneHeaderView.button("chevron.left")
     private let forward = PaneHeaderView.button("chevron.right")
     private let reload = PaneHeaderView.button("arrow.clockwise")
-    private let annotate = PaneHeaderView.button("pencil.and.scribble")
     private let address = NSTextField()
     private let progress = NSView()
     private let focusLine = NSView()
@@ -49,15 +48,12 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         forward.action = #selector(goForward)
         reload.target = self
         reload.action = #selector(reloadOrStop)
-        annotate.target = self
-        annotate.action = #selector(toggleAnnotate)
-        annotate.toolTip = "Mark up the page and add it to the agent's chat"
         for view in [progress, focusLine] {
             view.wantsLayer = true
             view.layer?.backgroundColor = Theme.accent.cgColor
         }
         let views: [NSView] = pane is BrowserView
-            ? [number, back, forward, reload, address, annotate]
+            ? [number, back, forward, reload, address]
             : [number, dot, name, cwd, branchIcon, branch]
         (views + [progress, focusLine]).forEach(addSubview)
     }
@@ -94,7 +90,6 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
             reload.image = NSImage(systemSymbolName: loading ? "xmark" : "arrow.clockwise", accessibilityDescription: nil)
             // Leave what's being typed alone.
             if address.currentEditor() == nil { address.stringValue = browser.url?.absoluteString ?? "" }
-            annotate.contentTintColor = browser.isAnnotating ? Theme.accent : Theme.muted
             progress.isHidden = !loading
             progress.frame = NSRect(x: 0, y: bounds.height - 1, width: bounds.width * browser.webView.estimatedProgress, height: 1)
         }
@@ -112,8 +107,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
                 button.frame = NSRect(x: x, y: 2, width: 20, height: h - 4)
                 x += 22
             }
-            annotate.frame = NSRect(x: bounds.width - 30, y: 2, width: 20, height: h - 4)
-            address.frame = NSRect(x: x + 4, y: 3, width: max(0, annotate.frame.minX - x - 10), height: h - 6)
+            address.frame = NSRect(x: x + 4, y: 3, width: max(0, bounds.width - x - 14), height: h - 6)
         } else {
             dot.frame = NSRect(x: x, y: (h - 6) / 2, width: 6, height: 6)
             x = dot.frame.maxX + 8
@@ -139,7 +133,6 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     @objc private func goBack() { browser?.webView.goBack() }
     @objc private func goForward() { browser?.webView.goForward() }
     @objc private func reloadOrStop() { browser?.reloadOrStop() }
-    @objc private func toggleAnnotate() { browser?.toggleAnnotate() }
 
     // Enter goes there, Esc puts the old address back; both hand focus to the page.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
