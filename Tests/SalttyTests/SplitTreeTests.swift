@@ -75,9 +75,10 @@ private func move(_ tree: SplitTree<Pane>, _ path: SplitTree<Pane>.Path, by delt
 
 private let screen = CGRect(x: 0, y: 0, width: 1400, height: 900)
 private let comfortable = CGSize(width: 480, height: 360)
+private let minimum = CGSize(width: 400, height: 180)
 
 private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect = screen) -> (pane: Pane, direction: Direction)? {
-    tree.roomiestSplit(of: candidates, adding: Pane(), in: rect, gap: 1, comfortable: comfortable)
+    tree.roomiestSplit(of: candidates, adding: Pane(), in: rect, gap: 1, comfortable: comfortable, minimum: minimum)
 }
 
 @Test func roomiestSplitGoesRightThenStacks() {
@@ -127,4 +128,12 @@ private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect
     let tree = move(move(base, [], by: 30), [true], by: 30).evened(in: area, gap: 1)
     #expect(tree.frames(in: area, gap: 1).map { $0.1.width } == [50, 50, 50])
     #expect(tree.frames(in: area, gap: 1).dropFirst().map { $0.1.height } == [49.5, 49.5])
+}
+
+@Test func sizingWidensTheRowAroundWhenNeeded() {
+    let a = Pane(), b = Pane(), d = Pane(), e = Pane()
+    let wide = CGRect(x: 0, y: 0, width: 901, height: 100)
+    let tree = SplitTree.leaf(a).splitting(a, .right, with: e).splitting(a, .down, with: d).splitting(a, .right, with: b)
+    let sized = tree.sizing(a, .horizontal, to: 600, in: wide, gap: 1, minSize: 100)?.frames(in: wide, gap: 1)
+    #expect(sized?.map { $0.1.width.rounded() } == [600, 100, 701, 199])
 }

@@ -40,8 +40,10 @@ enum CLI {
         guard let first = args.first, commands.contains(first) else { return nil }
         guard let socket = environment["SALTTY_SOCKET"] else { return fail("not running inside saltty") }
         let pane = environment["SALTTY_PANE_ID"].flatMap { Int($0) }
-        let request: Request
+        var request: Request
         do { request = try parse(args, pane: pane) } catch { return fail("\(error)\n\(usage)") }
+        // `--pane` replaces `pane`, so layout replies need to be told who asked.
+        if let pane, ["resize", "move", "even"].contains(request.cmd) { request.args["caller"] = String(pane) }
         guard let response = send(request, to: socket) else { return fail("cannot reach saltty at \(socket)") }
         guard response.ok else { return fail(response.error ?? "failed") }
         if request.cmd == "split", let id = response.pane { print(id) }
