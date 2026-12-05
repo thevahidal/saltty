@@ -174,10 +174,22 @@ final class PaneContainerView: NSView {
         let total = axis == .horizontal ? bounds.width : bounds.height
         let size = total * CGFloat(percent) / 100
         guard let sized = tree.sizing(pane, axis, to: size, in: bounds, gap: gap, minSize: minPaneSize) else { return false }
-        tree = sized
+        arrange(sized)
+        return true
+    }
+
+    func move(_ pane: NSView, _ direction: Direction, of target: NSView) {
+        arrange(tree.moving(pane, direction, of: target, in: bounds, gap: gap))
+    }
+
+    func evenOut() {
+        arrange(tree.evened(in: bounds, gap: gap))
+    }
+
+    private func arrange(_ new: SplitTree<NSView>) {
+        tree = new
         needsLayout = true
         layoutSubtreeIfNeeded()
-        return true
     }
 
     private func updateOverlays() {

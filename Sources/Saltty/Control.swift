@@ -75,7 +75,7 @@ extension WindowView {
     func handleControl(_ request: Request) -> Response {
         if request.cmd == "ping" { return .success }
         guard let id = request.pane else { return .failure("no pane given") }
-        if request.cmd == "resize" { return resize(id, request.args) }
+        if ["resize", "move", "even"].contains(request.cmd) { return arrange(id, request) }
         guard let (tab, pane) = pane(id: id) else { return .failure("no pane \(id)") }
         let args = request.args
         switch request.cmd {
@@ -130,14 +130,29 @@ extension WindowView {
     }
 
     // Replies with the new layout, so the caller sees what it got.
-    private func resize(_ id: Int, _ args: [String: String]) -> Response {
+    private func arrange(_ id: Int, _ request: Request) -> Response {
         guard let (tab, target) = anyPane(id: id) else { return .failure("no pane \(id)") }
-        for (key, axis) in [("width", Axis.horizontal), ("height", .vertical)] {
-            guard let value = args[key] else { continue }
-            guard let percent = Int(value), (1...99).contains(percent) else { return .failure("\(key) must be 1% to 99%") }
-            guard tab.resize(target, axis, percent: percent) else {
-                return .failure("pane %\(id) already spans the full \(key)")
+        let args = request.args
+        switch request.cmd {
+        case "resize":
+            for (key, axis) in [("width", Axis.horizontal), ("height", .vertical)] {
+                guard let value = args[key] else { continue }
+                guard let percent = Int(value), (1...99).contains(percent) else { return .failure("\(key) must be 1% to 99%") }
+                guard tab.resize(target, axis, percent: percent) else {
+                    return .failure("pane %\(id) already spans the full \(key)")
+                }
             }
+        case "move":
+            guard let direction = Direction(name: args["direction"] ?? "") else {
+                return .failure("direction must be left, right, up or down")
+            }
+            guard let other = args["to"].flatMap({ Int($0) }), other != id,
+                  let beside = tab.allPanes.first(where: { PaneContainerView.id(of: $0) == other }) else {
+                return .failure("--to needs another pane of the same tab")
+            }
+            tab.move(target, direction, of: beside)
+        default:
+            tab.evenOut()
         }
         return Response(ok: true, text: tab.describe(caller: target))
     }

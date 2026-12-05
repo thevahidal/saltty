@@ -109,6 +109,7 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - `saltty setup`: one command, shown before written. A `saltty` skill for every agent found (`~/.claude`, `~/.agents`, `~/.gemini`, opencode, Cursor, Copilot, Goose), Claude Code hooks and `teammateMode: auto`, and a zsh block that puts `saltty` on PATH inside saltty and wraps `claude`. ✓
 - Hooks call `$SALTTY_BIN/saltty`, so they survive rebuilds and moves; older hooks are replaced. ✓
 - `saltty panes`: the tab's layout for agents to place things. Terminals and browser panes share pane ids. ✓
+- Layout tools for agents: `split auto`, `resize`, `move`, `even`. Panes opened by a command share their row or column. ✓
 - Browser automation: `snapshot` (text with refs), `click`, `fill`, `eval`, `console`, `screenshot`, `url`; `open --split`. The socket can answer after a page loads. ✓
 
 ## 12. Clickable links
@@ -140,7 +141,7 @@ Cover most of what the Claude desktop app gives an agent session, with saltty pa
 
 - Project switcher (`⌘P`) with saved layouts and worktree-per-task.
 - Keyboard navigation in browser panes, Vimium-style: hint labels on links (like hint mode), `j k` scroll, `H L` back and forward, `o` open a URL, `/` find. Also an address bar.
-- Relayout panes: rebalance splits, resize with keys, preset layouts (main + stack, tiled). Then the tmux shim can honour Claude's `select-layout` and `resize-pane`.
+- Relayout panes: keys to rebalance and resize, preset layouts (main + stack, tiled). Then the tmux shim can honour Claude's `select-layout` and `resize-pane`.
 - `ctrl+hjkl` across Neovim and saltty splits.
 - A `+` button in the top bar to create a new tab.
 - An optional top bar on each pane, similar to the tab bar.

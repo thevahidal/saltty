@@ -111,3 +111,20 @@ private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect
     #expect(widths(a, 1) == [20, 140, 140])
     #expect(base.sizing(a, .vertical, to: 50, in: wide, gap: 1, minSize: 20)?.panes == nil)
 }
+
+@Test func movingPutsAPaneBesideAnother() {
+    let a = Pane(), b = Pane(), c = Pane()
+    let tree = SplitTree.leaf(a).splitting(a, .right, with: b).splitting(b, .right, with: c)
+        .moving(c, .down, of: a, in: area, gap: 1)
+    #expect(tree.panes.map(ObjectIdentifier.init) == [a, c, b].map(ObjectIdentifier.init))
+    #expect(tree.divider(of: a, .down) == [false])
+    #expect(tree.moving(a, .down, of: a, in: area, gap: 1).panes.count == 3)
+}
+
+@Test func eveningEverythingResetsNestedSizes() {
+    let a = Pane(), b = Pane(), c = Pane()
+    let base = SplitTree.leaf(a).splitting(a, .right, with: b).splitting(b, .down, with: c)
+    let tree = move(move(base, [], by: 30), [true], by: 30).evened(in: area, gap: 1)
+    #expect(tree.frames(in: area, gap: 1).map { $0.1.width } == [50, 50, 50])
+    #expect(tree.frames(in: area, gap: 1).dropFirst().map { $0.1.height } == [49.5, 49.5])
+}
