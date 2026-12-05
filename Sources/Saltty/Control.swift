@@ -86,7 +86,7 @@ extension WindowView {
             guard let direction = Direction(name: args["direction"] ?? "") else {
                 return .failure("direction must be left, right, up or down")
             }
-            guard let new = tab.split(pane, direction, cwd: args["cwd"], command: args["command"], focus: args["focus"] != nil) else {
+            guard let new = tab.split(pane, direction, cwd: args["cwd"], command: args["command"], focus: args["focus"] != nil, even: true) else {
                 return .failure("cannot split")
             }
             return Response(ok: true, pane: new.id)

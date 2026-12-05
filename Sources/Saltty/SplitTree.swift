@@ -139,6 +139,60 @@ indirect enum SplitTree<Pane: AnyObject> {
         return .split(axis, ratio, a.resizing(rest, in: ra, gap: gap, minSize: minSize, firstSize: firstSize), b)
     }
 
+    // Shares `target`'s row or column equally.
+    func evening(_ axis: Axis, around target: Pane, in rect: CGRect, gap: CGFloat) -> SplitTree {
+        arranging(axis, around: target, in: rect, gap: gap) { sizes, _ in
+            sizes.map { _ in sizes.reduce(0, +) / CGFloat(sizes.count) }
+        }
+    }
+
+    // A row or column is a chain of splits along one axis. `sizes` gets the sizes of its parts and the
+    // index of the one holding `target`, for the innermost such chain around `target`.
+    private func arranging(
+        _ axis: Axis, around target: Pane, in rect: CGRect, gap: CGFloat,
+        sizes change: ([CGFloat], Int) -> [CGFloat]
+    ) -> SplitTree {
+        guard case .split(let own, let ratio, let a, let b) = self else { return self }
+        guard own == axis else {
+            let (ra, rb) = Self.slots(own, ratio, rect, gap)
+            return .split(
+                own, ratio,
+                a.arranging(axis, around: target, in: ra, gap: gap, sizes: change),
+                b.arranging(axis, around: target, in: rb, gap: gap, sizes: change)
+            )
+        }
+        let parts = parts(axis, in: rect, gap: gap)
+        guard let index = parts.firstIndex(where: { $0.tree.panes.contains { $0 === target } }) else { return self }
+        var trees = parts.map(\.tree)
+        var sizes = parts.map { axis == .horizontal ? $0.rect.width : $0.rect.height }
+        let sides: [Direction] = axis == .horizontal ? [.left, .right] : [.up, .down]
+        if sides.contains(where: { trees[index].divider(of: target, $0) != nil }) {
+            trees[index] = trees[index].arranging(axis, around: target, in: parts[index].rect, gap: gap, sizes: change)
+        } else {
+            sizes = change(sizes, index)
+        }
+        var rest = Array(zip(trees, sizes))[...]
+        return rebuilt(axis, gap, &rest).tree
+    }
+
+    private func parts(_ axis: Axis, in rect: CGRect, gap: CGFloat) -> [(tree: SplitTree, rect: CGRect)] {
+        guard case .split(let own, let ratio, let a, let b) = self, own == axis else { return [(self, rect)] }
+        let (ra, rb) = Self.slots(axis, ratio, rect, gap)
+        return a.parts(axis, in: ra, gap: gap) + b.parts(axis, in: rb, gap: gap)
+    }
+
+    // The same chain with new parts and sizes; returns its total size too.
+    private func rebuilt(_ axis: Axis, _ gap: CGFloat, _ parts: inout ArraySlice<(SplitTree, CGFloat)>) -> (tree: SplitTree, size: CGFloat) {
+        guard case .split(let own, _, let a, let b) = self, own == axis else {
+            let (tree, size) = parts.removeFirst()
+            return (tree, size)
+        }
+        let first = a.rebuilt(axis, gap, &parts)
+        let second = b.rebuilt(axis, gap, &parts)
+        let space = max(1, first.size + second.size)
+        return (.split(axis, first.size / space, first.tree, second.tree), first.size + gap + second.size)
+    }
+
     // The nearest pane on that side that overlaps on the other axis; ties go to the closest center.
     func neighbor(of pane: Pane, _ direction: Direction, in rect: CGRect, gap: CGFloat) -> Pane? {
         candidates(of: pane, direction, in: rect, gap: gap)

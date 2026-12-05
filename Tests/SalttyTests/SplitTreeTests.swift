@@ -53,3 +53,22 @@ private func move(_ tree: SplitTree<Pane>, _ path: SplitTree<Pane>.Path, by delt
     #expect(lines.map(\.path) == [[], [true]])
     #expect(lines.map(\.axis) == [.horizontal, .vertical])
 }
+
+@Test func eveningSharesTheRowEqually() {
+    let a = Pane(), b = Pane(), c = Pane(), d = Pane()
+    let wide = CGRect(x: 0, y: 0, width: 302, height: 100)
+    let tree = SplitTree.leaf(a).splitting(a, .right, with: b).splitting(b, .right, with: c).splitting(c, .down, with: d)
+        .evening(.horizontal, around: c, in: wide, gap: 1)
+    let frames = tree.frames(in: wide, gap: 1)
+    #expect(frames.map { $0.1.width.rounded() } == [100, 100, 100, 100])
+    #expect(frames.last?.1.height != 100)
+}
+
+@Test func eveningLeavesOtherRowsAndColumnsAlone() {
+    let a = Pane(), b = Pane(), c = Pane(), d = Pane()
+    let base = move(.leaf(a).splitting(a, .right, with: b), [], by: 20)
+    let tree = base.splitting(b, .down, with: c).splitting(c, .down, with: d).evening(.vertical, around: d, in: area, gap: 1)
+    #expect(width(of: a, in: tree) == 70)
+    let heights = tree.frames(in: area, gap: 1).dropFirst().map { $0.1.height.rounded() }
+    #expect(heights == [33, 33, 33])
+}
