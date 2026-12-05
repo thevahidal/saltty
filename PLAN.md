@@ -32,9 +32,10 @@ Done when: saltty is good enough to use daily. Keep a friction log from here.
 
 ## 3. Tabs ✓
 
-- Slim top bar with tabs. Click switches, double-click renames.
+- Slim top bar with tabs. Click switches, double-click renames, drag reorders.
 - `t` new, `1–9` switch. Held, these are macOS's own tab keys (`⌘t`, `⌘1–9`).
 - Tap ⌘, `r` rename.
+- Tap ⌘, `m`, then `h l` moves the tab. Pinned tabs stay on the left; their order is in `pinned-order.json`. ✓
 - Closing a tab's last pane closes it; closing the last tab quits.
 
 ## Look (from the design canvas)
