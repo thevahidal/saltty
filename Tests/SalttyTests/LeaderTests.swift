@@ -62,3 +62,11 @@ import Testing
     var leader = LeaderController()
     guard case .pass = leader.key("m", cmdOnly: true) else { Issue.record("held ⌘m should pass"); return }
 }
+
+@Test func heldCmdNOpensAWindowAndTappedRenames() {
+    var leader = LeaderController()
+    guard case .perform(.newWindow) = leader.key("n", cmdOnly: true) else { Issue.record("held ⌘n should open a window"); return }
+    leader.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
+    leader.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
+    guard case .perform(.renameTab) = leader.key("n", cmdOnly: false) else { Issue.record("tapped n should rename"); return }
+}

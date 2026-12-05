@@ -36,7 +36,8 @@ Done when: saltty is good enough to use daily. Keep a friction log from here.
 - `t` new, `1–9` switch. Held, these are macOS's own tab keys (`⌘t`, `⌘1–9`).
 - Tap ⌘, `r` rename.
 - Tap ⌘, `m`, then `h l` moves the tab. Pinned tabs stay on the left; their order is in `pinned-order.json`. ✓
-- Closing a tab's last pane closes it; closing the last tab quits.
+- Held `⌘n` opens another window (one app, one socket, one `session.json` listing every window and its frame). ✓
+- Closing a tab's last pane closes it; closing a window's last tab closes the window, and the last window quits.
 
 ## Look (from the design canvas)
 

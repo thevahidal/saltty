@@ -165,19 +165,20 @@ final class GhosttyApp {
         switch action.tag {
         case GHOSTTY_ACTION_QUIT:
             DispatchQueue.main.async {
-                if let view = NSApp.windows.first?.contentView as? WindowView { view.requestQuit() } else { NSApp.terminate(nil) }
+                if let view = NSApp.keyWindow?.contentView as? WindowView { view.requestQuit() } else { NSApp.terminate(nil) }
             }
             return true
         case GHOSTTY_ACTION_SET_TITLE:
             guard let ptr = action.action.set_title.title else { return false }
             let title = String(cString: ptr)
-            DispatchQueue.main.async { NSApp.windows.first?.title = title }
             // Refresh the pane's label. Shells set the title just before the command starts, so look a moment later.
             if target.tag == GHOSTTY_TARGET_SURFACE, let userdata = ghostty_surface_userdata(target.target.surface) {
                 nonisolated(unsafe) let pane = userdata
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                     MainActor.assumeIsolated {
-                        Unmanaged<TerminalView>.fromOpaque(pane).takeUnretainedValue().superview?.needsLayout = true
+                        let view = Unmanaged<TerminalView>.fromOpaque(pane).takeUnretainedValue()
+                        view.window?.title = title
+                        view.superview?.needsLayout = true
                     }
                 }
             }
@@ -197,7 +198,7 @@ final class GhosttyApp {
             }
             return true
         case GHOSTTY_ACTION_TOGGLE_FULLSCREEN:
-            DispatchQueue.main.async { NSApp.windows.first?.toggleFullScreen(nil) }
+            DispatchQueue.main.async { NSApp.keyWindow?.toggleFullScreen(nil) }
             return true
         case GHOSTTY_ACTION_SCROLLBAR:
             guard target.tag == GHOSTTY_TARGET_SURFACE,

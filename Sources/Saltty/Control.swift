@@ -40,6 +40,13 @@ extension WindowView {
         return nil
     }
 
+    // To the window holding the calling pane; any window can say there's no such pane.
+    static func route(_ request: Request, reply: @escaping @Sendable (Response) -> Void) {
+        let owner = all.first { $0.anyPane(id: request.pane ?? 0) != nil }
+        guard let view = owner ?? all.first else { return reply(.failure("saltty has no window")) }
+        view.handleControl(request, reply: reply)
+    }
+
     func handleControl(_ request: Request, reply: @escaping @Sendable (Response) -> Void) {
         guard request.cmd == "browser" else { return reply(handleControl(request)) }
         guard let id = request.pane, let (tab, target) = anyPane(id: id) else { return reply(.failure("no pane given")) }
@@ -72,7 +79,7 @@ extension WindowView {
             pane.status = PaneStatus(rawValue: name)
             return .success
         case "notify":
-            let visible = NSApp.isActive && tab.focused === pane && !tab.isHidden
+            let visible = NSApp.isActive && tab.window?.isKeyWindow == true && tab.focused === pane && !tab.isHidden
             if !visible { notify(title: args["title"] ?? "", body: args["body"] ?? "") }
             return .success
         case "split":
@@ -87,7 +94,7 @@ extension WindowView {
             return Response(ok: true, pane: pane.id, tab: tab.id)
         case "list-panes":
             let id = args["tab"].flatMap { Int($0) }
-            guard let listed = id.map({ id in tabs.first { $0.id == id } }) ?? tab else { return .failure("no tab \(id ?? 0)") }
+            guard let listed = id.map({ id in Self.all.flatMap(\.tabs).first { $0.id == id } }) ?? tab else { return .failure("no tab \(id ?? 0)") }
             return Response(ok: true, panes: listed.panes.map(\.id))
         case "set-title":
             pane.title = args["title"]

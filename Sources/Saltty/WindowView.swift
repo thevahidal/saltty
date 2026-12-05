@@ -15,12 +15,13 @@ final class WindowView: NSView {
     private var leader = LeaderController()
     // Keys saltty ate, so their keyUp and auto-repeats don't reach the terminal.
     private var swallowed: Set<UInt16> = []
-    private var saving = true
     // The wait state the which-key panel was last scheduled or shown for.
     private var whichKeyFor = LeaderController.Waiting.none
     private var hintMode: HintMode?
     private var picker: WorktreePicker?
     private var quitHint: NSView?
+    private var monitor: Any?
+    private var observers: [NSObjectProtocol] = []
 
     var panes: PaneContainerView { tabs[current] }
 
@@ -34,14 +35,7 @@ final class WindowView: NSView {
         bar.onSelect = { [weak self] index in self?.show(index) }
         bar.onRename = { [weak self] index in self?.rename(index) }
         bar.onMove = { [weak self] index in self?.moveTab(to: index) }
-        restoreTabs()
-        for name in [NSApplication.didResignActiveNotification, NSApplication.didBecomeActiveNotification] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.resetLeader()
-            }
-        }
-        // Lives as long as the app; the window is never torn down.
-        NSEvent.addLocalMonitorForEvents(
+        monitor = NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown]
         ) { [weak self] event in
             // Not `self?.handle(event) ?? event`: that turns a swallowed nil back into the event.
@@ -56,6 +50,10 @@ final class WindowView: NSView {
     private func resetLeader() {
         leader.reset()
         refreshWaiting()
+        // Only the key window's terminal shows a focused cursor.
+        if let window, let surface = (window.firstResponder as? TerminalView)?.surface {
+            ghostty_surface_set_focus(surface, window.isKeyWindow)
+        }
     }
 
     override var isFlipped: Bool { true }
@@ -63,15 +61,37 @@ final class WindowView: NSView {
     // In full screen the toolbar turns opaque and covers our bar, so hide it there.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        guard let window else { return }
+        for name in [NSWindow.didResignKeyNotification, NSWindow.didBecomeKeyNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.resetLeader() }
+            })
+        }
         let changes = [(NSWindow.willEnterFullScreenNotification, false), (NSWindow.didExitFullScreenNotification, true)]
         for (name, visible) in changes {
-            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.window?.toolbar?.isVisible = visible
                     self?.needsLayout = true
                 }
-            }
+            })
         }
+    }
+
+    // Before the window goes: nothing may call back into it, and its shells end.
+    func shutDown() {
+        monitor.map(NSEvent.removeMonitor)
+        monitor = nil
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        NSObject.cancelPreviousPerformRequests(withTarget: self)
+        endWorktrees()
+        for tab in tabs {
+            tab.onChange = {}
+            tab.panes.forEach { $0.close() }
+            tab.removeFromSuperview()
+        }
+        tabs = []
     }
 
     override func layout() {
@@ -120,19 +140,6 @@ final class WindowView: NSView {
 
     // MARK: Tabs
 
-    // Pinned tabs first, then the last session; a plain tab if there is neither.
-    private func restoreTabs() {
-        let pinned = TabStore.loadPinned()
-        let session = settings.restore ? TabStore.loadSession() : nil
-        for (file, spec) in pinned { addTab(spec: spec, pinnedFile: file) }
-        for spec in session?.tabs ?? [] { addTab(spec: spec) }
-        if tabs.isEmpty {
-            addTab(parent: nil)
-        } else {
-            show(pinned.count + (session?.current ?? 0))
-        }
-    }
-
     func addTab(parent: ghostty_surface_t? = nil, spec: TabSpec? = nil, pinnedFile: String? = nil) {
         let tab = PaneContainerView(app: app, parent: parent, spec: spec)
         tab.pinnedFile = pinnedFile
@@ -146,7 +153,7 @@ final class WindowView: NSView {
         show(tabs.count - 1)
     }
 
-    private func show(_ index: Int) {
+    func show(_ index: Int) {
         guard tabs.indices.contains(index) else { return }
         if hintMode != nil { endHints() }
         endWorktrees()
@@ -176,10 +183,7 @@ final class WindowView: NSView {
         tab.removeFromSuperview()
         tabs.remove(at: index)
         if tabs.isEmpty {
-            // Closing every tab on purpose starts fresh next time.
-            TabStore.saveSession(nil)
-            saving = false
-            NSApp.terminate(nil)
+            Self.lastTabClosed(in: self)
         } else if wasCurrent {
             show(min(index, tabs.count - 1))
         } else {
@@ -198,7 +202,7 @@ final class WindowView: NSView {
         let shown = panes
         tabs.insert(tabs.remove(at: from), at: to)
         current = tabs.firstIndex { $0 === shown } ?? current
-        TabStore.saveOrder(tabs.compactMap(\.pinnedFile))
+        TabStore.saveOrder(Self.all.flatMap(\.tabs).compactMap(\.pinnedFile))
         refreshBar()
     }
 
@@ -218,32 +222,22 @@ final class WindowView: NSView {
             let name = field.stringValue.trimmingCharacters(in: .whitespaces)
             tab.customName = name.isEmpty ? nil : name
         }
+        // The last tab may have closed while the alert was up.
+        guard !tabs.isEmpty else { return }
         panes.restoreFocus()
         refreshBar()
     }
 
     // MARK: Session and pinned tabs
 
-    private func scheduleSave() {
-        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(saveSession), object: nil)
-        perform(#selector(saveSession), with: nil, afterDelay: 1)
-    }
-
     // Pinned tabs are left out: they reopen from their own files.
-    @objc private func saveSession() {
-        guard saving, !tabs.isEmpty else { return }
+    var spec: WindowSpec {
         let plain = tabs.filter { $0.pinnedFile == nil }
-        TabStore.saveSession(plain.isEmpty ? nil : SessionSpec(
+        return WindowSpec(
             tabs: plain.map(\.spec),
-            current: plain.firstIndex { $0 === tabs[current] } ?? 0
-        ))
-    }
-
-    // Called at quit; later closes of the dying surfaces must not overwrite the session.
-    func saveAndStop() {
-        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(saveSession), object: nil)
-        saveSession()
-        saving = false
+            current: tabs.isEmpty ? 0 : plain.firstIndex { $0 === tabs[current] } ?? 0,
+            frame: window?.frameDescriptor
+        )
     }
 
     private func togglePin(_ index: Int) {
@@ -274,7 +268,7 @@ final class WindowView: NSView {
 
     private func refreshBar() {
         guard !tabs.isEmpty else { return }
-        scheduleSave()
+        Self.scheduleSave()
         bar.show(
             tabs: tabs.map { (name(of: $0), $0.pinnedFile != nil, $0.status) },
             current: current,
@@ -352,6 +346,10 @@ final class WindowView: NSView {
         case .goToPane(let number): panes.focus(number: number)
         case .close: panes.closeFocused()
         case .newTab: addTab(parent: (panes.focused ?? panes.mainPane).surface)
+        case .newWindow:
+            let view = Self.open(app: app, beside: window)
+            view.addTab(parent: (panes.focused ?? panes.mainPane).surface)
+            view.present()
         case .goToTab(let number): show(number - 1)
         case .nextWaiting:
             let all = tabs.flatMap(\.panes)
@@ -516,6 +514,7 @@ final class WindowView: NSView {
     }
 
     private func refreshWaiting() {
+        guard !tabs.isEmpty else { return }
         let waiting = leader.waiting
         panes.showNumbers = waiting == .go
         status.show(mode: mode, tab: name(of: panes), panes: panes.paneCount, detail: detail)
