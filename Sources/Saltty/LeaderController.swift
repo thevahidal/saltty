@@ -5,6 +5,8 @@ enum LeaderAction {
     case split(Direction)
     case resize(Direction)
     case moveTab(Int)
+    // nil is a new window.
+    case moveTabToWindow(Int?)
     case goToPane(Int)
     case close
     case newTab
@@ -75,7 +77,8 @@ struct LeaderController {
             if key == "h" { return .perform(.moveTab(-1)) }
             if key == "l" { return .perform(.moveTab(1)) }
             waiting = .none
-            return .eat
+            if key == "n" { return .perform(.moveTabToWindow(nil)) }
+            return Int(key).map { .perform(.moveTabToWindow($0)) } ?? .eat
         case .go:
             waiting = .none
             return Int(key).map { .perform(.goToPane($0)) } ?? .eat
@@ -152,6 +155,8 @@ struct LeaderController {
         case .move: [
             Hint(key: "h", action: "tab left"),
             Hint(key: "l", action: "tab right"),
+            Hint(key: "1–9", action: "to window"),
+            Hint(key: "n", action: "to new window"),
         ]
         case .go: [Hint(key: "1–9", action: "go to pane")]
         }

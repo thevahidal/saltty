@@ -58,7 +58,7 @@ final class StatusBar: NSView {
 
     // `mode` is nil in the terminal, `COPY`, `HINT` or `TREE` in those modes, or what saltty is waiting on (`LEADER`, `SPLIT`, `RESIZE`, `MOVE`, `GO`).
     // `detail` replaces the tab info, e.g. copy mode's search.
-    func show(mode: String?, tab: String, panes: Int, detail: String? = nil) {
+    func show(mode: String?, tab: String, panes: Int, window: Int? = nil, detail: String? = nil) {
         shown = switch mode {
         case nil: hints
         case "COPY": copyHints
@@ -69,7 +69,8 @@ final class StatusBar: NSView {
         badgeLabel.stringValue = mode ?? "TERM"
         badgeLabel.textColor = mode == nil ? Theme.text : Theme.window
         badge.layer?.backgroundColor = (mode == nil ? Theme.raised : Theme.accent).cgColor
-        info.stringValue = detail ?? "\(tab) · \(panes) \(panes == 1 ? "pane" : "panes")"
+        let place = window.map { " · window \($0)" } ?? ""
+        info.stringValue = detail ?? "\(tab) · \(panes) \(panes == 1 ? "pane" : "panes")" + place
         info.textColor = detail == nil ? Theme.muted : Theme.text
         waiting.isHidden = mode == nil || !shown.isEmpty
         for (cap, text) in hints + copyHints + hintHints + treeHints {

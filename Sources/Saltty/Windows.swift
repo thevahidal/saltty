@@ -32,7 +32,7 @@ extension WindowView: NSWindowDelegate {
         window.delegate = view
         if let frame {
             window.setFrame(from: frame)
-        } else if let other {
+        } else if let other, !other.styleMask.contains(.fullScreen) {
             window.setFrame(other.frame.offsetBy(dx: 24, dy: -24), display: false)
         } else {
             window.center()
@@ -44,6 +44,8 @@ extension WindowView: NSWindowDelegate {
     func present() {
         window?.makeKeyAndOrderFront(nil)
         panes.restoreFocus()
+        // Window numbers show only with more than one.
+        Self.all.forEach { $0.refreshBar() }
     }
 
     // The last session's windows; pinned tabs go first in the first one.
@@ -124,6 +126,7 @@ extension WindowView: NSWindowDelegate {
         if Self.windows.count == 1 { Self.saveAndStop() }
         shutDown()
         Self.windows.removeAll { $0 === notification.object as? NSWindow }
+        Self.all.forEach { $0.refreshBar() }
         Self.scheduleSave()
     }
 }

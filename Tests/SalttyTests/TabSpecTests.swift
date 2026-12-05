@@ -54,3 +54,12 @@ import Testing
     let session = try JSONDecoder().decode(SessionSpec.self, from: Data(old.utf8))
     #expect(session.windows == [WindowSpec(tabs: [TabSpec(layout: .pane(cwd: "/tmp", command: nil))], current: 1)])
 }
+
+@Test func tabsFromAnotherWindowKeepTheirGroup() {
+    let pinned = [true, false, false]
+    #expect(insertionIndex(.max, pinned: true, among: pinned) == 1)
+    #expect(insertionIndex(.max, pinned: false, among: pinned) == 3)
+    #expect(insertionIndex(0, pinned: false, among: pinned) == 1)
+    #expect(insertionIndex(2, pinned: false, among: pinned) == 2)
+    #expect(insertionIndex(0, pinned: false, among: []) == 0)
+}
