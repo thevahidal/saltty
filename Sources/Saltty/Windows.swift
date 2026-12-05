@@ -32,7 +32,7 @@ extension WindowView: NSWindowDelegate {
         window.delegate = view
         if let frame {
             window.setFrame(from: frame)
-        } else if let other {
+        } else if let other, !other.styleMask.contains(.fullScreen) {
             window.setFrame(other.frame.offsetBy(dx: 24, dy: -24), display: false)
         } else {
             window.center()

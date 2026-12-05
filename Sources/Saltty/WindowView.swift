@@ -20,6 +20,8 @@ final class WindowView: NSView {
     private var hintMode: HintMode?
     private var picker: WorktreePicker?
     private var quitHint: NSView?
+    // The tab last pressed in the bar: the one a drag carries, even if the current one changes under it.
+    private weak var pressed: PaneContainerView?
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
 
@@ -32,7 +34,10 @@ final class WindowView: NSView {
         addSubview(status)
         whichKey.isHidden = true
         addSubview(whichKey)
-        bar.onSelect = { [weak self] index in self?.show(index) }
+        bar.onSelect = { [weak self] index in
+            self?.show(index)
+            self?.pressed = self?.panes
+        }
         bar.onRename = { [weak self] index in self?.rename(index) }
         bar.onMove = { [weak self] index in self?.moveTab(to: index) }
         // After the mouse event finishes: this can close the window.
@@ -238,11 +243,13 @@ final class WindowView: NSView {
     }
 
     private func moveToNewWindow(_ tab: PaneContainerView, at point: NSPoint? = nil) {
+        // It may have closed since the move was asked for.
+        guard tabs.contains(where: { $0 === tab }) else { return }
         // Puts the pointer about where it held the tab.
         let corner = point.map { NSPoint(x: $0.x - 120, y: $0.y + 18) }
         // Alone in its window, so the window itself moves.
         guard tabs.count > 1 else {
-            if let corner { window?.setFrameTopLeftPoint(corner) }
+            if let corner, window?.styleMask.contains(.fullScreen) == false { window?.setFrameTopLeftPoint(corner) }
             return
         }
         let other = Self.open(app: app, beside: window)
@@ -250,14 +257,14 @@ final class WindowView: NSView {
         move(tab, to: other)
     }
 
-    // The current tab let go away from its bar: into the bar under the pointer, else a window of its own.
+    // The dragged tab let go away from its bar: into the bar under the pointer, else a window of its own.
     private func drop(at point: NSPoint) {
-        guard !tabs.isEmpty else { return }
+        guard let tab = pressed, tabs.contains(where: { $0 === tab }) else { return }
         let number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
         if let other = Self.all.first(where: { $0.window?.windowNumber == number }), let index = other.bar.index(at: point) {
-            move(panes, to: other, at: index)
+            move(tab, to: other, at: index)
         } else {
-            moveToNewWindow(panes, at: point)
+            moveToNewWindow(tab, at: point)
         }
     }
 
