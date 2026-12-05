@@ -11,7 +11,10 @@ final class HintView: NSView {
     init(pane: TerminalView) {
         self.pane = pane
         if let grid = pane.grid, let (lines, top) = pane.readScrollback() {
-            targets = Hints.find(in: Array(lines.dropFirst(top).prefix(grid.rows)))
+            let cwd = pane.pwd
+            targets = Hints.find(in: Array(lines.dropFirst(top).prefix(grid.rows)), width: pane.columns) {
+                Hints.resolve($0, in: cwd).map(FileManager.default.fileExists(atPath:)) ?? false
+            }
         } else {
             targets = []
         }
@@ -32,7 +35,12 @@ final class HintView: NSView {
             let x = grid.origin.x + CGFloat(t.col) * grid.cell.width
             let y = grid.origin.y + CGFloat(t.row) * grid.cell.height
             Theme.underline.setFill()
-            NSRect(x: x, y: y + grid.cell.height - 2, width: CGFloat(t.text.count) * grid.cell.width, height: 1).fill()
+            let underline = { (col: Int, row: Int, count: Int) in
+                NSRect(x: grid.origin.x + CGFloat(col) * grid.cell.width, y: grid.origin.y + CGFloat(row + 1) * grid.cell.height - 2,
+                       width: CGFloat(count) * grid.cell.width, height: 1).fill()
+            }
+            underline(t.col, t.row, t.text.count - (t.tail?.count ?? 0))
+            if let tail = t.tail { underline(tail.col, t.row + 1, tail.count) }
 
             let label = NSAttributedString(string: hint.label, attributes: [.font: font, .foregroundColor: Theme.window])
             let size = label.size()

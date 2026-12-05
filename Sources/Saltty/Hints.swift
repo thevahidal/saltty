@@ -6,6 +6,10 @@ struct Target: Equatable {
     let row: Int, col: Int
     let text: String
     let kind: Kind
+    // The part of `text` that wrapped onto the next row.
+    var tail: Tail? = nil
+
+    struct Tail: Equatable { let col: Int, count: Int }
 }
 
 enum Hints {
@@ -15,36 +19,59 @@ enum Hints {
     private static let hash = try! NSRegularExpression(pattern: #"\b[0-9a-f]{7,40}\b"#)
     private static let trailing = Set(".,;:!?'\")]}>")
 
-    // Earlier kinds win where matches overlap, so a URL's path isn't found again.
-    static func find(in lines: [String]) -> [Target] {
-        lines.enumerated().flatMap { row, line in
-            var taken: [Range<Int>] = []
-            var found: [Target] = []
-            for (regex, kind) in [(url, 0), (path, 1), (hash, 2)] {
-                for match in regex.matches(in: line, range: NSRange(line.startIndex..., in: line)) {
-                    guard let range = Range(match.range, in: line) else { continue }
-                    var text = String(line[range])
-                    while let last = text.last, trailing.contains(last) { text.removeLast() }
-                    let col = line.distance(from: line.startIndex, to: range.lowerBound)
-                    let cols = col..<col + text.count
-                    guard !text.isEmpty, !taken.contains(where: { $0.overlaps(cols) }) else { continue }
-                    let target: Target.Kind
-                    switch kind {
-                    case 0: target = .url
-                    case 1:
-                        let number = Range(match.range(at: 1), in: line).flatMap { Int(line[$0]) }
-                        target = .path(line: number)
-                    default:
-                        // A hash has both digits and letters, so plain numbers and words like `added` don't count.
-                        guard text.contains(where: \.isNumber), text.contains(where: \.isLetter) else { continue }
-                        target = .hash
+    // A wrapping app may stop a few columns short of the pane's edge.
+    private static let margin = 3
+
+    // `width` is the pane's columns. `exists` decides whether a path split over two rows is really one.
+    static func find(in lines: [String], width: Int = .max, exists: (String) -> Bool = { _ in false }) -> [Target] {
+        var found: [Target] = []
+        var carried: Range<Int>?
+        for (row, line) in lines.enumerated() {
+            var taken = carried.map { [$0] } ?? []
+            carried = nil
+            let end = line.count
+            let next = row + 1 < lines.count ? lines[row + 1] : ""
+            let indent = next.prefix { $0 == " " }.count
+            let rest = end >= width - margin ? String(next.dropFirst(indent).prefix { $0 != " " }) : ""
+            var here: [Target] = []
+            // Wrapped targets first, so their first half isn't taken on its own.
+            for wrapped in rest.isEmpty ? [false] : [true, false] {
+                let string = wrapped ? line + rest : line
+                for (regex, kind) in [(url, 0), (path, 1), (hash, 2)] {
+                    for match in regex.matches(in: string, range: NSRange(string.startIndex..., in: string)) {
+                        guard let range = Range(match.range, in: string) else { continue }
+                        var text = String(string[range])
+                        while let last = text.last, trailing.contains(last) { text.removeLast() }
+                        let col = string.distance(from: string.startIndex, to: range.lowerBound)
+                        let cols = col..<col + text.count
+                        guard !text.isEmpty, !taken.contains(where: { $0.overlaps(cols) }) else { continue }
+                        let target: Target.Kind
+                        switch kind {
+                        case 0: target = .url
+                        case 1:
+                            let number = Range(match.range(at: 1), in: string).flatMap { Int(string[$0]) }
+                            target = .path(line: number)
+                        default:
+                            // A hash has both digits and letters, so plain numbers and words like `added` don't count.
+                            guard text.contains(where: \.isNumber), text.contains(where: \.isLetter) else { continue }
+                            target = .hash
+                        }
+                        var tail: Target.Tail?
+                        if wrapped {
+                            guard col < end, cols.upperBound > end else { continue }
+                            // A URL can't be checked, so its first row has to be completely full.
+                            guard kind == 0 ? end >= width : kind == 1 && exists(text) else { continue }
+                            tail = Target.Tail(col: indent, count: cols.upperBound - end)
+                            carried = indent..<indent + cols.upperBound - end
+                        }
+                        taken.append(cols)
+                        here.append(Target(row: row, col: col, text: text, kind: target, tail: tail))
                     }
-                    taken.append(cols)
-                    found.append(Target(row: row, col: col, text: text, kind: target))
                 }
             }
-            return found.sorted { $0.col < $1.col }
+            found += here.sorted { $0.col < $1.col }
         }
+        return found
     }
 
     // A path target as an absolute path, without its `:line:col`. Nil if it's relative and there's no folder.

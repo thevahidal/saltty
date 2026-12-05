@@ -119,6 +119,8 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         )
     }
 
+    var columns: Int { surface.map { max(1, Int(ghostty_surface_size($0).columns)) } ?? 1 }
+
     // Every row of the screen, scrollback included, one string per row.
     func readScreen() -> [String] {
         guard let surface else { return [] }
@@ -135,7 +137,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         defer { ghostty_surface_free_text(surface, &text) }
         let string = String(decoding: UnsafeRawBufferPointer(start: text.text, count: Int(text.text_len)), as: UTF8.self)
         // libghostty joins soft-wrapped rows, so cut them back to the screen's width.
-        let cols = max(1, Int(ghostty_surface_size(surface).columns))
+        let cols = columns
         return string.components(separatedBy: "\n").flatMap { line in
             let chars = Array(line)
             return stride(from: 0, to: max(chars.count, 1), by: cols).map {

@@ -36,6 +36,26 @@ private func texts(_ line: String) -> [String] { Hints.find(in: [line]).map(\.te
     #expect(Hints.find(in: ["● Read Sources/A.swift"]).first?.col == 7)
 }
 
+@Test func joinsAPathWrappedWithAnIndent() {
+    let lines = ["● Everything is in /Users/me/dev/perso", "  nal/even-split/promo/, regenerated"]
+    let full = "/Users/me/dev/personal/even-split/promo"
+    #expect(Hints.find(in: lines, width: 40) { $0 == full } == [
+        Target(row: 0, col: 19, text: full, kind: .path(line: nil), tail: .init(col: 2, count: 20)),
+    ])
+}
+
+@Test func leavesRowsApartWhenTheJoinedPathIsMissingOrShortOfTheEdge() {
+    let lines = ["see docs/a.md", "and more"]
+    #expect(Hints.find(in: lines, width: 13).map(\.text) == ["docs/a.md"])
+    #expect(Hints.find(in: lines, width: 80) { _ in true }.map(\.text) == ["docs/a.md"])
+}
+
+@Test func joinsAUrlOnlyFromAFullRow() {
+    let lines = ["https://x.org/ab", "cd/ef"]
+    #expect(Hints.find(in: lines, width: 16).map(\.text) == ["https://x.org/abcd/ef"])
+    #expect(Hints.find(in: lines, width: 17).map(\.text) == ["https://x.org/ab", "cd/ef"])
+}
+
 @Test func labelsAreUniqueAndNeverPrefixes() {
     #expect(Hints.labels(3) == ["a", "s", "d"])
     for count in [15, 16, 100] {
