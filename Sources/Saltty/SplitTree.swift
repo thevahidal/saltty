@@ -4,7 +4,8 @@ enum Axis: String, Codable {
     case horizontal // side by side
     case vertical // stacked
 
-    func length(of rect: CGRect) -> CGFloat { self == .horizontal ? rect.width : rect.height }
+    func length(of size: CGSize) -> CGFloat { self == .horizontal ? size.width : size.height }
+    func length(of rect: CGRect) -> CGFloat { length(of: rect.size) }
 }
 
 enum Direction {
@@ -131,8 +132,8 @@ indirect enum SplitTree<Pane: AnyObject> {
         guard case .split(let axis, let ratio, let a, let b) = self else { return self }
         let (ra, rb) = Self.slots(axis, ratio, rect, gap)
         guard let second = path.first else {
-            let space = max(1, (axis == .horizontal ? rect.width : rect.height) - gap)
-            let size = firstSize(rect, axis, axis == .horizontal ? ra.width : ra.height)
+            let space = max(1, axis.length(of: rect) - gap)
+            let size = firstSize(rect, axis, axis.length(of: ra))
             let low = min(minSize / space, 0.5)
             return .split(axis, min(max(size / space, low), 1 - low), a, b)
         }
@@ -164,31 +165,43 @@ indirect enum SplitTree<Pane: AnyObject> {
         return rebuilt(axis, gap, &rest).tree
     }
 
-    // Gives `target`'s column or row the width or height `size`, widening the ones around it when
-    // needed. The others keep their proportions and at least `minSize`. Nil when `target` spans the axis.
+    // Gives `target` the width or height `size`. Growing takes from every row or column around it, in
+    // proportion to what each part has above `minSize`; shrinking gives to its own neighbours.
+    // Nil when `target` spans the axis.
     func sizing(
         _ target: Pane, _ axis: Axis, to size: CGFloat, in rect: CGRect, gap: CGFloat, minSize: CGFloat
     ) -> SplitTree? {
-        let levels = nesting(axis, around: target)
-        guard levels > 0 else { return nil }
-        func give(_ tree: SplitTree, _ level: Int, _ wanted: @escaping (CGFloat) -> CGFloat) -> SplitTree {
-            tree.arranging(axis, around: target, in: rect, gap: gap, level: level) { sizes, index in
-                let total = sizes.reduce(0, +)
-                let others = total - sizes[index]
-                let smallest = sizes.indices.filter { $0 != index }.map { sizes[$0] }.min() ?? 0
-                let most = total - others * min(1, minSize / max(smallest, 1))
-                let new = max(min(wanted(sizes[index]), most), min(minSize, sizes[index]))
-                return sizes.indices.map { $0 == index ? new : sizes[$0] * (total - new) / max(others, 1) }
+        let chains = chains(axis, around: target, in: rect, gap: gap)
+        guard let inner = chains.last else { return nil }
+        var sizes = chains.map { $0.parts.map { axis.length(of: $0.rect) } }
+        let current = sizes[chains.count - 1][inner.index]
+        if size > current {
+            // What each other part can give before one of its panes is under `minSize`.
+            let spare = chains.map { chain in
+                chain.parts.enumerated().map { i, part -> CGFloat in
+                    let smallest = part.tree.frames(in: part.rect, gap: gap).map { axis.length(of: $0.1) }.min() ?? 0
+                    return i == chain.index ? 0 : axis.length(of: part.rect) * max(0, 1 - minSize / max(smallest, 1))
+                }
+            }
+            let total = max(spare.joined().reduce(0, +), 1)
+            let share = min(size - current, total) / total
+            // Taken so far, from this row and the ones around it.
+            var taken: CGFloat = 0
+            for (level, chain) in chains.enumerated() {
+                for i in sizes[level].indices { sizes[level][i] -= spare[level][i] * share }
+                taken += spare[level].reduce(0, +) * share
+                sizes[level][chain.index] += taken
+            }
+        } else {
+            let new = max(size, min(minSize, current))
+            let others = sizes[chains.count - 1].reduce(0, +) - current
+            sizes[chains.count - 1] = sizes[chains.count - 1].enumerated().map { i, old in
+                i == inner.index ? new : old + (current - new) * old / max(others, 1)
             }
         }
-        var tree = give(self, 0) { _ in size }
-        for level in 1..<levels {
-            guard let frame = tree.frames(in: rect, gap: gap).first(where: { $0.0 === target })?.1,
-                  size - axis.length(of: frame) > 0.5 else { break }
-            let short = size - axis.length(of: frame)
-            tree = give(give(tree, level) { $0 + short }, 0) { _ in size }
+        return chains.indices.reduce(self) { tree, level in
+            tree.arranging(axis, around: target, in: rect, gap: gap, level: chains.count - 1 - level) { _, _ in sizes[level] }
         }
-        return tree
     }
 
     // The split of one of `candidates` that leaves the resized panes roomiest, earlier candidates winning ties.
@@ -233,7 +246,7 @@ indirect enum SplitTree<Pane: AnyObject> {
         guard let index = parts.firstIndex(where: { $0.tree.panes.contains { $0 === target } }) else { return self }
         var trees = parts.map(\.tree)
         var sizes = parts.map { axis.length(of: $0.rect) }
-        if trees[index].nesting(axis, around: target) > level {
+        if trees[index].chains(axis, around: target, in: parts[index].rect, gap: gap).count > level {
             trees[index] = trees[index].arranging(axis, around: target, in: parts[index].rect, gap: gap, level: level, sizes: change)
         } else {
             sizes = change(sizes, index)
@@ -242,12 +255,18 @@ indirect enum SplitTree<Pane: AnyObject> {
         return rebuilt(axis, gap, &rest).tree
     }
 
-    // How many rows or columns along `axis` are nested around `target`.
-    private func nesting(_ axis: Axis, around target: Pane) -> Int {
-        guard case .split(let own, _, let a, let b) = self, panes.contains(where: { $0 === target }) else { return 0 }
-        guard own == axis else { return a.nesting(axis, around: target) + b.nesting(axis, around: target) }
-        let part = parts(axis, in: .zero, gap: 0).first { $0.tree.panes.contains { $0 === target } }
-        return 1 + (part?.tree.nesting(axis, around: target) ?? 0)
+    // Every row or column along `axis` around `target`, outermost first, with the index of the part holding it.
+    private func chains(
+        _ axis: Axis, around target: Pane, in rect: CGRect, gap: CGFloat
+    ) -> [(parts: [(tree: SplitTree, rect: CGRect)], index: Int)] {
+        guard case .split(let own, let ratio, let a, let b) = self else { return [] }
+        guard own == axis else {
+            let (ra, rb) = Self.slots(own, ratio, rect, gap)
+            return a.chains(axis, around: target, in: ra, gap: gap) + b.chains(axis, around: target, in: rb, gap: gap)
+        }
+        let parts = parts(axis, in: rect, gap: gap)
+        guard let index = parts.firstIndex(where: { $0.tree.panes.contains { $0 === target } }) else { return [] }
+        return [(parts, index)] + parts[index].tree.chains(axis, around: target, in: parts[index].rect, gap: gap)
     }
 
     private func parts(_ axis: Axis, in rect: CGRect, gap: CGFloat) -> [(tree: SplitTree, rect: CGRect)] {

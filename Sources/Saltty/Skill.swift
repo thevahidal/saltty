@@ -20,7 +20,7 @@ enum Skill {
 
         After opening panes, give each the room its content needs, then check `cells` and `points`. A terminal reads well from about 80 columns, a web page from about 600 points wide (narrower shows its mobile layout); a log or watcher needs little height.
 
-        - `saltty resize --pane 3 --width 60%` (and/or `--height`) sets a pane's share of the tab. The rest of its row or column keeps its proportions; the ones around it widen when needed. A `note:` line says when it couldn't give the size asked.
+        - `saltty resize --pane 3 --width 60%` (and/or `--height`) sets a pane's share of the tab. Growing takes from every pane beside it, more from the roomier ones; shrinking gives to its row or column. A `note:` line says when it couldn't give the size asked.
         - `saltty move down --pane 5 --to 3` puts pane `%5` below pane `%3` (left, right, up, down), for example to stack logs under a server and keep the browser full height.
         - `saltty even` shares every row and column equally: a clean start before resizing.
 

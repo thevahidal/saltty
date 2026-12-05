@@ -173,19 +173,24 @@ final class PaneContainerView: NSView {
         needsLayout = true
     }
 
+    // The first of `axes` along which `pane` already spans the tab.
+    func fullAxis(of pane: NSView, among axes: [Axis]) -> Axis? {
+        axes.first { tree.sizing(pane, $0, to: 0, in: bounds, gap: gap, minSize: 0) == nil }
+    }
+
     // Percentages of the whole tab, like the sizes in `describe`. All or nothing: returns what the pane
     // got for each, or nil when it already spans one of the axes.
     func resize(_ pane: NSView, to wanted: [(axis: Axis, percent: Int)]) -> [Int]? {
         var sized = tree
         for (axis, percent) in wanted {
             let size = axis.length(of: bounds) * CGFloat(percent) / 100
-            let minimum = axis.length(of: CGRect(origin: .zero, size: minCommandSize))
+            let minimum = axis.length(of: minCommandSize)
             guard let next = sized.sizing(pane, axis, to: size, in: bounds, gap: gap, minSize: minimum) else { return nil }
             sized = next
         }
         arrange(sized)
         guard let frame = tree.frames(in: bounds, gap: gap).first(where: { $0.0 === pane })?.1 else { return nil }
-        return wanted.map { Int(($0.axis.length(of: frame) / max($0.axis.length(of: bounds), 1) * 100).rounded()) }
+        return wanted.map { percent($0.axis.length(of: frame), of: $0.axis.length(of: bounds)) }
     }
 
     func move(_ pane: NSView, _ direction: Direction, of target: NSView) {
@@ -293,12 +298,13 @@ final class PaneContainerView: NSView {
         (pane as? TerminalView)?.id ?? (pane as? BrowserPane)?.id
     }
 
+    private func percent(_ value: CGFloat, of total: CGFloat) -> Int { Int((value / max(total, 1) * 100).rounded()) }
+
     // For `saltty panes`: one line per pane in `g`+number order, so an agent can pick where to put things.
     func describe(caller: NSView?) -> String {
         let focused = focusedPane
         let size = bounds.size
         let lines = tree.frames(in: bounds, gap: gap).map { pane, frame in
-            func percent(_ value: CGFloat, _ total: CGFloat) -> String { "\(Int((value / max(total, 1) * 100).rounded()))%" }
             var parts = ["%\(Self.id(of: pane) ?? 0)"]
             if let terminal = pane as? TerminalView {
                 parts += ["terminal", "\"\(terminal.title ?? terminal.processName ?? "")\""]
@@ -307,8 +313,8 @@ final class PaneContainerView: NSView {
                 if browser.pages.count > 1 { parts.append("tabs=\(browser.pages.count)") }
             }
             parts += [
-                "x=\(percent(frame.minX, size.width))", "y=\(percent(frame.minY, size.height))",
-                "w=\(percent(frame.width, size.width))", "h=\(percent(frame.height, size.height))",
+                "x=\(percent(frame.minX, of: size.width))%", "y=\(percent(frame.minY, of: size.height))%",
+                "w=\(percent(frame.width, of: size.width))%", "h=\(percent(frame.height, of: size.height))%",
                 "points=\(Int(frame.width))x\(Int(frame.height))",
             ]
             if let grid = (pane as? TerminalView)?.gridSize { parts.append("cells=\(grid.columns)x\(grid.rows)") }

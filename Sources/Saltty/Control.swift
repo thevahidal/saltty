@@ -116,7 +116,7 @@ extension WindowView {
             tab.close(pane, confirm: false)
             return .success
         case "panes":
-            return Response(ok: true, tab: tab.id, text: tab.describe(caller: pane))
+            return Response(ok: true, tab: tab.id, text: tab.describe(caller: caller(args)))
         case "worktrees":
             guard let dir = pane.pwd, let worktrees = listWorktrees(in: dir) else { return .failure("not in a git repository") }
             return Response(ok: true, text: describe(worktrees))
@@ -141,12 +141,13 @@ extension WindowView {
                 guard let percent = Int(value), (1...99).contains(percent) else { return .failure("\(key) must be 1% to 99%") }
                 wanted.append((axis, percent))
             }
-            guard let got = tab.resize(target, to: wanted) else {
-                return .failure("pane %\(id) already spans the full width or height; nothing changed")
+            func name(_ axis: Axis) -> String { axis == .horizontal ? "width" : "height" }
+            if let full = tab.fullAxis(of: target, among: wanted.map(\.axis)) {
+                return .failure("pane %\(id) already spans the full \(name(full)); nothing changed")
             }
+            guard let got = tab.resize(target, to: wanted) else { return .failure("cannot resize pane %\(id)") }
             notes = zip(wanted, got).filter { abs($0.percent - $1) > 1 }.map { wanted, got in
-                let key = wanted.axis == .horizontal ? "width" : "height"
-                return "note: %\(id) \(key) is \(got)%, not \(wanted.percent)%: limited by minimum pane sizes"
+                "note: %\(id) \(name(wanted.axis)) is \(got)%, not \(wanted.percent)%: limited by minimum pane sizes"
             }
         case "move":
             guard let direction = Direction(name: args["direction"] ?? "") else {
@@ -160,8 +161,12 @@ extension WindowView {
         default:
             tab.evenOut()
         }
-        let caller = args["caller"].flatMap { Int($0) }.flatMap { anyPane(id: $0)?.pane }
-        return Response(ok: true, text: (notes + [tab.describe(caller: caller)]).joined(separator: "\n"))
+        return Response(ok: true, text: (notes + [tab.describe(caller: caller(args))]).joined(separator: "\n"))
+    }
+
+    // The pane the command ran in; `--pane` may name another.
+    private func caller(_ args: [String: String]) -> NSView? {
+        args["caller"].flatMap { Int($0) }.flatMap { anyPane(id: $0)?.pane }
     }
 
     // Where a new pane goes for a direction name or `auto`.

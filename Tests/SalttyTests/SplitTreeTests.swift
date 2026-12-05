@@ -135,5 +135,26 @@ private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect
     let wide = CGRect(x: 0, y: 0, width: 901, height: 100)
     let tree = SplitTree.leaf(a).splitting(a, .right, with: e).splitting(a, .down, with: d).splitting(a, .right, with: b)
     let sized = tree.sizing(a, .horizontal, to: 600, in: wide, gap: 1, minSize: 100)?.frames(in: wide, gap: 1)
-    #expect(sized?.map { $0.1.width.rounded() } == [600, 100, 701, 199])
+    #expect(sized?.map { $0.1.width.rounded() } == [600, 126, 727, 173])
+}
+
+@Test func sizingTakesFromRoomyPanesWhenANeighbourIsSmall() {
+    let a = Pane(), b = Pane(), c = Pane()
+    let wide = CGRect(x: 0, y: 0, width: 1401, height: 100)
+    let base = SplitTree.leaf(a).splitting(a, .right, with: b).splitting(b, .right, with: c)
+        .resizing([], in: wide, gap: 1, minSize: 80) { _, _, _ in 700 }
+        .resizing([true], in: wide, gap: 1, minSize: 80) { _, _, _ in 100 }
+    let sized = base.sizing(a, .horizontal, to: 900, in: wide, gap: 1, minSize: 240)?.frames(in: wide, gap: 1)
+    #expect(sized?.map { $0.1.width.rounded() } == [900, 100, 399])
+}
+
+@Test func sizingReachesThroughNestedRows() {
+    let a = Pane(), b = Pane(), x = Pane(), y = Pane(), z = Pane(), w = Pane()
+    let wide = CGRect(x: 0, y: 0, width: 2403, height: 100)
+    let tree = SplitTree.leaf(a)
+        .splitting(a, .right, with: w).splitting(a, .down, with: z)
+        .splitting(a, .right, with: y).splitting(a, .down, with: x)
+        .splitting(a, .right, with: b)
+    let sized = tree.sizing(a, .horizontal, to: 900, in: wide, gap: 1, minSize: 100)?.frames(in: wide, gap: 1)
+    #expect(sized?.first?.1.width.rounded() == 900)
 }
