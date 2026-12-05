@@ -75,9 +75,10 @@ private func move(_ tree: SplitTree<Pane>, _ path: SplitTree<Pane>.Path, by delt
 
 private let screen = CGRect(x: 0, y: 0, width: 1400, height: 900)
 private let comfortable = CGSize(width: 480, height: 360)
+private let minimum = CGSize(width: 400, height: 180)
 
 private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect = screen) -> (pane: Pane, direction: Direction)? {
-    tree.roomiestSplit(of: candidates, adding: Pane(), in: rect, gap: 1, comfortable: comfortable)
+    tree.roomiestSplit(of: candidates, adding: Pane(), in: rect, gap: 1, comfortable: comfortable, minimum: minimum)
 }
 
 @Test func roomiestSplitGoesRightThenStacks() {

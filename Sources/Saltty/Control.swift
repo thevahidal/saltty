@@ -55,14 +55,16 @@ extension WindowView {
         let args = request.args
         if args["action"] == "open" {
             guard let url = args["url"].flatMap(URL.init(string:)) else { return reply(.failure("not a URL")) }
-            var beside = target
-            var direction = args["split"].flatMap(Direction.init(name:))
-            if args["split"] == "auto" {
-                guard let spot = tab.roomiestSplit(for: target) else { return reply(.failure(Self.noRoom)) }
-                (beside, direction) = (spot.pane, spot.direction)
+            // The tab's first browser pane is placed like `--split auto`.
+            let split = args["split"] ?? (tab.allPanes.contains { $0 is BrowserPane } ? nil : "auto")
+            var spot: (pane: NSView, direction: Direction)?
+            if let split {
+                spot = self.spot(split, for: target, in: tab)
+                guard spot != nil else {
+                    return reply(.failure(split == "auto" ? Self.noRoom : "split must be left, right, up, down or auto"))
+                }
             }
-            if args["split"] != nil, direction == nil { return reply(.failure("split must be left, right, up, down or auto")) }
-            let browser = tab.openBrowser(url, beside: beside, split: direction, newTab: args["newTab"] != nil)
+            let browser = tab.openBrowser(url, beside: spot?.pane ?? target, split: spot?.direction, newTab: args["newTab"] != nil)
             let page = browser.page
             return page.whenLoaded { reply(Response(ok: true, pane: browser.id, text: "%\(browser.id) \(page.url?.absoluteString ?? url.absoluteString)")) }
         }
@@ -90,15 +92,12 @@ extension WindowView {
             if !visible { notify(title: args["title"] ?? "", body: args["body"] ?? "") }
             return .success
         case "split":
-            var beside: NSView = pane
-            var direction = Direction(name: args["direction"] ?? "")
-            if args["direction"] == "auto" {
-                guard let spot = tab.roomiestSplit(for: pane) else { return .failure(Self.noRoom) }
-                (beside, direction) = (spot.pane, spot.direction)
+            // `fallback` is the direction to take when `auto` finds no room.
+            guard let spot = spot(args["direction"], for: pane, in: tab) ?? spot(args["fallback"], for: pane, in: tab) else {
+                return .failure(args["direction"] == "auto" ? Self.noRoom : "direction must be left, right, up, down or auto")
             }
-            guard let direction else { return .failure("direction must be left, right, up, down or auto") }
             guard let new = tab.split(
-                beside, direction, cwd: args["cwd"], command: args["command"], focus: args["focus"] != nil, even: true, from: pane
+                spot.pane, spot.direction, cwd: args["cwd"], command: args["command"], focus: args["focus"] != nil, even: true, from: pane
             ) else {
                 return .failure("cannot split")
             }
@@ -126,6 +125,12 @@ extension WindowView {
         default:
             return .failure("unknown command \(request.cmd)")
         }
+    }
+
+    // Where a new pane goes for a direction name or `auto`.
+    private func spot(_ name: String?, for pane: NSView, in tab: PaneContainerView) -> (pane: NSView, direction: Direction)? {
+        if name == "auto" { return tab.roomiestSplit(for: pane) }
+        return name.flatMap(Direction.init(name:)).map { (pane, $0) }
     }
 
     // Tabs with a pane inside the worktree, in any window.

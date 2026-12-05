@@ -147,13 +147,13 @@ indirect enum SplitTree<Pane: AnyObject> {
     }
 
     // The split of one of `candidates` that leaves the resized panes roomiest, earlier candidates winning ties.
-    // Nil when every split leaves one of them under half of `comfortable`.
+    // Nil when every split leaves one of them under `minimum`.
     func roomiestSplit(
-        of candidates: [Pane], adding new: Pane, in rect: CGRect, gap: CGFloat, comfortable: CGSize
+        of candidates: [Pane], adding new: Pane, in rect: CGRect, gap: CGFloat, comfortable: CGSize, minimum: CGSize
     ) -> (pane: Pane, direction: Direction)? {
         let before = frames(in: rect, gap: gap)
         var best: (pane: Pane, direction: Direction)?
-        var bestScore: CGFloat = 0.5
+        var bestScore: CGFloat = 0
         for pane in candidates {
             for direction in [Direction.right, .down] {
                 let after = splitting(pane, direction, with: new).evening(direction.axis, around: new, in: rect, gap: gap)
@@ -161,6 +161,7 @@ indirect enum SplitTree<Pane: AnyObject> {
                     guard let old = before.first(where: { $0.0 === other })?.1 else { return true }
                     return abs(old.width - frame.width) > 0.5 || abs(old.height - frame.height) > 0.5
                 }
+                guard resized.allSatisfy({ $0.1.width >= minimum.width && $0.1.height >= minimum.height }) else { continue }
                 let score = resized.map { min($0.1.width / comfortable.width, $0.1.height / comfortable.height) }.min() ?? 0
                 if score > bestScore { (best, bestScore) = ((pane, direction), score) }
             }
