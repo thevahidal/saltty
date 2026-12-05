@@ -5,16 +5,23 @@ import Foundation
 enum OpenShim {
     static let systemOpen = "/usr/bin/open"
 
+    // Files the pane can show: what WebKit displays by itself, and what `Preview` renders.
+    static let shown: Set<String> = [
+        "html", "htm", "pdf", "png", "jpg", "jpeg", "gif", "webp", "svg",
+        "mp4", "mov", "mp3", "wav", "json", "txt", "log", "csv", "tsv", "md", "markdown",
+    ]
+
+    static func shows(_ path: String) -> Bool { shown.contains((path as NSString).pathExtension.lowercased()) }
+
     // The pages to show, or nil to hand the whole call to macOS `open`: any flag, or anything that isn't a page.
     static func pages(_ args: [String], cwd: String, exists: (String) -> Bool) -> [String]? {
         guard !args.isEmpty, !args.contains(where: { $0.hasPrefix("-") }) else { return nil }
         var pages: [String] = []
         for arg in args {
             let lower = arg.lowercased()
-            let html = lower.hasSuffix(".html") || lower.hasSuffix(".htm")
-            if lower.hasPrefix("http://") || lower.hasPrefix("https://") || (lower.hasPrefix("file://") && html) {
+            if lower.hasPrefix("http://") || lower.hasPrefix("https://") || (lower.hasPrefix("file://") && shows(arg)) {
                 pages.append(arg)
-            } else if html {
+            } else if shows(arg) {
                 let path = URL(filePath: arg, relativeTo: URL(filePath: cwd, directoryHint: .isDirectory)).standardizedFileURL
                 guard exists(path.path) else { return nil }
                 pages.append(path.absoluteString)

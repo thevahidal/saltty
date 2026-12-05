@@ -107,7 +107,7 @@ Tap ⌘, `f`: every URL, path, `file:line` and git hash in the tab's panes gets 
 
 ### Browser pane
 
-`saltty browser open <url>` opens a web page in a pane beside the one you ran it from, or loads it in the tab's browser pane if there already is one; `--split <direction>` (with `--pane N`) opens a new one exactly there. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes it. Swipe for back and forward. The page is saved with the tab.
+`saltty browser open <url or file>` opens a web page or local file in a pane beside the one you ran it from, or loads it in the tab's browser pane if there already is one; `--split <direction>` (with `--pane N`) opens a new one exactly there. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes it. Swipe for back and forward. The page is saved with the tab.
 
 The pencil at the right of the address bar marks up the page for your agent. Pick an element (its selector, HTML, styles and React component go along), draw, box or write on the page, then **Add to chat**: a PNG of the page with your marks and the element's details are pasted into the tab's agent terminal, without sending.
 
@@ -123,9 +123,11 @@ Agents (or you) can drive it:
 | `saltty browser screenshot [file.png]` | save a PNG, print its path |
 | `saltty browser url` | the current address |
 
-`open <url>` in a saltty shell opens it there too: saltty's own `open` comes first on PATH (after `saltty setup`). Web addresses and `.html` files go to the pane; anything else, or any flag like `open -a Safari …`, goes to macOS `open`. So agents that open a page by habit, like Claude Code checking a dev server, show it beside them without being told. Turn it off with `open-in-pane = false`.
+`open <url>` in a saltty shell opens it there too: saltty's own `open` comes first on PATH (after `saltty setup`). Web addresses and local HTML, PDF, image, video, audio, JSON, text, Markdown and CSV/TSV files go to the pane; anything else, or any flag like `open -a Safari …`, goes to macOS `open`. So agents that open a page by habit, like Claude Code checking a dev server, show it beside them without being told. Turn it off with `open-in-pane = false`.
 
 `$BROWSER` in saltty panes points at it as well, so tools that honour it (`python -m webbrowser`, `gh browse`, many dev servers) open there too. A sign-in started through `open` or `$BROWSER` in a saltty shell opens in the pane, without your normal browser's cookies; use `open -a Safari <url>` (or `open-in-pane = false`) when you need them.
+
+CSV and TSV files open as a table: click a header to sort, type to filter, click a cell to edit, then **Save** or ⌘⏎. The first row is the header. Saving keeps the delimiter and line endings but drops quotes a field doesn't need, and refuses if the file changed on disk since it was shown. Reloading or closing the pane drops unsaved edits. Markdown files open rendered; raw HTML in them shows as text. Files over 2 MB or not UTF-8 aren't rendered.
 
 A tab always keeps a terminal: closing its last terminal closes the tab, browser pane and all.
 

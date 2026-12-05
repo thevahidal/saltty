@@ -75,3 +75,15 @@ import Testing
     #expect(try CLI.parse(["browser", "network"], pane: 1).args == ["action": "network"])
     #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "network", "--grep"], pane: 1) }
 }
+
+@Test func browserOpenTakesExistingFiles() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try Data("{}".utf8).write(to: folder.appending(path: "a b.json"))
+    let url = CLI.fileURL("a b.json", cwd: folder.path)
+    #expect(url?.isFileURL == true)
+    #expect(url?.lastPathComponent == "a b.json")
+    #expect(CLI.fileURL("missing.json", cwd: folder.path) == nil)
+    #expect(CLI.fileURL("example.com", cwd: folder.path) == nil)
+}
