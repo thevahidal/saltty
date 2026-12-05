@@ -14,14 +14,14 @@ enum Skill {
 
         `saltty panes` lists the panes of your tab, one per line: id (`%N`), kind (terminal or browser), name, position and size as percentages, cwd or url, and flags `focused` (where the user is) and `you` (your pane).
 
-        Put new things where they don't crowd the user: beside your own pane, toward the larger free side. Don't cover or replace the pane marked `focused` unless it's yours.
+        Let saltty place new panes: `auto` picks the spot with the most room, shares the row or column equally, and leaves the `focused` pane unsplit unless it's yours. It fails when there is no room; then close a pane you opened. Name a direction only when the position matters.
 
         ## Browser pane
 
         Never use plain `open` or a Chrome MCP for pages in saltty. Use `saltty browser open`, then `snapshot`, `click` and `fill` to test. The browser pane is fully controllable with the commands below.
 
-        - `saltty browser open <url>` loads the page in the tab's browser pane, or opens one right of you. It waits for the page and prints the pane id. Use it instead of `open <url>` whenever the user should see a page. It also takes a local file: HTML, PDF, image, video, audio, JSON, text, Markdown, or CSV/TSV (a table the user can sort, filter, edit and save).
-        - `saltty browser open <url> --split down --pane 3` opens a new browser pane below pane `%3` (directions: left, right, up, down).
+        - `saltty browser open <url>` loads the page in the tab's browser pane, or opens one where it fits best. It waits for the page and prints the pane id. Use it instead of `open <url>` whenever the user should see a page. It also takes a local file: HTML, PDF, image, video, audio, JSON, text, Markdown, or CSV/TSV (a table the user can sort, filter, edit and save).
+        - `saltty browser open <url> --split down --pane 3` opens a new browser pane below pane `%3` (directions: left, right, up, down, auto).
         - The browser pane has tabs. `saltty browser open <url> --new-tab` keeps the current page and opens another. `saltty browser tabs` lists them (`*` marks the current one), `switch <n>` shows one, `close [n]` closes one. Other commands act on the current tab. `back` and `forward` move through its history.
         - `saltty browser snapshot` prints the page as text: headings, text, and controls with refs such as `[e3] button "Sign in"`.
         - `saltty browser click e3` and `saltty browser fill e4 "text"` act on a ref from the latest snapshot, or on a CSS selector. Take a new snapshot after the page changes.
@@ -37,7 +37,7 @@ enum Skill {
         ## Other commands
 
         - `saltty notify "<title>" "<body>"` shows a notification when the user isn't looking at your pane.
-        - `saltty split right -- <command>` opens a terminal pane beside you running a command (also left, up, down); it prints the new pane's id.
+        - `saltty split auto -- <command>` opens a terminal pane running a command (or left, right, up, down of you); it prints the new pane's id.
         - `saltty send-keys --pane N --enter "<text>"` types into another pane.
         """
 }

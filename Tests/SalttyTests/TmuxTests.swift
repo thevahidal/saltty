@@ -20,9 +20,9 @@ private func plan(_ args: [String]) -> Tmux.Plan { Tmux.parse(args, environment:
 
 @Test func tmuxSplitsLikeClaude() {
     #expect(plan(["split-window", "-d", "-t", "%4", "-h", "-l", "70%", "-P", "-F", "#{pane_id}", "--", "cat"])
-        == .request(Request(cmd: "split", pane: 4, args: ["direction": "right"]), .pane))
+        == .request(Request(cmd: "split", pane: 4, args: ["direction": "auto", "fallback": "right"]), .pane))
     #expect(plan(["split-window", "-t", "%7", "-v", "-P", "-F", "#{pane_id}", "--", "cat"])
-        == .request(Request(cmd: "split", pane: 7, args: ["direction": "down", "focus": "1"]), .pane))
+        == .request(Request(cmd: "split", pane: 7, args: ["direction": "auto", "fallback": "down", "focus": "1"]), .pane))
 }
 
 @Test func tmuxRespawnTypesTheCommand() {

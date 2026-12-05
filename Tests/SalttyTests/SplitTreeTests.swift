@@ -72,3 +72,29 @@ private func move(_ tree: SplitTree<Pane>, _ path: SplitTree<Pane>.Path, by delt
     let heights = tree.frames(in: area, gap: 1).dropFirst().map { $0.1.height.rounded() }
     #expect(heights == [33, 33, 33])
 }
+
+private let screen = CGRect(x: 0, y: 0, width: 1400, height: 900)
+private let comfortable = CGSize(width: 480, height: 360)
+private let minimum = CGSize(width: 400, height: 180)
+
+private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect = screen) -> (pane: Pane, direction: Direction)? {
+    tree.roomiestSplit(of: candidates, adding: Pane(), in: rect, gap: 1, comfortable: comfortable, minimum: minimum)
+}
+
+@Test func roomiestSplitGoesRightThenStacks() {
+    let a = Pane(), b = Pane()
+    let first = spot(.leaf(a), [a])
+    #expect(first?.pane === a && first?.direction == .right)
+    let second = spot(.leaf(a).splitting(a, .right, with: b), [a, b])
+    #expect(second?.pane === a && second?.direction == .down)
+}
+
+@Test func roomiestSplitOnlySplitsCandidates() {
+    let a = Pane(), b = Pane()
+    #expect(spot(.leaf(a).splitting(a, .right, with: b), [b])?.pane === b)
+}
+
+@Test func roomiestSplitRefusesWhenTooSmall() {
+    let a = Pane()
+    #expect(spot(.leaf(a), [a], in: CGRect(x: 0, y: 0, width: 400, height: 300)) == nil)
+}

@@ -60,7 +60,7 @@ enum Tmux {
             return request("list-panes", tab.map { ["tab": String($0)] } ?? [:], .panes)
         case "split-window":
             // Claude starts teammates with `cat`, then respawns the pane; a plain shell does the same job.
-            var args = ["direction": flags["v"] != nil ? "down" : "right"]
+            var args = ["direction": "auto", "fallback": flags["v"] != nil ? "down" : "right"]
             if flags["d"] == nil { args["focus"] = "1" }
             return request("split", args, flags["P"] != nil ? .pane : nil)
         case "respawn-pane":
