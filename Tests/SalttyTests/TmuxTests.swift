@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Saltty
 
@@ -29,6 +30,19 @@ private func plan(_ args: [String]) -> Tmux.Plan { Tmux.parse(args, environment:
         == .request(Request(cmd: "send-keys", pane: 5, args: ["text": #"'env' 'A=b c' 'claude' '--it'\''s'"#, "enter": "1"]), nil))
     #expect(plan(["respawn-pane", "-k", "-t", "%5", "--", "cd /x && claude"])
         == .request(Request(cmd: "send-keys", pane: 5, args: ["text": "cd /x && claude", "enter": "1"]), nil))
+}
+
+@Test func tmuxRespawnSendsALongCommandThroughAFile() throws {
+    let command = "echo " + String(repeating: "x", count: 2000)
+    guard case .request(let request, _) = plan(["respawn-pane", "-k", "-t", "%5", "--", command]) else {
+        Issue.record("expected a request")
+        return
+    }
+    let text = try #require(request.args["text"])
+    #expect(text.hasPrefix(". '") && text.utf8.count < 1000)
+    let file = String(text.dropFirst(3).dropLast())
+    defer { try? FileManager.default.removeItem(atPath: file) }
+    #expect(try String(contentsOfFile: file, encoding: .utf8) == "rm -f '\(file)'\n\(command)\n")
 }
 
 @Test func tmuxTitlesAndKills() {

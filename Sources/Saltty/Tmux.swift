@@ -66,7 +66,8 @@ enum Tmux {
         case "respawn-pane":
             // Like tmux: one argument is a shell command, several are argv.
             let text = rest.count == 1 ? rest[0] : rest.map(shellQuote).joined(separator: " ")
-            return request("send-keys", ["text": text, "enter": "1"])
+            guard let typed = typeable(text) else { return .fail("can't write the command to a file") }
+            return request("send-keys", ["text": typed, "enter": "1"])
         case "select-pane":
             guard let title = flags["T"] else { return .done("") }
             return request("set-title", ["title": title])
@@ -123,6 +124,17 @@ enum Tmux {
         let argv = ([real] + args).map { strdup($0) } + [nil]
         execv(real, argv)
         return 127
+    }
+
+    // A shell that isn't reading yet keeps only 1024 bytes of a typed line, so longer commands go through a file.
+    private static func typeable(_ command: String) -> String? {
+        guard command.utf8.count >= 1000 else { return command }
+        let file = FileManager.default.temporaryDirectory.appending(path: "saltty-respawn-\(UUID().uuidString)").path
+        let script = "rm -f \(shellQuote(file))\n\(command)\n"
+        guard FileManager.default.createFile(atPath: file, contents: Data(script.utf8), attributes: [.posixPermissions: 0o600]) else {
+            return nil
+        }
+        return ". \(shellQuote(file))"
     }
 
     private static func id(_ prefix: String, _ target: String) -> Int? {
