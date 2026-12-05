@@ -48,10 +48,11 @@ extension WindowView {
             guard let url = args["url"].flatMap(URL.init(string:)) else { return reply(.failure("not a URL")) }
             let direction = args["split"].flatMap(Direction.init(name:))
             if args["split"] != nil, direction == nil { return reply(.failure("split must be left, right, up or down")) }
-            let browser = tab.openBrowser(url, beside: target, split: direction)
-            return browser.whenLoaded { reply(Response(ok: true, pane: browser.id, text: "%\(browser.id) \(browser.url?.absoluteString ?? url.absoluteString)")) }
+            let browser = tab.openBrowser(url, beside: target, split: direction, newTab: args["newTab"] != nil)
+            let page = browser.page
+            return page.whenLoaded { reply(Response(ok: true, pane: browser.id, text: "%\(browser.id) \(page.url?.absoluteString ?? url.absoluteString)")) }
         }
-        guard let browser = target as? BrowserView ?? tab.allPanes.lazy.compactMap({ $0 as? BrowserView }).first else {
+        guard let browser = target as? BrowserPane ?? tab.allPanes.lazy.compactMap({ $0 as? BrowserPane }).first else {
             return reply(.failure("no browser pane in this tab; run `saltty browser open <url>` first"))
         }
         browser.perform(args, reply: reply)

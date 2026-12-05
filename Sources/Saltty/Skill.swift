@@ -22,6 +22,7 @@ enum Skill {
 
         - `saltty browser open <url>` loads the page in the tab's browser pane, or opens one right of you. It waits for the page and prints the pane id. Use it instead of `open <url>` whenever the user should see a page. It also takes a local file: HTML, PDF, image, video, audio, JSON, text, Markdown, or CSV/TSV (a table the user can sort, filter, edit and save).
         - `saltty browser open <url> --split down --pane 3` opens a new browser pane below pane `%3` (directions: left, right, up, down).
+        - The browser pane has tabs. `saltty browser open <url> --new-tab` keeps the current page and opens another. `saltty browser tabs` lists them (`*` marks the current one), `switch <n>` shows one, `close [n]` closes one. Other commands act on the current tab. `back` and `forward` move through its history.
         - `saltty browser snapshot` prints the page as text: headings, text, and controls with refs such as `[e3] button "Sign in"`.
         - `saltty browser click e3` and `saltty browser fill e4 "text"` act on a ref from the latest snapshot, or on a CSS selector. Take a new snapshot after the page changes.
         - `saltty browser eval 'document.title'` runs JavaScript in the page and prints the result.

@@ -1,0 +1,164 @@
+import AppKit
+
+// The browser as a pane: one BrowserView per tab, the current one on top.
+final class BrowserPane: NSView {
+    let id = PaneID.next()
+    private(set) var pages: [BrowserView] = []
+    private(set) var current = 0
+    var page: BrowserView { pages[current] }
+
+    init(urls: [URL], current: Int = 0) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+        urls.forEach { open($0) }
+        select(min(max(current, 0), pages.count - 1))
+    }
+
+    convenience init(url: URL) { self.init(urls: [url]) }
+
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    // A new tab, shown at once.
+    @discardableResult
+    func open(_ url: URL) -> BrowserView {
+        let page = BrowserView(url: url)
+        page.frame = bounds
+        page.autoresizingMask = [.width, .height]
+        addSubview(page)
+        pages.append(page)
+        select(pages.count - 1)
+        return page
+    }
+
+    func select(_ index: Int) {
+        guard pages.indices.contains(index) else { return }
+        // Focus follows only if it was already in this pane, so agents don't take it from the terminal.
+        let focused = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
+        current = index
+        for (i, page) in pages.enumerated() { page.isHidden = i != index }
+        if focused { window?.makeFirstResponder(page.webView) }
+        changed()
+    }
+
+    // Closing the last tab closes the pane.
+    func close(_ index: Int) {
+        guard pages.indices.contains(index) else { return }
+        guard pages.count > 1 else {
+            (superview as? PaneContainerView)?.close(self, confirm: false)
+            return
+        }
+        let focused = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
+        pages.remove(at: index).removeFromSuperview()
+        select(current > index ? current - 1 : min(current, pages.count - 1))
+        if focused { window?.makeFirstResponder(page.webView) }
+    }
+
+    func changed() {
+        superview?.needsLayout = true
+        (superview as? PaneContainerView)?.onChange()
+    }
+
+    // `args["tab"]` counts from 1.
+    func perform(_ args: [String: String], reply: @escaping @Sendable (Response) -> Void) {
+        let action = args["action"] ?? ""
+        guard ["tabs", "switch", "close"].contains(action) else { return page.perform(args, reply: reply) }
+        if action != "tabs" {
+            let index = args["tab"].flatMap { Int($0) }.map { $0 - 1 } ?? current
+            guard pages.indices.contains(index) else { return reply(.failure("no tab \(index + 1)")) }
+            if action == "switch" {
+                select(index)
+            } else if pages.count > 1 {
+                close(index)
+            } else {
+                // Reply first: this removes the pane.
+                reply(Response(ok: true, pane: id, text: "closed the browser pane"))
+                return close(index)
+            }
+        }
+        let lines = pages.enumerated().map { i, page in
+            "\(i + 1)\(i == current ? " *" : "") \"\(page.label)\" \(page.url?.absoluteString ?? "")"
+        }
+        reply(Response(ok: true, pane: id, text: lines.joined(separator: "\n")))
+    }
+}
+
+// The browser's tabs, above its address bar.
+final class BrowserTabStrip: NSView {
+    static let height: CGFloat = 26
+    var onSelect: (Int) -> Void = { _ in }
+    var onClose: (Int) -> Void = { _ in }
+    var onNew: () -> Void = {}
+    private var titles: [String] = []
+    private var current = 0
+    private var tabs: [(title: NSButton, close: NSButton)] = []
+    private let add = BrowserTabStrip.button("plus")
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        add.target = self
+        add.action = #selector(newTab)
+        add.toolTip = "New tab"
+        addSubview(add)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    override var isFlipped: Bool { true }
+
+    private static func button(_ symbol: String) -> NSButton {
+        let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage(), target: nil, action: nil)
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.contentTintColor = Theme.muted
+        return button
+    }
+
+    // Rebuilds only on a change, so a click isn't lost to a page's progress updates.
+    func show(_ titles: [String], current: Int) {
+        guard titles != self.titles || current != self.current else { return }
+        self.titles = titles
+        self.current = current
+        tabs.forEach { $0.title.removeFromSuperview(); $0.close.removeFromSuperview() }
+        tabs = titles.enumerated().map { index, text in
+            let title = NSButton(title: "", target: self, action: #selector(selectTab(_:)))
+            title.isBordered = false
+            title.wantsLayer = true
+            title.layer?.cornerRadius = 4
+            title.layer?.backgroundColor = index == current ? Theme.raised.cgColor : nil
+            title.attributedTitle = NSAttributedString(string: text, attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
+                .foregroundColor: index == current ? Theme.text : Theme.faint,
+            ])
+            title.cell?.lineBreakMode = .byTruncatingTail
+            title.toolTip = text
+            title.tag = index
+            let close = Self.button("xmark")
+            close.symbolConfiguration = .init(pointSize: 8, weight: .medium)
+            close.target = self
+            close.action = #selector(closeTab(_:))
+            close.tag = index
+            addSubview(title)
+            addSubview(close)
+            return (title, close)
+        }
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let width = min(170, max(0, bounds.width - 40) / CGFloat(max(tabs.count, 1)))
+        var x: CGFloat = 8
+        for (index, tab) in tabs.enumerated() {
+            // Crowded tabs keep ✕ on the current one only.
+            tab.close.isHidden = width < 60 && index != current
+            let close: CGFloat = tab.close.isHidden ? 0 : 18
+            tab.title.frame = NSRect(x: x, y: 3, width: max(0, width - close - 2), height: bounds.height - 6)
+            tab.close.frame = NSRect(x: tab.title.frame.maxX, y: 3, width: close, height: bounds.height - 6)
+            x += width
+        }
+        add.frame = NSRect(x: x + 2, y: 3, width: 22, height: bounds.height - 6)
+    }
+
+    @objc private func selectTab(_ sender: NSButton) { onSelect(sender.tag) }
+    @objc private func closeTab(_ sender: NSButton) { onClose(sender.tag) }
+    @objc private func newTab() { onNew() }
+}

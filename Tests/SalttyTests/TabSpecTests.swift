@@ -39,3 +39,11 @@ import Testing
     #expect(TabStore.ordered(["api", "new", "web", "also"], by: ["web", "gone", "api"]) == ["web", "api", "also", "new"])
     #expect(TabStore.ordered(["b", "a"], by: []) == ["a", "b"])
 }
+
+@Test func browserTabsRoundTripAndOldBrowserPanesStillLoad() throws {
+    let layout = LayoutSpec.browser(url: "https://b.org", tabs: ["https://a.org", "https://b.org"], current: 1)
+    let data = try JSONEncoder().encode(TabSpec(name: nil, layout: layout))
+    #expect(try JSONDecoder().decode(TabSpec.self, from: data).layout == layout)
+    let old = #"{"layout":{"browser":{"url":"https://x.org"}}}"#
+    #expect(try JSONDecoder().decode(TabSpec.self, from: Data(old.utf8)).layout == .browser(url: "https://x.org"))
+}

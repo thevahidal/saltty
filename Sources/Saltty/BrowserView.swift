@@ -1,10 +1,11 @@
 import AppKit
 import WebKit
 
-// A web page as a pane. Its header (PaneHeaderView) has the address bar and navigation.
+// One tab of a BrowserPane. The pane's header has the tabs, address bar and navigation.
 // Agents drive it with `saltty browser …` (see `perform`).
-final class BrowserView: NSView, WKNavigationDelegate {
-    let id = PaneID.next()
+final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
+    private var tabs: BrowserPane? { superview as? BrowserPane }
+    private var paneID: Int { tabs?.id ?? 0 }
     let webView: FocusWebView
     private var observers: [NSKeyValueObservation] = []
     // Console output and page errors since the last `saltty browser console`.
@@ -32,6 +33,7 @@ final class BrowserView: NSView, WKNavigationDelegate {
         config.userContentController.add(ConsoleHandler(self), name: "saltty")
         config.userContentController.addScriptMessageHandler(SaveHandler(self), contentWorld: .page, name: "salttySave")
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         wantsLayer = true
         layer?.backgroundColor = Theme.window.cgColor
@@ -149,9 +151,15 @@ final class BrowserView: NSView, WKNavigationDelegate {
         return title.isEmpty ? webView.url?.host() ?? "browser" : title
     }
 
-    private func changed() {
-        superview?.needsLayout = true
-        (superview as? PaneContainerView)?.onChange()
+    private func changed() { tabs?.changed() }
+
+    // A link that wants a new window gets a tab.
+    func webView(
+        _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+        for action: WKNavigationAction, windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if let url = action.request.url { tabs?.open(url) }
+        return nil
     }
 
     // Marks are kept in page coordinates, so they scroll with it.
@@ -196,7 +204,7 @@ final class BrowserView: NSView, WKNavigationDelegate {
         pick(tool == .pick)
         // Keys, `esc` above all, belong to this pane now and not to the terminal.
         window?.makeFirstResponder(markup.isDrawing ? markup : webView)
-        superview?.needsLayout = true
+        changed()
     }
 
     // Puts the tool down and drops the marks and the picked element.
@@ -237,9 +245,9 @@ final class BrowserView: NSView, WKNavigationDelegate {
 
     // Saves the page and its marks as a PNG and pastes its path, with the picked element, into the tab's agent terminal.
     private func addToChat() {
-        guard let container = superview as? PaneContainerView else { return }
+        guard let container = superview?.superview as? PaneContainerView else { return }
         let terminal = container.mainPane
-        let path = NSTemporaryDirectory() + "saltty-annotate-\(id)-\(Int(Date().timeIntervalSince1970)).png"
+        let path = NSTemporaryDirectory() + "saltty-annotate-\(paneID)-\(Int(Date().timeIntervalSince1970)).png"
         var lines = ["Screenshot of \(url?.absoluteString ?? "the page"): \(path)"]
         if let picked {
             let component = (picked["component"] as? String).map { " in <\($0)>" } ?? ""
@@ -265,13 +273,20 @@ final class BrowserView: NSView, WKNavigationDelegate {
 
     // MARK: Automation
 
-    // `args["action"]`: url, snapshot, click, fill, drag, hover, press, scroll, eval, screenshot, console, network.
+    // `args["action"]`: url, back, forward, snapshot, click, fill, drag, hover, press, scroll, eval, screenshot, console, network.
     func perform(_ args: [String: String], reply: @escaping @Sendable (Response) -> Void) {
-        let text = { (text: String) in reply(Response(ok: true, pane: self.id, text: text)) }
+        let text = { (text: String) in reply(Response(ok: true, pane: self.paneID, text: text)) }
         let fail = { (message: String) in reply(.failure(message)) }
         switch args["action"] ?? "" {
         case "url":
             text(url?.absoluteString ?? "")
+        case "back", "forward":
+            let back = args["action"] == "back"
+            guard back ? webView.canGoBack : webView.canGoForward else { return fail("nothing to go \(back ? "back" : "forward") to") }
+            if back { webView.goBack() } else { webView.goForward() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                MainActor.assumeIsolated { self.whenLoaded { text(self.url?.absoluteString ?? "") } }
+            }
         case "console":
             do {
                 let lines = try take(&consoleLines, matching: args["grep"])
@@ -345,7 +360,7 @@ final class BrowserView: NSView, WKNavigationDelegate {
     }
 
     private func screenshot(to path: String?, _ done: @escaping @MainActor (String) -> Void, _ fail: @escaping @MainActor (String) -> Void) {
-        let path = path ?? NSTemporaryDirectory() + "saltty-browser-\(id)-\(Int(Date().timeIntervalSince1970)).png"
+        let path = path ?? NSTemporaryDirectory() + "saltty-browser-\(paneID)-\(Int(Date().timeIntervalSince1970)).png"
         whenLoaded {
             self.webView.takeSnapshot(with: nil) { image, error in
                 MainActor.assumeIsolated {
@@ -408,12 +423,12 @@ final class FocusWebView: WKWebView {
     }
 
     override func becomeFirstResponder() -> Bool {
-        defer { superview?.superview?.needsLayout = true }
+        defer { superview?.superview?.superview?.needsLayout = true }
         return super.becomeFirstResponder()
     }
 
     override func resignFirstResponder() -> Bool {
-        defer { superview?.superview?.needsLayout = true }
+        defer { superview?.superview?.superview?.needsLayout = true }
         return super.resignFirstResponder()
     }
 

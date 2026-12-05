@@ -108,7 +108,7 @@ Tap ⌘, `f`: every URL, path, `file:line` and git hash in the tab's panes gets 
 
 ### Browser pane
 
-`saltty browser open <url or file>` opens a web page or local file in a pane beside the one you ran it from, or loads it in the tab's browser pane if there already is one; `--split <direction>` (with `--pane N`) opens a new one exactly there. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes it. Swipe for back and forward. The page is saved with the tab.
+`saltty browser open <url or file>` opens a web page or local file in a pane beside the one you ran it from, or loads it in the tab's browser pane if there already is one; `--split <direction>` (with `--pane N`) opens a new one exactly there. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes it. Swipe for back and forward. The pane has its own tabs above the address bar (＋ for a new one, ✕ to close; closing the last closes the pane), and a link that wants a new window opens in one. They are saved with the saltty tab. Closing a browser tab drops its unsaved CSV edits and marks.
 
 The toolbar under the page marks it up for your agent. Pick an element with the pointer (its selector, HTML, styles and React component go along), draw, box or write on the page, then **Add to chat**: a PNG of the page with your marks and the element's details are pasted into the tab's agent terminal, without sending. `esc` or ✕ puts the tool down and drops your marks; so does loading another page. Drawings scroll with the page, though not with a scrolling box inside it.
 
@@ -116,6 +116,9 @@ Agents (or you) can drive it:
 
 | Command | Does |
 |---|---|
+| `saltty browser open <url> --new-tab` | keep the current page, open another tab |
+| `saltty browser tabs`, `switch <n>`, `close [n]` | list, show or close tabs |
+| `saltty browser back`, `forward` | move through the tab's history |
 | `saltty browser snapshot` | the page as text, controls labelled with refs like `[e3] button "Sign in"` |
 | `saltty browser click <ref or css>` | click, then wait for any page it loads |
 | `saltty browser fill <ref or css> <text>` | type into a field (works with React and friends) |
