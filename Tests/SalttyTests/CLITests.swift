@@ -87,3 +87,12 @@ import Testing
     #expect(CLI.fileURL("missing.json", cwd: folder.path) == nil)
     #expect(CLI.fileURL("example.com", cwd: folder.path) == nil)
 }
+
+@Test func browserTabCommandsParse() throws {
+    #expect(try CLI.parse(["browser", "open", "https://a.org", "--new-tab"], pane: 1).args["newTab"] == "1")
+    #expect(try CLI.parse(["browser", "switch", "2"], pane: 1).args == ["action": "switch", "tab": "2"])
+    #expect(try CLI.parse(["browser", "close"], pane: 1).args == ["action": "close"])
+    #expect(try CLI.parse(["browser", "back"], pane: 1).args == ["action": "back"])
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "switch", "x"], pane: 1) }
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["browser", "tabs", "1"], pane: 1) }
+}

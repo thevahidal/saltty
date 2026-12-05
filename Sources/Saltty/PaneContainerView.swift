@@ -56,7 +56,10 @@ final class PaneContainerView: NSView {
         Self.nextID += 1
         if let spec {
             tree = SplitTree(spec.layout) { leaf in
-                if case .browser(let address) = leaf, let url = URL(string: address) { return BrowserView(url: url) }
+                if case .browser(let address, let tabs, let current) = leaf {
+                    let urls = (tabs ?? [address]).compactMap(URL.init(string:))
+                    if !urls.isEmpty { return BrowserPane(urls: urls, current: current ?? 0) }
+                }
                 if case .pane(let cwd, let command) = leaf { return TerminalView(app: app, cwd: cwd, command: command) }
                 return TerminalView(app: app)
             }
@@ -76,7 +79,12 @@ final class PaneContainerView: NSView {
 
     var spec: TabSpec {
         TabSpec(name: customName, layout: tree.spec { pane in
-            if let browser = pane as? BrowserView, let url = browser.url { return .browser(url: url.absoluteString) }
+            if let browser = pane as? BrowserPane, let url = browser.page.url {
+                let tabs = browser.pages.compactMap { $0.url?.absoluteString }
+                return tabs.count > 1
+                    ? .browser(url: url.absoluteString, tabs: tabs, current: browser.current)
+                    : .browser(url: url.absoluteString)
+            }
             let terminal = pane as? TerminalView
             return .pane(cwd: terminal?.pwd, command: terminal?.command)
         })
@@ -113,13 +121,13 @@ final class PaneContainerView: NSView {
     }
 
     func focus(_ pane: NSView) {
-        window?.makeFirstResponder((pane as? BrowserView)?.webView ?? pane)
+        window?.makeFirstResponder((pane as? BrowserPane)?.page.webView ?? pane)
     }
 
     override func layout() {
         super.layout()
         for (pane, slot) in tree.frames(in: bounds, gap: gap) {
-            let header = PaneHeaderView.height(paneCount: paneCount)
+            let header = PaneHeaderView.height(of: pane, paneCount: paneCount)
             let headerView = headerView(for: pane)
             headerView.isHidden = header == 0
             headerView.frame = NSRect(x: slot.minX, y: slot.minY, width: slot.width, height: header)
@@ -231,18 +239,18 @@ final class PaneContainerView: NSView {
 
     // Reuses this tab's browser pane unless `split` asks for a new one; never takes focus.
     @discardableResult
-    func openBrowser(_ url: URL, beside target: NSView, split: Direction? = nil) -> BrowserView {
-        if split == nil, let browser = tree.panes.lazy.compactMap({ $0 as? BrowserView }).first {
-            browser.load(url)
+    func openBrowser(_ url: URL, beside target: NSView, split: Direction? = nil, newTab: Bool = false) -> BrowserPane {
+        if split == nil, let browser = tree.panes.lazy.compactMap({ $0 as? BrowserPane }).first {
+            if newTab { browser.open(url) } else { browser.page.load(url) }
             return browser
         }
-        let browser = BrowserView(url: url)
+        let browser = BrowserPane(url: url)
         insert(browser, beside: target, split ?? .right, focus: false)
         return browser
     }
 
     static func id(of pane: NSView) -> Int? {
-        (pane as? TerminalView)?.id ?? (pane as? BrowserView)?.id
+        (pane as? TerminalView)?.id ?? (pane as? BrowserPane)?.id
     }
 
     // For `saltty panes`: one line per pane in `g`+number order, so an agent can pick where to put things.
@@ -254,8 +262,9 @@ final class PaneContainerView: NSView {
             var parts = ["%\(Self.id(of: pane) ?? 0)"]
             if let terminal = pane as? TerminalView {
                 parts += ["terminal", "\"\(terminal.title ?? terminal.processName ?? "")\""]
-            } else if let browser = pane as? BrowserView {
-                parts += ["browser", "\"\(browser.label)\""]
+            } else if let browser = pane as? BrowserPane {
+                parts += ["browser", "\"\(browser.page.label)\""]
+                if browser.pages.count > 1 { parts.append("tabs=\(browser.pages.count)") }
             }
             parts += [
                 "x=\(percent(frame.minX, size.width))", "y=\(percent(frame.minY, size.height))",
@@ -265,7 +274,7 @@ final class PaneContainerView: NSView {
                 if let pwd = terminal.pwd { parts.append("cwd=\(pwd)") }
                 if let status = terminal.status { parts.append("status=\(status.rawValue)") }
             }
-            if let url = (pane as? BrowserView)?.url { parts.append("url=\(url.absoluteString)") }
+            if let url = (pane as? BrowserPane)?.page.url { parts.append("url=\(url.absoluteString)") }
             if pane === focused { parts.append("focused") }
             if pane === caller { parts.append("you") }
             return parts.joined(separator: " ")

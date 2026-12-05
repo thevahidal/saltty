@@ -14,6 +14,9 @@ enum CLI {
           worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status
           browser open <url|file> [--split left|right|up|down] [--pane N]
                                       load in the tab's browser pane, or with --split a new one beside pane N
+                      [--new-tab]     keep the current page and open in a new tab
+          browser tabs                browser switch <n>      browser close [n]
+          browser back                browser forward
           browser snapshot            the page as text, with refs for click and fill
           browser click <ref|css>     browser fill <ref|css> <text>
           browser eval <js>           browser screenshot [file.png]
@@ -78,6 +81,7 @@ enum CLI {
                 request.args["grep"] = value
             case "--focus": request.args["focus"] = "1"
             case "--enter": request.args["enter"] = "1"
+            case "--new-tab": request.args["newTab"] = "1"
             case "--split":
                 guard let value = rest.popFirst() else { throw ParseError(description: "--split needs a direction") }
                 request.args["split"] = value
@@ -120,8 +124,13 @@ enum CLI {
             try need(1, "a URL or file")
             guard let url = fileURL(rest[0]) ?? browserURL(rest[0]) else { throw ParseError(description: "not a URL: \(rest[0])") }
             request.args["url"] = url.absoluteString
-        case "url", "snapshot", "console", "network":
+        case "url", "snapshot", "console", "network", "tabs", "back", "forward":
             try need(0, "nothing else")
+        case "switch", "close":
+            // `close` alone means the current tab.
+            if action == "close", rest.isEmpty { break }
+            guard rest.count == 1, Int(rest[0]) != nil else { throw ParseError(description: "browser \(action) needs a tab number") }
+            request.args["tab"] = rest[0]
         case "drag":
             try need(2, "where to start and where to end")
             (request.args["from"], request.args["to"]) = (rest[0], rest[1])

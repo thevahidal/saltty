@@ -5,7 +5,13 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     private static let fullHeight: CGFloat = 24
     // A lone pane needs no header.
     static func height(paneCount: Int) -> CGFloat { paneCount > 1 ? fullHeight : 0 }
+    // A browser also has its tabs.
+    static func height(of pane: NSView, paneCount: Int) -> CGFloat {
+        let row = height(paneCount: paneCount)
+        return pane is BrowserPane && row > 0 ? row + BrowserTabStrip.height : row
+    }
     let pane: NSView
+    private let strip = BrowserTabStrip(frame: .zero)
     private let number = NSTextField.mono("", color: Theme.faint)
     private let dot = NSView()
     private let name = NSTextField.mono("", color: Theme.faint)
@@ -18,7 +24,8 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     private let address = NSTextField()
     private let progress = NSView()
     private let focusLine = NSView()
-    private var browser: BrowserView? { pane as? BrowserView }
+    private var tabs: BrowserPane? { pane as? BrowserPane }
+    private var browser: BrowserView? { tabs?.page }
 
     init(pane: NSView) {
         self.pane = pane
@@ -52,8 +59,11 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
             view.wantsLayer = true
             view.layer?.backgroundColor = Theme.accent.cgColor
         }
-        let views: [NSView] = pane is BrowserView
-            ? [number, back, forward, reload, address]
+        strip.onSelect = { [weak self] in self?.tabs?.select($0) }
+        strip.onClose = { [weak self] in self?.tabs?.close($0) }
+        strip.onNew = { [weak self] in self?.newTab() }
+        let views: [NSView] = pane is BrowserPane
+            ? [strip, number, back, forward, reload, address]
             : [number, dot, name, cwd, branchIcon, branch]
         (views + [progress, focusLine]).forEach(addSubview)
     }
@@ -83,13 +93,14 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
             let branchName = terminal.pwd.flatMap(gitBranch)
             branch.stringValue = branchName ?? ""
             branchIcon.isHidden = branchName == nil
-        } else if let browser {
+        } else if let tabs, let browser {
+            strip.show(tabs.pages.map { $0.url?.absoluteString == "about:blank" ? "New tab" : $0.label }, current: tabs.current)
             back.isEnabled = browser.webView.canGoBack
             forward.isEnabled = browser.webView.canGoForward
             let loading = browser.webView.isLoading
             reload.image = NSImage(systemSymbolName: loading ? "xmark" : "arrow.clockwise", accessibilityDescription: nil)
             // Leave what's being typed alone.
-            if address.currentEditor() == nil { address.stringValue = browser.url?.absoluteString ?? "" }
+            if address.currentEditor() == nil { address.stringValue = shownAddress }
             progress.isHidden = !loading
             progress.frame = NSRect(x: 0, y: bounds.height - 1, width: bounds.width * browser.webView.estimatedProgress, height: 1)
         }
@@ -99,15 +110,19 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         focusLine.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 1)
-        let h = bounds.height
+        // The row below a browser's tabs.
+        let top = browser == nil ? 0 : BrowserTabStrip.height
+        let h = bounds.height - top
+        strip.frame = NSRect(x: 0, y: 0, width: bounds.width, height: top)
         place(number, x: 10)
+        number.frame.origin.y = top + (h - number.frame.height) / 2
         var x = number.frame.maxX + 8
         if browser != nil {
             for button in [back, forward, reload] {
-                button.frame = NSRect(x: x, y: 2, width: 20, height: h - 4)
+                button.frame = NSRect(x: x, y: top + 2, width: 20, height: h - 4)
                 x += 22
             }
-            address.frame = NSRect(x: x + 4, y: 3, width: max(0, bounds.width - x - 14), height: h - 6)
+            address.frame = NSRect(x: x + 4, y: top + 3, width: max(0, bounds.width - x - 14), height: h - 6)
         } else {
             dot.frame = NSRect(x: x, y: (h - 6) / 2, width: 6, height: 6)
             x = dot.frame.maxX + 8
@@ -130,6 +145,19 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         label.frame.origin = CGPoint(x: x, y: (bounds.height - label.frame.height) / 2)
     }
 
+    private var shownAddress: String {
+        let address = browser?.url?.absoluteString ?? ""
+        return address == "about:blank" ? "" : address
+    }
+
+    // Ready to type where to go.
+    private func newTab() {
+        guard let tabs, let blank = URL(string: "about:blank") else { return }
+        tabs.open(blank)
+        address.stringValue = ""
+        window?.makeFirstResponder(address)
+    }
+
     @objc private func goBack() { browser?.webView.goBack() }
     @objc private func goForward() { browser?.webView.goForward() }
     @objc private func reloadOrStop() { browser?.reloadOrStop() }
@@ -140,7 +168,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         if selector == #selector(insertNewline(_:)) {
             browser.go(address.stringValue)
         } else if selector == #selector(cancelOperation(_:)) {
-            address.stringValue = browser.url?.absoluteString ?? ""
+            address.stringValue = shownAddress
         } else {
             return false
         }
