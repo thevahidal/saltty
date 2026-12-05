@@ -63,7 +63,7 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `o` (tap only) | jump back to where you were |
 | `d` (tap only) | worktrees: `j k` move, `⏎` or `1–9` open its tab (or a new one), `x` remove |
 
-Tabs in the top bar also take a click to switch, a double-click to rename and a drag to reorder. Tap ⌘ and pause to see the keys.
+The `+` after the last tab opens a new one. Tabs in the top bar also take a click to switch, a double-click to rename and a drag to reorder. Tap ⌘ and pause to see the keys.
 
 Each window has its own tabs, so put one on every screen. Drag a tab out of the bar to give it a window where you let go, or onto another window's bar to move it there; its shells keep running. `a`, `o` and `d` search every window. All of them, and where they sit, come back at launch; pinned tabs reopen in the first, wherever you moved them. The red button closes a window and its tabs, and on the last window quits.
 

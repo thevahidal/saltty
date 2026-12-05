@@ -32,7 +32,7 @@ Done when: saltty is good enough to use daily. Keep a friction log from here.
 
 ## 3. Tabs ✓
 
-- Slim top bar with tabs. Click switches, double-click renames, drag reorders.
+- Slim top bar with tabs. Click switches, double-click renames, drag reorders. `+` makes a new one. ✓
 - `t` new, `1–9` switch. Held, these are macOS's own tab keys (`⌘t`, `⌘1–9`).
 - Tap ⌘, `,` rename.
 - Tap ⌘, `m`, then `h l` moves the tab. Pinned tabs stay on the left; their order is in `pinned-order.json`. ✓
@@ -144,7 +144,6 @@ Cover most of what the Claude desktop app gives an agent session, with saltty pa
 - Keyboard navigation in browser panes, Vimium-style: hint labels on links (like hint mode), `j k` scroll, `H L` back and forward, `o` open a URL, `/` find. Also an address bar.
 - Relayout panes: keys to rebalance and resize, preset layouts (main + stack, tiled). Then the tmux shim can honour Claude's `select-layout` and `resize-pane`.
 - `ctrl+hjkl` across Neovim and saltty splits.
-- A `+` button in the top bar to create a new tab.
 - An optional top bar on each pane, similar to the tab bar.
 
 ## Read first
