@@ -11,16 +11,19 @@ final class BrowserView: NSView, WKNavigationDelegate {
     private var consoleLines: [String] = []
     // fetch and XHR requests since the last `saltty browser network`.
     private var networkLines: [String] = []
-    private var markup: MarkupView?
-    private var bar: AnnotateBar?
+    private let markup = MarkupView()
+    private lazy var bar = AnnotateBar(markup: markup)
+    private static let barStrip: CGFloat = 44
     private var picked: [String: Any]?
+    // The page the marks belong to.
+    private var markedPage: String?
     // The CSV or Markdown file on screen, and the one being loaded.
     private var preview: Preview?
     private var rendering: URL?
 
     init(url: URL) {
         let config = WKWebViewConfiguration()
-        for source in [BrowserScripts.console, BrowserScripts.input, BrowserScripts.network] {
+        for source in [BrowserScripts.console, BrowserScripts.input, BrowserScripts.network, BrowserScripts.scrolled] {
             config.userContentController.addUserScript(
                 WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
@@ -30,13 +33,31 @@ final class BrowserView: NSView, WKNavigationDelegate {
         config.userContentController.addScriptMessageHandler(SaveHandler(self), contentWorld: .page, name: "salttySave")
         webView.navigationDelegate = self
         webView.allowsBackForwardNavigationGestures = true
-        webView.autoresizingMask = [.width, .height]
-        webView.frame = bounds
+        wantsLayer = true
+        layer?.backgroundColor = Theme.window.cgColor
         addSubview(webView)
+        addSubview(markup)
+        addSubview(bar)
+        markup.page = webView
+        markup.onChange = { [weak self] in self?.bar.refresh() }
+        markup.onEscape = { [weak self] in self?.resetAnnotate() }
+        bar.onTool = { [weak self] tool in self?.use(tool) }
+        bar.onSend = { [weak self] in self?.addToChat() }
+        bar.onClose = { [weak self] in self?.resetAnnotate() }
+        webView.onEscape = { [weak self] in
+            guard let self, self.markup.tool != nil || self.markup.canUndo || self.picked != nil else { return false }
+            self.resetAnnotate()
+            return true
+        }
         // Title and address show in the pane header and are saved with the tab.
         observers = [
             webView.observe(\.title) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
-            webView.observe(\.url) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
+            webView.observe(\.url) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    self?.leftPage()
+                    self?.changed()
+                }
+            },
             webView.observe(\.canGoBack) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
             webView.observe(\.canGoForward) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
             webView.observe(\.isLoading) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
@@ -94,6 +115,20 @@ final class BrowserView: NSView, WKNavigationDelegate {
         decisionHandler(.allow)
     }
 
+    // A new document, even at the same address: what was marked or picked is gone.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        resetAnnotate()
+        // The new page reports its own scroll only once it has loaded.
+        scrolled(to: .zero)
+    }
+
+    // Single-page apps change the address without a new document.
+    private func leftPage() {
+        let page = url.map(pageKey)
+        if page != markedPage { resetAnnotate() }
+        markedPage = page
+    }
+
     // From the CSV page's Save. Writes only the file on screen; nil means saved.
     fileprivate func save(_ message: WKScriptMessage) -> String? {
         guard let body = message.body as? [String: Any], message.frameInfo.isMainFrame,
@@ -117,6 +152,12 @@ final class BrowserView: NSView, WKNavigationDelegate {
     private func changed() {
         superview?.needsLayout = true
         (superview as? PaneContainerView)?.onChange()
+    }
+
+    // Marks are kept in page coordinates, so they scroll with it.
+    fileprivate func scrolled(to point: NSPoint) {
+        markup.setBoundsOrigin(point)
+        markup.needsDisplay = true
     }
 
     fileprivate func logged(_ level: String, _ text: String) {
@@ -151,46 +192,33 @@ final class BrowserView: NSView, WKNavigationDelegate {
 
     // MARK: Annotate
 
-    var isAnnotating: Bool { bar != nil }
-
-    func toggleAnnotate() {
-        if isAnnotating { stopAnnotate() } else { startAnnotate() }
+    private func use(_ tool: MarkupTool?) {
+        pick(tool == .pick)
+        // Keys, `esc` above all, belong to this pane now and not to the terminal.
+        window?.makeFirstResponder(markup.isDrawing ? markup : webView)
+        superview?.needsLayout = true
     }
 
-    private func startAnnotate() {
-        let markup = MarkupView(frame: bounds)
-        markup.autoresizingMask = [.width, .height]
-        let bar = AnnotateBar(markup: markup)
-        markup.onChange = { [weak bar] in bar?.refresh() }
-        markup.onEscape = { [weak self] in self?.stopAnnotate() }
-        bar.onTool = { [weak self] tool in self?.pick(tool == .pick) }
-        bar.onSend = { [weak self] in self?.addToChat() }
-        bar.onClose = { [weak self] in self?.stopAnnotate() }
-        addSubview(markup)
-        addSubview(bar)
-        self.markup = markup
-        self.bar = bar
-        pick(true)
-        changed()
-    }
-
-    private func stopAnnotate() {
-        markup?.removeFromSuperview()
-        bar?.removeFromSuperview()
-        markup = nil
-        bar = nil
+    // Puts the tool down and drops the marks and the picked element.
+    private func resetAnnotate() {
+        let hadFocus = (window?.firstResponder as? NSView)?.isDescendant(of: markup) == true
+        markup.tool = nil
+        markup.clear()
         picked = nil
+        bar.picked = nil
         webView.evaluateJavaScript("window.__salttyPick?.stop()")
-        window?.makeFirstResponder(webView)
-        changed()
+        if hadFocus { window?.makeFirstResponder(webView) }
     }
 
     override func layout() {
         super.layout()
-        if let bar {
-            let size = bar.fittingSize
-            bar.frame = NSRect(x: max(4, (bounds.width - size.width) / 2), y: 12, width: size.width, height: size.height)
-        }
+        let page = NSRect(x: 0, y: Self.barStrip, width: bounds.width, height: max(0, bounds.height - Self.barStrip))
+        webView.frame = page
+        markup.frame = page
+        bar.maxWidth = bounds.width - 8
+        let size = bar.fittingSize
+        bar.frame = NSRect(x: max(4, (bounds.width - size.width) / 2), y: (Self.barStrip - size.height) / 2,
+                           width: size.width, height: size.height)
     }
 
     // Waits for a click on the page, then waits for the next one while the pick tool stays on.
@@ -198,18 +226,18 @@ final class BrowserView: NSView, WKNavigationDelegate {
         guard on else { return webView.evaluateJavaScript("window.__salttyPick?.cancel()") }
         webView.callAsyncJavaScript(BrowserScripts.pick, arguments: [:], in: nil, in: .page) { [weak self] result in
             MainActor.assumeIsolated {
-                guard let self, let bar = self.bar, case .success(let value) = result,
-                      let element = value as? [String: Any] else { return }
+                guard let self, case .success(let value) = result else { return }
+                guard let element = value as? [String: Any] else { return }
                 self.picked = element
-                bar.picked = element["tag"] as? String
-                if self.markup?.tool == .pick { self.pick(true) }
+                self.bar.picked = element["tag"] as? String
+                if self.markup.tool == .pick { self.pick(true) }
             }
         }
     }
 
     // Saves the page and its marks as a PNG and pastes its path, with the picked element, into the tab's agent terminal.
     private func addToChat() {
-        guard let markup, let container = superview as? PaneContainerView else { return }
+        guard let container = superview as? PaneContainerView else { return }
         let terminal = container.mainPane
         let path = NSTemporaryDirectory() + "saltty-annotate-\(id)-\(Int(Date().timeIntervalSince1970)).png"
         var lines = ["Screenshot of \(url?.absoluteString ?? "the page"): \(path)"]
@@ -219,13 +247,16 @@ final class BrowserView: NSView, WKNavigationDelegate {
             lines.append(picked["html"] as? String ?? "")
             lines.append("Computed styles: \(picked["styles"] as? String ?? "")")
         }
+        let markup = markup
+        // The screenshot shows the picked element's outline only.
+        webView.evaluateJavaScript("window.__salttyPick?.unhover()")
         webView.takeSnapshot(with: nil) { image, _ in
             MainActor.assumeIsolated {
                 guard let image, let png = markup.png(over: image), (try? png.write(to: URL(filePath: path))) != nil else {
                     NSSound.beep()
                     return
                 }
-                self.stopAnnotate()
+                self.resetAnnotate()
                 terminal.paste(lines.joined(separator: "\n") + " ")
                 container.focus(terminal)
             }
@@ -343,6 +374,10 @@ private final class ConsoleHandler: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
         MainActor.assumeIsolated {
+            if let x = body["scrollX"] as? Double, let y = body["scrollY"] as? Double {
+                browser?.scrolled(to: NSPoint(x: x, y: y))
+                return
+            }
             browser?.logged(body["level"] as? String ?? "log", body["text"] as? String ?? "")
         }
     }
@@ -364,6 +399,14 @@ private final class SaveHandler: NSObject, WKScriptMessageHandlerWithReply {
 // Tells the tab when it gains or loses focus, so the focus line moves. Also takes the edit keys,
 // since saltty has no Edit menu to route them.
 final class FocusWebView: WKWebView {
+    // Returns true when `esc` was used up and the page shouldn't get it.
+    var onEscape: () -> Bool = { false }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53, onEscape() { return }
+        super.keyDown(with: event)
+    }
+
     override func becomeFirstResponder() -> Bool {
         defer { superview?.superview?.needsLayout = true }
         return super.becomeFirstResponder()
@@ -388,6 +431,12 @@ final class FocusWebView: WKWebView {
         if let action, NSApp.sendAction(action, to: nil, from: self) { return true }
         return super.performKeyEquivalent(with: event)
     }
+}
+
+// The address without its #anchor. `#/…` and `#!…` are routes, so they stay.
+func pageKey(_ url: URL) -> String {
+    let fragment = url.fragment ?? ""
+    return fragment.hasPrefix("/") || fragment.hasPrefix("!") ? url.absoluteString : url.absoluteString.components(separatedBy: "#")[0]
 }
 
 // A full URL as is; a bare host gets http for localhost and https otherwise.

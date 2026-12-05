@@ -110,7 +110,7 @@ Tap ⌘, `f`: every URL, path, `file:line` and git hash in the tab's panes gets 
 
 `saltty browser open <url or file>` opens a web page or local file in a pane beside the one you ran it from, or loads it in the tab's browser pane if there already is one; `--split <direction>` (with `--pane N`) opens a new one exactly there. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes it. Swipe for back and forward. The page is saved with the tab.
 
-The pencil at the right of the address bar marks up the page for your agent. Pick an element (its selector, HTML, styles and React component go along), draw, box or write on the page, then **Add to chat**: a PNG of the page with your marks and the element's details are pasted into the tab's agent terminal, without sending.
+The toolbar under the page marks it up for your agent. Pick an element with the pointer (its selector, HTML, styles and React component go along), draw, box or write on the page, then **Add to chat**: a PNG of the page with your marks and the element's details are pasted into the tab's agent terminal, without sending. `esc` or ✕ puts the tool down and drops your marks; so does loading another page. Drawings scroll with the page, though not with a scrolling box inside it.
 
 Agents (or you) can drive it:
 
