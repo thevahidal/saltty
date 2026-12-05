@@ -146,7 +146,7 @@ extension WindowView {
             }
             notes = zip(wanted, got).filter { abs($0.percent - $1) > 1 }.map { wanted, got in
                 let key = wanted.axis == .horizontal ? "width" : "height"
-                return "note: %\(id) \(key) is \(got)%, not \(wanted.percent)%: limited by the other panes' minimum size"
+                return "note: %\(id) \(key) is \(got)%, not \(wanted.percent)%: limited by minimum pane sizes"
             }
         case "move":
             guard let direction = Direction(name: args["direction"] ?? "") else {
