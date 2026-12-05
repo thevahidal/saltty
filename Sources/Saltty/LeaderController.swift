@@ -105,10 +105,10 @@ struct LeaderController {
         case "w": return .perform(.close)
         case "t": return .perform(.newTab)
         case "[": return .perform(.copyMode)
-        // Held is macOS's new window; tapped renames.
-        case "n": return .perform(held ? .newWindow : .renameTab)
+        case "n": return .perform(.newWindow)
         // Tap only: held keys stay off macOS shortcuts we don't replace on purpose.
         case "p" where !held: return .perform(.pinTab)
+        case "," where !held: return .perform(.renameTab)
         case "a" where !held: return .perform(.nextWaiting)
         case "o" where !held: return .perform(.jumpBack)
         case "f" where !held: return .perform(.hints)
@@ -127,8 +127,8 @@ struct LeaderController {
             Hint(key: "w", action: "close pane"),
             Hint(key: "t", action: "new tab"),
             Hint(key: "1–9", action: "go to tab"),
-            Hint(key: "n", action: "rename tab"),
-            Hint(key: "⌘n", action: "new window"),
+            Hint(key: "n", action: "new window"),
+            Hint(key: ",", action: "rename tab"),
             Hint(key: "[", action: "copy mode"),
             Hint(key: "f", action: "hints"),
             Hint(key: "p", action: "pin tab"),

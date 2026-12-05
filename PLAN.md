@@ -34,9 +34,10 @@ Done when: saltty is good enough to use daily. Keep a friction log from here.
 
 - Slim top bar with tabs. Click switches, double-click renames, drag reorders.
 - `t` new, `1–9` switch. Held, these are macOS's own tab keys (`⌘t`, `⌘1–9`).
-- Tap ⌘, `r` rename.
+- Tap ⌘, `,` rename.
 - Tap ⌘, `m`, then `h l` moves the tab. Pinned tabs stay on the left; their order is in `pinned-order.json`. ✓
-- Drag a tab out to a new window or onto another window's bar; tap ⌘, `m`, then `1–9` or `n` by keyboard. `a`, `o`, `d` cover all windows. ✓\n- Held `⌘n` opens another window (one app, one socket, one `session.json` listing every window and its frame). ✓
+- Drag a tab out to a new window or onto another window's bar; tap ⌘, `m`, then `1–9` or `n` by keyboard. `a`, `o`, `d` cover all windows. ✓
+- `n` opens another window (one app, one socket, one `session.json` listing every window and its frame). ✓
 - Closing a tab's last pane closes it; closing a window's last tab closes the window, and the last window quits.
 
 ## Look (from the design canvas)
