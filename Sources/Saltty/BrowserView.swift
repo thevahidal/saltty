@@ -21,9 +21,17 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     // The CSV or Markdown file on screen, and the one being loaded.
     private var preview: Preview?
     private var rendering: URL?
+    // A preview reached by back or forward, to render afresh.
+    private var stale: Preview?
+    // What was asked for; WebKit has no address after a load that failed.
+    private var requested: URL?
 
-    init(url: URL) {
-        let config = WKWebViewConfiguration()
+    // `url` is nil for a window a page opened; WebKit then loads it, with `config` linking the two.
+    init(url: URL?, configuration config: WKWebViewConfiguration = WKWebViewConfiguration()) {
+        // Its own, so each tab's console and saves come to it.
+        config.userContentController = WKUserContentController()
+        // Only a click or a command opens windows, not a script on its own.
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
         for source in [BrowserScripts.console, BrowserScripts.input, BrowserScripts.network, BrowserScripts.scrolled] {
             config.userContentController.addUserScript(
                 WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -65,17 +73,17 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
             webView.observe(\.isLoading) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
             webView.observe(\.estimatedProgress) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
         ]
-        load(url)
+        if let url { load(url) }
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
     // Local files may also read their folder, so a built site's CSS and scripts load.
     func load(_ url: URL) {
+        requested = url
         preview = Preview(url)
         if let preview {
-            rendering = url
-            webView.loadHTMLString(preview.html, baseURL: url)
+            render(preview, newEntry: true)
         } else if url.isFileURL {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
@@ -83,7 +91,18 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
-    var url: URL? { webView.url }
+    // A simulated request adds to the history, so `back` works; an HTML string replaces what's there.
+    private func render(_ preview: Preview, newEntry: Bool) {
+        self.preview = preview
+        rendering = preview.file
+        if newEntry {
+            webView.loadSimulatedRequest(URLRequest(url: preview.file), responseHTML: preview.html)
+        } else {
+            webView.loadHTMLString(preview.html, baseURL: preview.file)
+        }
+    }
+
+    var url: URL? { webView.url ?? requested }
 
     // Typed into the address bar.
     func go(_ text: String) {
@@ -93,8 +112,10 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     func reloadOrStop() {
         if webView.isLoading {
             webView.stopLoading()
-        } else if let preview {
-            load(preview.file)
+        } else if let preview, let fresh = Preview(preview.file) {
+            render(fresh, newEntry: false)
+        } else if webView.url == nil, let requested {
+            load(requested)
         } else {
             webView.reload()
         }
@@ -110,11 +131,23 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
         // An anchor on the same page.
         if url.fragment != nil, url.path == preview?.file.path { return decisionHandler(.allow) }
         if let next = Preview(url) {
+            // WebKit has the old HTML; show that, then render the file as it is now.
+            if action.navigationType == .backForward {
+                preview = nil
+                stale = next
+                return decisionHandler(.allow)
+            }
             decisionHandler(.cancel)
             return load(next.file)
         }
         preview = nil
         decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let next = stale else { return }
+        stale = nil
+        render(next, newEntry: false)
     }
 
     // A new document, even at the same address: what was marked or picked is gone.
@@ -153,13 +186,20 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
 
     private func changed() { tabs?.changed() }
 
-    // A link that wants a new window gets a tab.
+    // A window a page opens becomes a tab. Only local pages may open local files.
     func webView(
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
         for action: WKNavigationAction, windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if let url = action.request.url { tabs?.open(url) }
-        return nil
+        if let url = action.request.url, url.isFileURL {
+            if action.sourceFrame.securityOrigin.protocol == "file" { tabs?.open(url) }
+            return nil
+        }
+        return tabs?.adopt(configuration).webView
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        if let tabs, let index = tabs.pages.firstIndex(of: self) { tabs.close(index) }
     }
 
     // Marks are kept in page coordinates, so they scroll with it.

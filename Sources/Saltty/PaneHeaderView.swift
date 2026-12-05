@@ -12,6 +12,8 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     }
     let pane: NSView
     private let strip = BrowserTabStrip(frame: .zero)
+    // The tab the address bar belongs to.
+    private weak var shownPage: BrowserView?
     private let number = NSTextField.mono("", color: Theme.faint)
     private let dot = NSView()
     private let name = NSTextField.mono("", color: Theme.faint)
@@ -99,6 +101,12 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
             forward.isEnabled = browser.webView.canGoForward
             let loading = browser.webView.isLoading
             reload.image = NSImage(systemSymbolName: loading ? "xmark" : "arrow.clockwise", accessibilityDescription: nil)
+            // Another tab: what was typed was for the old one.
+            if browser !== shownPage, address.currentEditor() != nil {
+                address.abortEditing()
+                window?.makeFirstResponder(browser.webView)
+            }
+            shownPage = browser
             // Leave what's being typed alone.
             if address.currentEditor() == nil { address.stringValue = shownAddress }
             progress.isHidden = !loading
@@ -153,7 +161,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     // Ready to type where to go.
     private func newTab() {
         guard let tabs, let blank = URL(string: "about:blank") else { return }
-        tabs.open(blank)
+        shownPage = tabs.open(blank)
         address.stringValue = ""
         window?.makeFirstResponder(address)
     }

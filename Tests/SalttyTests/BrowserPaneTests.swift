@@ -53,3 +53,74 @@ private func page(_ title: String, _ body: String = "") throws -> URL {
     _ = await run(pane, ["action": "close"])
     #expect(pane.pages.count == 1 && pane.current == 0)
 }
+
+@MainActor private func eval(_ page: BrowserView, _ code: String) async throws -> String {
+    "\(try await page.webView.callAsyncJavaScript(code, contentWorld: .page) ?? "nil")"
+}
+
+@Test @MainActor func failedTabsAreStillSaved() async throws {
+    let dead = URL(string: "http://127.0.0.1:1/")!
+    let one = try page("one")
+    let pane = BrowserPane(urls: [one, dead], current: 1)
+    try await settle(pane.page)
+    #expect(pane.saved == .browser(url: dead.absoluteString, tabs: [one.absoluteString, dead.absoluteString], current: 1))
+}
+
+@Test @MainActor func onlyClicksOpenWindowsAndWebPagesCantOpenFiles() async throws {
+    let pane = BrowserPane(url: try page("auto", "<script>window.open('about:blank')</script>"))
+    try await settle(pane.page)
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(pane.pages.count == 1)
+
+    // A window the opener can still drive.
+    #expect(try await eval(pane.page, "return window.open('') !== null") == "1")
+    #expect(pane.pages.count == 2)
+
+    let file = try page("secret")
+    pane.select(0)
+    pane.page.webView.loadHTMLString("web", baseURL: URL(string: "https://example.invalid/"))
+    try await settle(pane.page)
+    _ = try await eval(pane.page, "window.open('\(file.absoluteString)')")
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(!pane.pages.contains { $0.url == file })
+}
+
+@Test @MainActor func backWorksAcrossPreviews() async throws {
+    let one = try page("one")
+    let folder = one.deletingLastPathComponent()
+    let notes = folder.appending(path: UUID().uuidString + ".md"), table = folder.appending(path: UUID().uuidString + ".csv")
+    try Data("# Notes".utf8).write(to: notes)
+    try Data("a\n1\n".utf8).write(to: table)
+    let pane = BrowserPane(url: one)
+    let view = pane.page
+    func settled() async throws {
+        try await Task.sleep(for: .milliseconds(500))
+        try await settle(view)
+    }
+    try await settled()
+    view.load(table)
+    try await settled()
+    view.load(notes)
+    try await settled()
+    view.reloadOrStop()
+    try await settled()
+    #expect(view.webView.backForwardList.backList.map(\.url.lastPathComponent) == [one.lastPathComponent, table.lastPathComponent])
+
+    // The file changed while away: back shows it as it is now, and it can still be saved.
+    try Data("a\n2\n".utf8).write(to: table)
+    view.webView.goBack()
+    try await settled()
+    #expect(try await eval(view, "return document.querySelector('tbody td').textContent") == "2")
+    _ = try await eval(view, """
+        const td = document.querySelector('tbody td');
+        td.textContent = '3';
+        td.dispatchEvent(new Event('input'));
+        document.getElementById('save').click();
+        """)
+    try await settled()
+    #expect(try String(contentsOf: table, encoding: .utf8) == "a\n3\n")
+    #expect(view.webView.canGoForward)
+    view.webView.goBack()
+    try await settled()
+    #expect(view.url?.lastPathComponent == one.lastPathComponent)
+}
