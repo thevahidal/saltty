@@ -225,10 +225,12 @@ final class PaneContainerView: NSView {
 
     // Beside a browser pane, the new terminal starts in the tab's folder.
     @discardableResult
-    func split(_ target: NSView, _ direction: Direction, cwd: String? = nil, command: String? = nil, focus: Bool = true) -> TerminalView? {
+    func split(
+        _ target: NSView, _ direction: Direction, cwd: String? = nil, command: String? = nil, focus: Bool = true, even: Bool = false
+    ) -> TerminalView? {
         let parent = (target as? TerminalView)?.surface
         let pane = TerminalView(app: app, parent: parent, cwd: cwd ?? (parent == nil ? mainPane.pwd : nil), command: command)
-        insert(pane, beside: target, direction, focus: focus)
+        insert(pane, beside: target, direction, focus: focus, even: even)
         return pane
     }
 
@@ -240,7 +242,7 @@ final class PaneContainerView: NSView {
             return browser
         }
         let browser = BrowserPane(url: url)
-        insert(browser, beside: target, split ?? .right, focus: false)
+        insert(browser, beside: target, split ?? .right, focus: false, even: true)
         return browser
     }
 
@@ -277,8 +279,9 @@ final class PaneContainerView: NSView {
         return (["tab @\(id) \"\(customName ?? mainPane.pwd.map { ($0 as NSString).lastPathComponent } ?? "~")\""] + lines).joined(separator: "\n")
     }
 
-    private func insert(_ pane: NSView, beside target: NSView, _ direction: Direction, focus: Bool) {
+    private func insert(_ pane: NSView, beside target: NSView, _ direction: Direction, focus: Bool, even: Bool) {
         tree = tree.splitting(target, direction, with: pane)
+        if even { tree = tree.evening(direction.axis, around: pane, in: bounds, gap: gap) }
         addSubview(pane, positioned: .below, relativeTo: dividers.first)
         needsLayout = true
         layoutSubtreeIfNeeded()
