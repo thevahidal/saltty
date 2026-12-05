@@ -2,7 +2,7 @@ import Foundation
 
 // `Saltty <command>` talks to the running app through the socket and exits; it never starts the UI.
 enum CLI {
-    static let commands = ["ping", "set-status", "notify", "split", "resize", "send-keys", "browser", "panes", "worktrees"]
+    static let commands = ["ping", "set-status", "notify", "split", "resize", "move", "even", "send-keys", "browser", "panes", "worktrees"]
 
     static let usage = """
         usage: Saltty <command>
@@ -11,6 +11,9 @@ enum CLI {
           split <left|right|up|down|auto> [--pane N] [--cwd DIR] [--focus] [-- command...]
           resize [--pane N] [--width P%] [--height P%]
                                       size a pane, as a share of the tab
+          move <left|right|up|down> --to M [--pane N]
+                                      put pane N on that side of pane M
+          even [--pane N]             share every row and column of the tab equally
           send-keys [--pane N] [--enter] <text>
           panes                       this tab's panes: id, kind, name, place, size, cwd or url
           worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status
@@ -86,6 +89,9 @@ enum CLI {
             case "--width", "--height":
                 guard let value = rest.popFirst() else { throw ParseError(description: "\(arg) needs a percentage") }
                 request.args[String(arg.dropFirst(2))] = value.hasSuffix("%") ? String(value.dropLast()) : value
+            case "--to":
+                guard let value = rest.popFirst(), Int(value) != nil else { throw ParseError(description: "--to needs a pane number") }
+                request.args["to"] = value
             case "--focus": request.args["focus"] = "1"
             case "--enter": request.args["enter"] = "1"
             case "--new-tab": request.args["newTab"] = "1"
@@ -112,6 +118,9 @@ enum CLI {
             guard positional.isEmpty, request.args["width"] != nil || request.args["height"] != nil else {
                 throw ParseError(description: "resize needs --width, --height or both")
             }
+        case "move":
+            guard positional.count == 1, request.args["to"] != nil else { throw ParseError(description: "move needs a direction and --to") }
+            request.args["direction"] = positional[0]
         case "send-keys":
             guard positional.count == 1 else { throw ParseError(description: "send-keys needs the text") }
             request.args["text"] = positional[0]

@@ -149,6 +149,22 @@ indirect enum SplitTree<Pane: AnyObject> {
         }
     }
 
+    // Puts `pane` on the `direction` side of `target`, sharing that row or column equally.
+    func moving(_ pane: Pane, _ direction: Direction, of target: Pane, in rect: CGRect, gap: CGFloat) -> SplitTree {
+        guard pane !== target, let rest = removing(pane) else { return self }
+        return rest.splitting(target, direction, with: pane).evening(direction.axis, around: pane, in: rect, gap: gap)
+    }
+
+    // Every row and column shared equally.
+    func evened(in rect: CGRect, gap: CGFloat) -> SplitTree {
+        guard case .split(let axis, _, _, _) = self else { return self }
+        let parts = parts(axis, in: rect, gap: gap)
+        let total = parts.map { axis.length(of: $0.rect) }.reduce(0, +)
+        let size = total / CGFloat(parts.count)
+        var rest = parts.map { ($0.tree.evened(in: $0.rect, gap: gap), size) }[...]
+        return rebuilt(axis, gap, &rest).tree
+    }
+
     // Gives `target` the width or height `size`. Growing takes from every pane beside it, in proportion to
     // what each side can spare above `minSize`; shrinking gives to its own row or column.
     // Nil when `target` spans the axis.

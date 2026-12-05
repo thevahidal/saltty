@@ -101,3 +101,9 @@ import Testing
     #expect(try CLI.parse(["resize", "--pane", "3", "--width", "60%", "--height", "40"], pane: 1) == Request(cmd: "resize", pane: 3, args: ["width": "60", "height": "40"]))
     #expect(throws: CLI.ParseError.self) { try CLI.parse(["resize"], pane: 1) }
 }
+
+@Test func moveAndEvenParse() throws {
+    #expect(try CLI.parse(["move", "down", "--pane", "5", "--to", "3"], pane: 1) == Request(cmd: "move", pane: 5, args: ["direction": "down", "to": "3"]))
+    #expect(try CLI.parse(["even"], pane: 1) == Request(cmd: "even", pane: 1))
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["move", "down"], pane: 1) }
+}
