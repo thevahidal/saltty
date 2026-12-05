@@ -8,11 +8,11 @@ enum CLI {
         usage: Saltty <command>
           set-status <running|waiting|done|clear> [--pane N]
           notify <title> [body]
-          split <left|right|up|down> [--pane N] [--cwd DIR] [--focus] [-- command...]
+          split <left|right|up|down|auto> [--pane N] [--cwd DIR] [--focus] [-- command...]
           send-keys [--pane N] [--enter] <text>
           panes                       this tab's panes: id, kind, name, place, cwd or url
           worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status
-          browser open <url|file> [--split left|right|up|down] [--pane N]
+          browser open <url|file> [--split left|right|up|down|auto] [--pane N]
                                       load in the tab's browser pane, or with --split a new one beside pane N
                       [--new-tab]     keep the current page and open in a new tab
           browser tabs                browser switch <n>      browser close [n]

@@ -146,6 +146,28 @@ indirect enum SplitTree<Pane: AnyObject> {
         }
     }
 
+    // The split of one of `candidates` that leaves the resized panes roomiest, earlier candidates winning ties.
+    // Nil when every split leaves one of them under half of `comfortable`.
+    func roomiestSplit(
+        of candidates: [Pane], adding new: Pane, in rect: CGRect, gap: CGFloat, comfortable: CGSize
+    ) -> (pane: Pane, direction: Direction)? {
+        let before = frames(in: rect, gap: gap)
+        var best: (pane: Pane, direction: Direction)?
+        var bestScore: CGFloat = 0.5
+        for pane in candidates {
+            for direction in [Direction.right, .down] {
+                let after = splitting(pane, direction, with: new).evening(direction.axis, around: new, in: rect, gap: gap)
+                let resized = after.frames(in: rect, gap: gap).filter { other, frame in
+                    guard let old = before.first(where: { $0.0 === other })?.1 else { return true }
+                    return abs(old.width - frame.width) > 0.5 || abs(old.height - frame.height) > 0.5
+                }
+                let score = resized.map { min($0.1.width / comfortable.width, $0.1.height / comfortable.height) }.min() ?? 0
+                if score > bestScore { (best, bestScore) = ((pane, direction), score) }
+            }
+        }
+        return best
+    }
+
     // A row or column is a chain of splits along one axis. `sizes` gets the sizes of its parts and the
     // index of the one holding `target`, for the innermost such chain around `target`.
     private func arranging(

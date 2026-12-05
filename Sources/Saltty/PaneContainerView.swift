@@ -13,6 +13,7 @@ final class PaneContainerView: NSView {
     private let minPaneSize: CGFloat = 80
     private let resizeStep: CGFloat = 30
     private let gap: CGFloat = 1
+    private let comfortableSize = CGSize(width: 480, height: 360)
     private var lastFocused: NSView?
     private var lastTerminal: TerminalView?
     // Set by renaming; nil means "use the folder name".
@@ -223,18 +224,28 @@ final class PaneContainerView: NSView {
         if let target = focusedPane { split(target, direction) }
     }
 
+    // Where a command's new pane fits best. The user's focused pane is only split by its own command.
+    func roomiestSplit(for caller: NSView) -> (pane: NSView, direction: Direction)? {
+        let focused = focusedPane
+        let others = tree.panes.filter { $0 !== caller && $0 !== focused }
+        return tree.roomiestSplit(of: [caller] + others, adding: NSView(), in: bounds, gap: gap, comfortable: comfortableSize)
+    }
+
     // Beside a browser pane, the new terminal starts in the tab's folder.
+    // `source` is the pane whose folder and settings the new one takes, by default `target`.
     @discardableResult
     func split(
-        _ target: NSView, _ direction: Direction, cwd: String? = nil, command: String? = nil, focus: Bool = true, even: Bool = false
+        _ target: NSView, _ direction: Direction, cwd: String? = nil, command: String? = nil, focus: Bool = true, even: Bool = false,
+        from source: NSView? = nil
     ) -> TerminalView? {
-        let parent = (target as? TerminalView)?.surface
+        let parent = ((source ?? target) as? TerminalView)?.surface
         let pane = TerminalView(app: app, parent: parent, cwd: cwd ?? (parent == nil ? mainPane.pwd : nil), command: command)
         insert(pane, beside: target, direction, focus: focus, even: even)
         return pane
     }
 
     // Reuses this tab's browser pane unless `split` asks for a new one; never takes focus.
+    // Without `split`, a new one goes where it fits best, or right of `target` when nothing does.
     @discardableResult
     func openBrowser(_ url: URL, beside target: NSView, split: Direction? = nil, newTab: Bool = false) -> BrowserPane {
         if split == nil, let browser = tree.panes.lazy.compactMap({ $0 as? BrowserPane }).first {
@@ -242,7 +253,8 @@ final class PaneContainerView: NSView {
             return browser
         }
         let browser = BrowserPane(url: url)
-        insert(browser, beside: target, split ?? .right, focus: false, even: true)
+        let spot = split.map { (pane: target, direction: $0) } ?? roomiestSplit(for: target) ?? (target, .right)
+        insert(browser, beside: spot.pane, spot.direction, focus: false, even: true)
         return browser
     }
 

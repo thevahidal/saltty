@@ -28,6 +28,8 @@ func nextWaiting(in statuses: [PaneStatus?], after index: Int) -> Int? {
 }
 
 extension WindowView {
+    private static let noRoom = "no room for another pane; close one or give a direction"
+
     func pane(id: Int) -> (tab: PaneContainerView, pane: TerminalView)? {
         anyPane(id: id).flatMap { tab, pane in (pane as? TerminalView).map { (tab, $0) } }
     }
@@ -53,9 +55,14 @@ extension WindowView {
         let args = request.args
         if args["action"] == "open" {
             guard let url = args["url"].flatMap(URL.init(string:)) else { return reply(.failure("not a URL")) }
-            let direction = args["split"].flatMap(Direction.init(name:))
-            if args["split"] != nil, direction == nil { return reply(.failure("split must be left, right, up or down")) }
-            let browser = tab.openBrowser(url, beside: target, split: direction, newTab: args["newTab"] != nil)
+            var beside = target
+            var direction = args["split"].flatMap(Direction.init(name:))
+            if args["split"] == "auto" {
+                guard let spot = tab.roomiestSplit(for: target) else { return reply(.failure(Self.noRoom)) }
+                (beside, direction) = (spot.pane, spot.direction)
+            }
+            if args["split"] != nil, direction == nil { return reply(.failure("split must be left, right, up, down or auto")) }
+            let browser = tab.openBrowser(url, beside: beside, split: direction, newTab: args["newTab"] != nil)
             let page = browser.page
             return page.whenLoaded { reply(Response(ok: true, pane: browser.id, text: "%\(browser.id) \(page.url?.absoluteString ?? url.absoluteString)")) }
         }
@@ -83,10 +90,16 @@ extension WindowView {
             if !visible { notify(title: args["title"] ?? "", body: args["body"] ?? "") }
             return .success
         case "split":
-            guard let direction = Direction(name: args["direction"] ?? "") else {
-                return .failure("direction must be left, right, up or down")
+            var beside: NSView = pane
+            var direction = Direction(name: args["direction"] ?? "")
+            if args["direction"] == "auto" {
+                guard let spot = tab.roomiestSplit(for: pane) else { return .failure(Self.noRoom) }
+                (beside, direction) = (spot.pane, spot.direction)
             }
-            guard let new = tab.split(pane, direction, cwd: args["cwd"], command: args["command"], focus: args["focus"] != nil, even: true) else {
+            guard let direction else { return .failure("direction must be left, right, up, down or auto") }
+            guard let new = tab.split(
+                beside, direction, cwd: args["cwd"], command: args["command"], focus: args["focus"] != nil, even: true, from: pane
+            ) else {
                 return .failure("cannot split")
             }
             return Response(ok: true, pane: new.id)
