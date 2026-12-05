@@ -451,7 +451,7 @@ final class WindowView: NSView {
             alert.addButton(withTitle: "Remove")
             alert.addButton(withTitle: "Cancel")
             let confirmed = alert.runModal() == .alertFirstButtonReturn
-            self?.panes.restoreFocus()
+            if self?.tabs.isEmpty == false { self?.panes.restoreFocus() }
             guard confirmed else { return }
             DispatchQueue.global().async {
                 let error = Saltty.removeWorktree(row.worktree, from: main)

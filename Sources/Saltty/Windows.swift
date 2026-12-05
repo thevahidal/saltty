@@ -120,6 +120,8 @@ extension WindowView: NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        // The others closed while this one asked, so this is a quit: save while its tabs are here.
+        if Self.windows.count == 1 { Self.saveAndStop() }
         shutDown()
         Self.windows.removeAll { $0 === notification.object as? NSWindow }
         Self.scheduleSave()
