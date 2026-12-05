@@ -54,13 +54,14 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `t` | new tab |
 | `1–9` | go to tab N |
 | `n` (tap only) | rename the tab |
+| `m` (tap only) then `h l` | move the tab left or right, repeat until `esc`; dragging a tab with the mouse works too. Pinned tabs stay on the left |
 | `[` | copy mode |
 | `f` (tap only) | hints: label URLs, paths and git hashes |
 | `a` (tap only) | jump to the next agent waiting for you |
 | `o` (tap only) | jump back to where you were |
 | `d` (tap only) | worktrees: `j k` move, `⏎` or `1–9` open its tab (or a new one), `x` remove |
 
-Tabs in the top bar also take a click to switch and a double-click to rename. Tap ⌘ and pause to see the keys.
+Tabs in the top bar also take a click to switch, a double-click to rename and a drag to reorder. Tap ⌘ and pause to see the keys.
 
 ### Agents: `saltty setup`
 

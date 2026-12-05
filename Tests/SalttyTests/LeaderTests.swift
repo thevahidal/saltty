@@ -42,3 +42,23 @@ import Testing
     tapped.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
     guard case .perform(.worktrees) = tapped.key("d", cmdOnly: false) else { Issue.record("tap d should open worktrees"); return }
 }
+
+@Test func moveModeRepeatsUntilAnotherKey() {
+    var leader = LeaderController()
+    leader.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
+    leader.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
+    _ = leader.key("m", cmdOnly: false)
+    #expect(leader.waiting == .move)
+    for (key, offset) in [("l", 1), ("l", 1), ("h", -1)] {
+        guard case .perform(.moveTab(let moved)) = leader.key(key, cmdOnly: false) else { Issue.record("\(key) did not move"); return }
+        #expect(moved == offset)
+        #expect(leader.waiting == .move)
+    }
+    _ = leader.key("j", cmdOnly: false)
+    #expect(leader.waiting == .none)
+}
+
+@Test func heldCmdMPasses() {
+    var leader = LeaderController()
+    guard case .pass = leader.key("m", cmdOnly: true) else { Issue.record("held ⌘m should pass"); return }
+}

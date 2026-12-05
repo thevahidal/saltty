@@ -56,7 +56,7 @@ final class StatusBar: NSView {
 
     override var isFlipped: Bool { true }
 
-    // `mode` is nil in the terminal, `COPY`, `HINT` or `TREE` in those modes, or what saltty is waiting on (`LEADER`, `SPLIT`, `GO`).
+    // `mode` is nil in the terminal, `COPY`, `HINT` or `TREE` in those modes, or what saltty is waiting on (`LEADER`, `SPLIT`, `RESIZE`, `MOVE`, `GO`).
     // `detail` replaces the tab info, e.g. copy mode's search.
     func show(mode: String?, tab: String, panes: Int, detail: String? = nil) {
         shown = switch mode {

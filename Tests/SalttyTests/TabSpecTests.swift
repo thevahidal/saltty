@@ -25,3 +25,17 @@ import Testing
     let old = #"{"layout":{"pane":{"cwd":"/r"}}}"#
     #expect(try JSONDecoder().decode(TabSpec.self, from: Data(old.utf8)).layout == .pane(cwd: "/r", command: nil))
 }
+
+@Test func tabsMoveOnlyWithinTheirGroup() {
+    let pinned = [true, true, false, false]
+    #expect(clampedMove(of: 0, to: -1, pinned: pinned) == 0)
+    #expect(clampedMove(of: 0, to: 3, pinned: pinned) == 1)
+    #expect(clampedMove(of: 3, to: 0, pinned: pinned) == 2)
+    #expect(clampedMove(of: 2, to: 3, pinned: pinned) == 3)
+    #expect(clampedMove(of: 3, to: 4, pinned: pinned) == 3)
+}
+
+@Test func pinnedTabsFollowTheSavedOrder() {
+    #expect(TabStore.ordered(["api", "new", "web", "also"], by: ["web", "gone", "api"]) == ["web", "api", "also", "new"])
+    #expect(TabStore.ordered(["b", "a"], by: []) == ["a", "b"])
+}

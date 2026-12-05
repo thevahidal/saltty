@@ -35,11 +35,18 @@ extension SplitTree {
     }
 }
 
-// ~/.config/saltty/session.json (last session) and tabs/<name>.json (pinned tabs).
+// Pinned tabs stay left of the rest, so a tab only moves within its own group.
+func clampedMove(of from: Int, to: Int, pinned: [Bool]) -> Int {
+    let group = pinned.indices.filter { pinned[$0] == pinned[from] }
+    return min(max(to, group.first!), group.last!)
+}
+
+// ~/.config/saltty/session.json (last session), tabs/<name>.json (pinned tabs) and pinned-order.json.
 enum TabStore {
     private static let root = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/saltty")
     private static var sessionFile: URL { root.appending(path: "session.json") }
     private static var pinnedDir: URL { root.appending(path: "tabs") }
+    private static var orderFile: URL { root.appending(path: "pinned-order.json") }
 
     static func loadSession() -> SessionSpec? { read(sessionFile) }
 
@@ -50,10 +57,17 @@ enum TabStore {
 
     static func loadPinned() -> [(file: String, spec: TabSpec)] {
         let urls = (try? FileManager.default.contentsOfDirectory(at: pinnedDir, includingPropertiesForKeys: nil)) ?? []
-        return urls.filter { $0.pathExtension == "json" }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-            .compactMap { url in read(url).map { (url.deletingPathExtension().lastPathComponent, $0) } }
+        let files = urls.filter { $0.pathExtension == "json" }.map { $0.deletingPathExtension().lastPathComponent }
+        return ordered(files, by: read(orderFile) ?? [])
+            .compactMap { file in read(pinnedDir.appending(path: "\(file).json")).map { (file, $0) } }
     }
+
+    // Files missing from the saved order go last, by name.
+    static func ordered(_ files: [String], by order: [String]) -> [String] {
+        files.sorted { (order.firstIndex(of: $0) ?? order.count, $0) < (order.firstIndex(of: $1) ?? order.count, $1) }
+    }
+
+    static func saveOrder(_ files: [String]) { write(files, to: orderFile) }
 
     static func pin(_ spec: TabSpec, file: String) { write(spec, to: pinnedDir.appending(path: "\(file).json")) }
 

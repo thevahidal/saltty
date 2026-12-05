@@ -4,6 +4,7 @@ enum LeaderAction {
     case focus(Direction)
     case split(Direction)
     case resize(Direction)
+    case moveTab(Int)
     case goToPane(Int)
     case close
     case newTab
@@ -19,7 +20,7 @@ enum LeaderAction {
 
 // saltty's keys: hold ⌘ and type, or tap ⌘ alone and then type. Same letters both ways.
 struct LeaderController {
-    enum Waiting { case none, leader, split, resize, go }
+    enum Waiting { case none, leader, split, resize, move, go }
     enum KeyResult { case pass, eat, perform(LeaderAction) }
     // An action starting with "+" opens more keys.
     struct Hint { let key: String, action: String }
@@ -68,6 +69,12 @@ struct LeaderController {
                 return .eat
             }
             return .perform(.resize(direction))
+        case .move:
+            // Stays in move mode until a key that isn't h/l.
+            if key == "h" { return .perform(.moveTab(-1)) }
+            if key == "l" { return .perform(.moveTab(1)) }
+            waiting = .none
+            return .eat
         case .go:
             waiting = .none
             return Int(key).map { .perform(.goToPane($0)) } ?? .eat
@@ -90,6 +97,7 @@ struct LeaderController {
         case "s": waiting = .split
         case "g": waiting = .go
         case "r" where !held: waiting = .resize
+        case "m" where !held: waiting = .move
         case "w": return .perform(.close)
         case "t": return .perform(.newTab)
         case "[": return .perform(.copyMode)
@@ -124,6 +132,7 @@ struct LeaderController {
             Hint(key: "s", action: "+split"),
             Hint(key: "r", action: "+resize pane"),
             Hint(key: "g", action: "+go to pane"),
+            Hint(key: "m", action: "+move tab"),
         ]
         case .split: [
             Hint(key: "h", action: "split left"),
@@ -136,6 +145,10 @@ struct LeaderController {
             Hint(key: "j", action: "edge down"),
             Hint(key: "k", action: "edge up"),
             Hint(key: "l", action: "edge right"),
+        ]
+        case .move: [
+            Hint(key: "h", action: "tab left"),
+            Hint(key: "l", action: "tab right"),
         ]
         case .go: [Hint(key: "1–9", action: "go to pane")]
         }

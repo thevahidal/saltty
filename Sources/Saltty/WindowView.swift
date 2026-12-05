@@ -33,6 +33,7 @@ final class WindowView: NSView {
         addSubview(whichKey)
         bar.onSelect = { [weak self] index in self?.show(index) }
         bar.onRename = { [weak self] index in self?.rename(index) }
+        bar.onMove = { [weak self] index in self?.moveTab(to: index) }
         restoreTabs()
         for name in [NSApplication.didResignActiveNotification, NSApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -187,6 +188,20 @@ final class WindowView: NSView {
         }
     }
 
+    // Moves the current tab, as far as its pinned or unpinned group goes.
+    private func moveTab(to index: Int) {
+        let target = clampedMove(of: current, to: index, pinned: tabs.map { $0.pinnedFile != nil })
+        if target != current { reorder(current, to: target) }
+    }
+
+    private func reorder(_ from: Int, to: Int) {
+        let shown = panes
+        tabs.insert(tabs.remove(at: from), at: to)
+        current = tabs.firstIndex { $0 === shown } ?? current
+        TabStore.saveOrder(tabs.compactMap(\.pinnedFile))
+        refreshBar()
+    }
+
     private func rename(_ index: Int) {
         guard tabs.indices.contains(index) else { return }
         let tab = tabs[index]
@@ -247,7 +262,8 @@ final class WindowView: NSView {
             TabStore.pin(tab.spec, file: file)
             tab.pinnedFile = file
         }
-        refreshBar()
+        // Either way it lands on the boundary: last pinned, or first unpinned.
+        reorder(index, to: tabs.filter { $0 !== tab && $0.pinnedFile != nil }.count)
     }
 
     func name(of tab: PaneContainerView) -> String {
@@ -332,6 +348,7 @@ final class WindowView: NSView {
         case .focus(let direction): panes.focus(direction, atEdge: settings.paneEdge)
         case .split(let direction): panes.split(direction)
         case .resize(let direction): panes.resize(direction)
+        case .moveTab(let offset): moveTab(to: current + offset)
         case .goToPane(let number): panes.focus(number: number)
         case .close: panes.closeFocused()
         case .newTab: addTab(parent: (panes.focused ?? panes.mainPane).surface)
@@ -366,6 +383,7 @@ final class WindowView: NSView {
         case .leader: "LEADER"
         case .split: "SPLIT"
         case .resize: "RESIZE"
+        case .move: "MOVE"
         case .go: "GO"
         }
     }
@@ -520,6 +538,7 @@ final class WindowView: NSView {
         case .none, .leader: ("⌘", "leader")
         case .split: ("⌘ s", "split")
         case .resize: ("⌘ r", "resize")
+        case .move: ("⌘ m", "move tab")
         case .go: ("⌘ g", "go to pane")
         }
         whichKey.show(key: key, title: title, hints: LeaderController.hints(for: leader.waiting))
@@ -532,12 +551,15 @@ final class WindowView: NSView {
 // Tabs on the left, the focused pane's git branch on the right.
 final class TopBar: NSView {
     private var tabs: [TabView] = []
+    private var current = 0
     private let branchIcon = NSImageView()
     private let branch = NSTextField.mono("")
     private let line = NSView()
     var leftInset: CGFloat = 78 { didSet { needsLayout = true } }
     var onSelect: (Int) -> Void = { _ in }
     var onRename: (Int) -> Void = { _ in }
+    // Where the current tab was dragged to.
+    var onMove: (Int) -> Void = { _ in }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -576,6 +598,7 @@ final class TopBar: NSView {
             let index = tabs.count
             tab.onClick = { [weak self] in self?.onSelect(index) }
             tab.onDoubleClick = { [weak self] in self?.onRename(index) }
+            tab.onDrag = { [weak self] event in self?.drag(event) }
             addSubview(tab)
             tabs.append(tab)
         }
@@ -585,10 +608,19 @@ final class TopBar: NSView {
         for (i, tab) in tabs.enumerated() {
             tab.set(number: i + 1, name: items[i].name, pinned: items[i].pinned, status: items[i].status, current: i == current)
         }
+        self.current = current
         self.branch.stringValue = branch ?? ""
         self.branch.isHidden = branch == nil
         branchIcon.isHidden = branch == nil
         needsLayout = true
+    }
+
+    // The mouse down selected the dragged tab, so it is the current one, whichever view sends the drag.
+    private func drag(_ event: NSEvent) {
+        layoutSubtreeIfNeeded()
+        let x = convert(event.locationInWindow, from: nil).x
+        // Counting the other tabs' midpoints keeps tabs of different widths from swapping back and forth.
+        onMove(tabs.indices.filter { $0 != current && tabs[$0].frame.midX < x }.count)
     }
 
     override func layout() {
@@ -616,7 +648,7 @@ final class TopBar: NSView {
     }
 }
 
-// One tab: its number and name. Click switches, double-click renames.
+// One tab: its number and name. Click switches, double-click renames, drag reorders.
 final class TabView: NSView {
     private let number = NSTextField(labelWithString: "")
     private let name = NSTextField(labelWithString: "")
@@ -624,6 +656,7 @@ final class TabView: NSView {
     private let dot = NSView()
     var onClick: () -> Void = {}
     var onDoubleClick: () -> Void = {}
+    var onDrag: (NSEvent) -> Void = { _ in }
 
     init() {
         super.init(frame: .zero)
@@ -643,8 +676,13 @@ final class TabView: NSView {
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
-    // Clicks here switch tabs instead of dragging the window.
+    // Clicks and drags here act on tabs instead of dragging the window.
     override var mouseDownCanMoveWindow: Bool { false }
+
+    // The labels would otherwise take the mouse and let a drag move the window.
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
+    override func mouseDragged(with event: NSEvent) { onDrag(event) }
 
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 { onDoubleClick() } else { onClick() }
