@@ -142,7 +142,7 @@ extension WindowView {
         }
         let notes = zip(wanted, got).filter { abs($0.percent - $1) > 1 }.map { wanted, got in
             let key = wanted.axis == .horizontal ? "width" : "height"
-            return "note: %\(id) \(key) is \(got)%, not \(wanted.percent)%: limited by the other panes' minimum size"
+            return "note: %\(id) \(key) is \(got)%, not \(wanted.percent)%: limited by minimum pane sizes"
         }
         let caller = args["caller"].flatMap { Int($0) }.flatMap { anyPane(id: $0)?.pane }
         return Response(ok: true, text: (notes + [tab.describe(caller: caller)]).joined(separator: "\n"))
