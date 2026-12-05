@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 
 // The browser as a pane: one BrowserView per tab, the current one on top.
 final class BrowserPane: NSView {
@@ -19,14 +20,27 @@ final class BrowserPane: NSView {
 
     // A new tab, shown at once.
     @discardableResult
-    func open(_ url: URL) -> BrowserView {
-        let page = BrowserView(url: url)
+    func open(_ url: URL) -> BrowserView { add(BrowserView(url: url)) }
+
+    // The tab for a window a page opened.
+    func adopt(_ configuration: WKWebViewConfiguration) -> BrowserView { add(BrowserView(url: nil, configuration: configuration)) }
+
+    private func add(_ page: BrowserView) -> BrowserView {
         page.frame = bounds
         page.autoresizingMask = [.width, .height]
         addSubview(page)
         pages.append(page)
         select(pages.count - 1)
         return page
+    }
+
+    // What to save: the tabs that have an address, and which of them is current.
+    var saved: LayoutSpec? {
+        let live = pages.filter { $0.url != nil }
+        let urls = live.compactMap { $0.url?.absoluteString }
+        let index = live.firstIndex(of: page) ?? 0
+        guard !urls.isEmpty else { return nil }
+        return urls.count > 1 ? .browser(url: urls[index], tabs: urls, current: index) : .browser(url: urls[0])
     }
 
     func select(_ index: Int) {

@@ -79,12 +79,7 @@ final class PaneContainerView: NSView {
 
     var spec: TabSpec {
         TabSpec(name: customName, layout: tree.spec { pane in
-            if let browser = pane as? BrowserPane, let url = browser.page.url {
-                let tabs = browser.pages.compactMap { $0.url?.absoluteString }
-                return tabs.count > 1
-                    ? .browser(url: url.absoluteString, tabs: tabs, current: browser.current)
-                    : .browser(url: url.absoluteString)
-            }
+            if let saved = (pane as? BrowserPane)?.saved { return saved }
             let terminal = pane as? TerminalView
             return .pane(cwd: terminal?.pwd, command: terminal?.command)
         })
