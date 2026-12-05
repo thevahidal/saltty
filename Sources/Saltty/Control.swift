@@ -115,9 +115,9 @@ extension WindowView {
         }
     }
 
-    // Tabs with a pane inside the worktree.
+    // Tabs with a pane inside the worktree, in any window.
     func openTabs(in worktree: Worktree, of worktrees: [Worktree]) -> [PaneContainerView] {
-        tabs.filter { tab in tab.panes.contains { $0.pwd.flatMap { owner(of: $0, in: worktrees) } == worktree } }
+        Self.all.flatMap(\.tabs).filter { tab in tab.panes.contains { $0.pwd.flatMap { owner(of: $0, in: worktrees) } == worktree } }
     }
 
     private func describe(_ worktrees: [Worktree]) -> String {

@@ -44,6 +44,8 @@ extension WindowView: NSWindowDelegate {
     func present() {
         window?.makeKeyAndOrderFront(nil)
         panes.restoreFocus()
+        // Window numbers show only with more than one.
+        Self.all.forEach { $0.refreshBar() }
     }
 
     // The last session's windows; pinned tabs go first in the first one.
@@ -124,6 +126,7 @@ extension WindowView: NSWindowDelegate {
         if Self.windows.count == 1 { Self.saveAndStop() }
         shutDown()
         Self.windows.removeAll { $0 === notification.object as? NSWindow }
+        Self.all.forEach { $0.refreshBar() }
         Self.scheduleSave()
     }
 }

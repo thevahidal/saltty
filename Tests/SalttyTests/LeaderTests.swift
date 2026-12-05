@@ -70,3 +70,15 @@ import Testing
     leader.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
     guard case .perform(.renameTab) = leader.key("n", cmdOnly: false) else { Issue.record("tapped n should rename"); return }
 }
+
+@Test func moveModeSendsTheTabToAWindow() {
+    for (key, window) in [("2", 2), ("n", nil)] as [(String, Int?)] {
+        var leader = LeaderController()
+        leader.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
+        leader.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
+        _ = leader.key("m", cmdOnly: false)
+        guard case .perform(.moveTabToWindow(let target)) = leader.key(key, cmdOnly: false) else { Issue.record("\(key) did not move"); return }
+        #expect(target == window)
+        #expect(leader.waiting == .none)
+    }
+}

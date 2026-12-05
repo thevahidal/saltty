@@ -55,7 +55,7 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `n` (held) | new window |
 | `1–9` | go to tab N |
 | `n` (tap only) | rename the tab |
-| `m` (tap only) then `h l` | move the tab left or right, repeat until `esc`; dragging a tab with the mouse works too. Pinned tabs stay on the left |
+| `m` (tap only) then `h l` | move the tab left or right, repeat until `esc`; dragging a tab with the mouse works too. Pinned tabs stay on the left |\n| `m` (tap only) then `1–9` or `n` | send the tab to window N (the status bar shows the numbers), or to a new window |
 | `[` | copy mode |
 | `f` (tap only) | hints: label URLs, paths and git hashes |
 | `a` (tap only) | jump to the next agent waiting for you |
@@ -64,7 +64,7 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 
 Tabs in the top bar also take a click to switch, a double-click to rename and a drag to reorder. Tap ⌘ and pause to see the keys.
 
-Each window has its own tabs, so put one on every screen. All of them, and where they sit, come back at launch; pinned tabs reopen in the first. The red button closes a window and its tabs, and on the last window quits.
+Each window has its own tabs, so put one on every screen. Drag a tab out of the bar to give it a window where you let go, or onto another window's bar to move it there; its shells keep running. `a`, `o` and `d` search every window. All of them, and where they sit, come back at launch; pinned tabs reopen in the first, wherever you moved them. The red button closes a window and its tabs, and on the last window quits.
 
 ### Agents: `saltty setup`
 

@@ -55,6 +55,12 @@ func clampedMove(of from: Int, to: Int, pinned: [Bool]) -> Int {
     return min(max(to, group.first!), group.last!)
 }
 
+// Where a tab from another window goes: as asked, but on its side of the pinned boundary.
+func insertionIndex(_ index: Int, pinned: Bool, among: [Bool]) -> Int {
+    let boundary = among.filter { $0 }.count
+    return pinned ? min(index, boundary) : max(boundary, min(index, among.count))
+}
+
 // ~/.config/saltty/session.json (last session), tabs/<name>.json (pinned tabs) and pinned-order.json.
 enum TabStore {
     private static let root = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/saltty")
