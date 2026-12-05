@@ -1,7 +1,15 @@
 import AppKit
 
+// A drag of a pane by its header, in screen points.
+enum PaneDrag {
+    case moved(NSPoint), dropped(NSPoint), cancelled
+}
+
 // The row above a pane. A terminal shows where it is; a browser has navigation and an address bar.
 final class PaneHeaderView: NSView, NSTextFieldDelegate {
+    var onDrag: (PaneDrag) -> Void = { _ in }
+    private var pressedAt: NSPoint?
+    private var dragging = false
     private static let fullHeight: CGFloat = 24
     // A lone pane needs no header.
     static func height(paneCount: Int) -> CGFloat { paneCount > 1 ? fullHeight : 0 }
@@ -80,6 +88,46 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         button.imagePosition = .imageOnly
         button.contentTintColor = Theme.muted
         return button
+    }
+
+    var title: String { browser?.label ?? name.stringValue }
+
+    // The labels would otherwise keep the mouse from the header.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return [number, dot, name, cwd, branchIcon, branch].contains { $0 === hit } ? self : hit
+    }
+
+    override func mouseDown(with event: NSEvent) { pressedAt = event.locationInWindow }
+
+    override func mouseDragged(with event: NSEvent) {
+        let point = event.locationInWindow
+        // A click that wobbles isn't a drag.
+        guard let window, let pressedAt, dragging || hypot(point.x - pressedAt.x, point.y - pressedAt.y) > 4 else { return }
+        dragging = true
+        onDrag(.moved(window.convertPoint(toScreen: point)))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if dragging, let window { onDrag(.dropped(window.convertPoint(toScreen: event.locationInWindow))) }
+        pressedAt = nil
+        dragging = false
+    }
+
+    // False when there is no drag to cancel.
+    @discardableResult
+    func cancelDrag() -> Bool {
+        let was = dragging
+        pressedAt = nil
+        dragging = false
+        if was { onDrag(.cancelled) }
+        return was
+    }
+
+    // The pane closed or left while being dragged.
+    override func viewWillMove(toSuperview newSuperview: NSView?) {
+        if newSuperview == nil { cancelDrag() }
+        super.viewWillMove(toSuperview: newSuperview)
     }
 
     func update(index: Int, focused: Bool) {

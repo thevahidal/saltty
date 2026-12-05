@@ -199,3 +199,20 @@ private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect
         #expect(SplitTree.leaf(pane).arranged(layout, main: pane, in: area, gap: 1).panes.count == 1)
     }
 }
+
+@Test func dropZonesAreTheMiddleOrTheNearestEdge() {
+    let frame = CGRect(x: 100, y: 100, width: 200, height: 100)
+    let zone = { (x: CGFloat, y: CGFloat) in DropZone(at: CGPoint(x: x, y: y), in: frame) }
+    #expect(zone(200, 150) == .swap)
+    #expect(zone(110, 150) == .side(.left))
+    #expect(zone(290, 150) == .side(.right))
+    #expect(zone(200, 105) == .side(.up))
+    #expect(zone(200, 195) == .side(.down))
+    #expect(DropZone.side(.down).area(of: frame) == CGRect(x: 100, y: 150, width: 200, height: 50))
+}
+
+@Test func swappingTradesPlaces() {
+    let a = Pane(), b = Pane(), c = Pane()
+    let tree = SplitTree.leaf(a).splitting(a, .right, with: b).splitting(b, .down, with: c).swapping(a, c)
+    #expect(tree.panes.map(ObjectIdentifier.init) == [c, b, a].map(ObjectIdentifier.init))
+}

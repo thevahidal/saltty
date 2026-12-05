@@ -28,6 +28,8 @@ final class PaneContainerView: NSView {
     var status: PaneStatus? { panes.compactMap(\.status).max { $0.urgency < $1.urgency } }
     // The last pane closed.
     var onEmpty: () -> Void = {}
+    // A pane is being dragged by its header.
+    var onPaneDrag: (PaneHeaderView, PaneDrag) -> Void = { _, _ in }
     var showNumbers = false {
         didSet { if showNumbers != oldValue { needsLayout = true } }
     }
@@ -210,6 +212,46 @@ final class PaneContainerView: NSView {
         arrange(tree.arranged(layout, main: focusedPane, in: bounds, gap: gap))
     }
 
+    // MARK: Dragging
+
+    typealias DropTarget = (pane: NSView, zone: DropZone)
+
+    // What dropping `pane` at this window point would do; nil over itself or off the tab.
+    func dropTarget(for pane: NSView, at point: NSPoint) -> DropTarget? {
+        let local = convert(point, from: nil)
+        guard let (other, frame) = tree.frames(in: bounds, gap: gap).first(where: { $0.1.contains(local) }),
+              other !== pane else { return nil }
+        return (other, DropZone(at: local, in: frame))
+    }
+
+    func highlight(_ target: DropTarget?) {
+        let frame = target.flatMap { target in
+            tree.frames(in: bounds, gap: gap).first { $0.0 === target.pane }.map { target.zone.area(of: $0.1) }
+        }
+        dropHighlight.isHidden = frame == nil
+        guard let frame else { return }
+        dropHighlight.frame = frame
+        addSubview(dropHighlight)
+    }
+
+    func drop(_ pane: NSView, on target: DropTarget) {
+        guard tree.panes.contains(where: { $0 === pane }) else { return }
+        switch target.zone {
+        case .swap: arrange(tree.swapping(pane, target.pane))
+        case .side(let direction): move(pane, direction, of: target.pane)
+        }
+        focus(pane)
+    }
+
+    private lazy var dropHighlight: NSView = {
+        let view = PassThroughView()
+        view.wantsLayer = true
+        view.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.2).cgColor
+        view.layer?.borderColor = Theme.accent.cgColor
+        view.layer?.borderWidth = 1
+        return view
+    }()
+
     private func arrange(_ new: SplitTree<NSView>) {
         tree = new
         needsLayout = true
@@ -244,6 +286,7 @@ final class PaneContainerView: NSView {
     private func headerView(for pane: NSView) -> PaneHeaderView {
         if let header = headers.first(where: { $0.pane === pane }) { return header }
         let header = PaneHeaderView(pane: pane)
+        header.onDrag = { [weak self, unowned header] drag in self?.onPaneDrag(header, drag) }
         addSubview(header)
         headers.append(header)
         return header
