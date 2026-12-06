@@ -19,6 +19,23 @@ enum Setup {
         (".config/goose", ".config/goose/skills"),
     ]
 
+    static func skillPaths(home: String, claudeDir: String, exists: (String) -> Bool) -> [String] {
+        skillFolders.compactMap { folder in
+            let isClaude = folder.needs == ".claude"
+            guard folder.needs.map({ exists(isClaude ? claudeDir : home + "/" + $0) }) ?? true else { return nil }
+            return (isClaude ? claudeDir + "/skills" : home + "/" + folder.skills) + "/saltty/SKILL.md"
+        }
+    }
+
+    // On launch: brings skill files setup already wrote up to date. Never creates one.
+    static func refreshSkills(home: String = NSHomeDirectory(), claudeDir: String? = nil) {
+        let fm = FileManager.default
+        for path in skillPaths(home: home, claudeDir: claudeDir ?? home + "/.claude", exists: { fm.fileExists(atPath: $0) }) {
+            guard let old = fm.contents(atPath: path), String(decoding: old, as: UTF8.self) != Skill.text else { continue }
+            try? Data(Skill.text.utf8).write(to: URL(filePath: path), options: .atomic)
+        }
+    }
+
     static func changes(home: String, claudeDir: String? = nil, read: (String) -> String?, exists: (String) -> Bool) -> (changes: [Change], notes: [String]) {
         let claudeDir = claudeDir ?? home + "/.claude"
         var changes: [Change] = []
@@ -39,11 +56,8 @@ enum Setup {
             propose(path, "Claude Code: use saltty's browser pane, not a Chrome MCP, inside saltty", ClaudeMdSetup.added(to: read(path) ?? ""))
         }
         propose(home + "/.zshrc", "zsh: saltty's commands (`saltty`, `open`, `tmux`) first on PATH in saltty shells, and the `claude()` wrapper", ShellSetup.added(to: read(home + "/.zshrc") ?? ""))
-        for folder in skillFolders {
-            let isClaude = folder.needs == ".claude"
-            guard folder.needs.map({ exists(isClaude ? claudeDir : home + "/" + $0) }) ?? true else { continue }
-            let skills = isClaude ? claudeDir + "/skills" : home + "/" + folder.skills
-            propose(skills + "/saltty/SKILL.md", "skill: how agents use saltty's panes and browser", Skill.text)
+        for path in skillPaths(home: home, claudeDir: claudeDir, exists: exists) {
+            propose(path, "skill: how agents use saltty's panes and browser", Skill.text)
         }
         return (changes, notes)
     }

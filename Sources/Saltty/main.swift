@@ -26,6 +26,8 @@ guard ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SU
 }
 
 let control = ControlSocket()
+let claudeConfigDir = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"].map { ($0 as NSString).expandingTildeInPath }
+DispatchQueue.global(qos: .utility).async { Setup.refreshSkills(claudeDir: claudeConfigDir) }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

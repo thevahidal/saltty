@@ -86,3 +86,15 @@ import Testing
     #expect(paths.contains("/h/.claude-work/skills/saltty/SKILL.md"))
     #expect(!paths.contains { $0.hasPrefix("/h/.claude/") })
 }
+
+@Test func launchRefreshesOnlyExistingSkillFiles() throws {
+    let home = NSTemporaryDirectory() + "saltty-refresh-\(UUID().uuidString)"
+    defer { try? FileManager.default.removeItem(atPath: home) }
+    let existing = home + "/.agents/skills/saltty/SKILL.md"
+    try FileManager.default.createDirectory(atPath: (existing as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try "old".write(toFile: existing, atomically: true, encoding: .utf8)
+    try FileManager.default.createDirectory(atPath: home + "/.gemini", withIntermediateDirectories: true)
+    Setup.refreshSkills(home: home)
+    #expect(try String(contentsOfFile: existing, encoding: .utf8) == Skill.text)
+    #expect(!FileManager.default.fileExists(atPath: home + "/.gemini/skills/saltty/SKILL.md"))
+}
