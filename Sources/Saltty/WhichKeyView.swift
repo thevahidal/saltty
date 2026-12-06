@@ -6,6 +6,8 @@ final class WhichKeyView: NSView {
     private var title = ""
     private var hints: [LeaderController.Hint] = []
     private let rowHeight: CGFloat = 26
+    // nil until built: rebuilding on every pass dirties the window again, until AppKit throws.
+    private var builtSize: NSSize?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -28,11 +30,14 @@ final class WhichKeyView: NSView {
         self.key = key
         self.title = title
         self.hints = hints
+        builtSize = nil
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
+        guard builtSize != bounds.size else { return }
+        builtSize = bounds.size
         subviews.forEach { $0.removeFromSuperview() }
         let left: CGFloat = 18
         let right = bounds.width - 18
