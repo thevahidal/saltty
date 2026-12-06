@@ -78,7 +78,7 @@ extension WindowView {
     func handleControl(_ request: Request) -> Response {
         if request.cmd == "ping" { return .success }
         guard let id = request.pane else { return .failure("no pane given") }
-        if ["resize", "move", "even"].contains(request.cmd) { return arrange(id, request) }
+        if ["resize", "move", "even", "grid"].contains(request.cmd) { return arrange(id, request) }
         guard let (tab, pane) = pane(id: id) else { return .failure("no pane \(id)") }
         let args = request.args
         switch request.cmd {
@@ -95,7 +95,8 @@ extension WindowView {
             return .success
         case "split":
             // `fallback` is the direction to take when `auto` finds no room.
-            guard let spot = spot(args["direction"], for: pane, in: tab) ?? spot(args["fallback"], for: pane, in: tab) else {
+            let roomy = spot(args["direction"], for: pane, in: tab)
+            guard let spot = roomy ?? spot(args["fallback"], for: pane, in: tab) else {
                 return .failure(args["direction"] == "auto" ? Self.noRoom : "direction must be left, right, up, down or auto")
             }
             guard let new = tab.split(
@@ -103,6 +104,8 @@ extension WindowView {
             ) else {
                 return .failure("cannot split")
             }
+            // No room for `auto`: a grid keeps many panes from piling into one column.
+            if roomy == nil, args["direction"] == "auto" { tab.apply(.grid) }
             return Response(ok: true, pane: new.id)
         case "pane-info":
             return Response(ok: true, pane: pane.id, tab: tab.id)
@@ -159,6 +162,8 @@ extension WindowView {
                 return .failure("--to needs another pane of the same tab")
             }
             tab.move(target, direction, of: beside)
+        case "grid":
+            tab.apply(.grid)
         default:
             tab.evenOut()
         }

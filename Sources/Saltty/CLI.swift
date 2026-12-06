@@ -2,7 +2,7 @@ import Foundation
 
 // `Saltty <command>` talks to the running app through the socket and exits; it never starts the UI.
 enum CLI {
-    static let commands = ["ping", "set-status", "notify", "split", "resize", "move", "even", "send-keys", "browser", "panes", "worktrees"]
+    static let commands = ["ping", "set-status", "notify", "split", "resize", "move", "even", "grid", "send-keys", "browser", "panes", "worktrees"]
 
     static let usage = """
         usage: Saltty <command>
@@ -14,6 +14,7 @@ enum CLI {
           move <left|right|up|down> --to M [--pane N]
                                       put pane N on that side of pane M
           even [--pane N]             share every row and column of the tab equally
+          grid [--pane N]             rearrange every pane of the tab into a near-square grid
           send-keys [--pane N] [--enter] <text>
           panes                       this tab's panes: id, kind, name, place, size, cwd or url
           worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status
@@ -44,7 +45,7 @@ enum CLI {
         var request: Request
         do { request = try parse(args, pane: pane) } catch { return fail("\(error)\n\(usage)") }
         // `--pane` replaces `pane`, so layout replies need to be told who asked.
-        if let pane, ["panes", "resize", "move", "even"].contains(request.cmd) { request.args["caller"] = String(pane) }
+        if let pane, ["panes", "resize", "move", "even", "grid"].contains(request.cmd) { request.args["caller"] = String(pane) }
         guard let response = send(request, to: socket) else { return fail("cannot reach saltty at \(socket)") }
         guard response.ok else { return fail(response.error ?? "failed") }
         if request.cmd == "split", let id = response.pane { print(id) }

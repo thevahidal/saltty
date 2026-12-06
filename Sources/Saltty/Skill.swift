@@ -23,6 +23,7 @@ enum Skill {
         - `saltty resize --pane 3 --width 60%` (and/or `--height`) sets a pane's share of the tab. Growing takes from every pane beside it, more from the roomier ones; shrinking gives to its row or column. A `note:` line says when it couldn't give the size asked.
         - `saltty move down --pane 5 --to 3` puts pane `%5` below pane `%3` (left, right, up, down), for example to stack logs under a server and keep the browser full height.
         - `saltty even` shares every row and column equally: a clean start before resizing.
+        - `saltty grid` rearranges every pane of the tab into a near-square grid.
 
         Each prints the new layout. A good one gives the pane the user works in the most room, and a browser the full height beside it. Rearrange panes you opened freely; move or shrink the user's only when asked.
 

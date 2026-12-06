@@ -221,3 +221,14 @@ private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect
     let frame = CGRect(x: 0, y: 0, width: 200, height: 100)
     #expect(DropZone(at: CGPoint(x: 110, y: 50), in: frame, canSwap: false) == .side(.right))
 }
+
+@Test func gridOfSeventeenPanesIsNearSquare() {
+    let panes = (0..<17).map { _ in Pane() }
+    var tree = SplitTree.leaf(panes[0])
+    for pane in panes.dropFirst() { tree = tree.splitting(panes[0], .down, with: pane) }
+    let frames = tree.arranged(.grid, main: nil, in: area, gap: 1).frames(in: area, gap: 1)
+    #expect(frames.count == 17)
+    #expect(Set(frames.map(\.1.minY)).count == 4)
+    #expect(Dictionary(grouping: frames, by: { $0.1.minY }).values.allSatisfy { (4...5).contains($0.count) })
+    #expect(frames.allSatisfy { $0.1.width > 10 && $0.1.height > 10 })
+}
