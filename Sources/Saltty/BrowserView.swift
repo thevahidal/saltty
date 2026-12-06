@@ -14,7 +14,6 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     private var networkLines: [String] = []
     private let markup = MarkupView()
     private lazy var bar = AnnotateBar(markup: markup)
-    private static let barStrip: CGFloat = 44
     private var picked: [String: Any]?
     // The page the marks belong to.
     private var markedPage: String?
@@ -48,12 +47,17 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
         addSubview(webView)
         addSubview(markup)
         addSubview(bar)
+        bar.shadow = NSShadow()
+        bar.layer?.shadowColor = NSColor.black.cgColor
+        bar.layer?.shadowOpacity = 0.5
+        bar.layer?.shadowRadius = 12
+        bar.layer?.shadowOffset = NSSize(width: 0, height: -4)
         markup.page = webView
         markup.onChange = { [weak self] in self?.bar.refresh() }
         markup.onEscape = { [weak self] in self?.resetAnnotate() }
         bar.onTool = { [weak self] tool in self?.use(tool) }
         bar.onSend = { [weak self] in self?.addToChat() }
-        bar.onClose = { [weak self] in self?.resetAnnotate() }
+        bar.onClose = { [weak self] in self?.tabs?.showsTools = false }
         webView.onEscape = { [weak self] in
             guard let self, self.markup.tool != nil || self.markup.canUndo || self.picked != nil else { return false }
             self.resetAnnotate()
@@ -247,6 +251,12 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
         changed()
     }
 
+    // Hiding the toolbar drops what it was doing.
+    func showTools(_ shown: Bool) {
+        bar.isHidden = !shown
+        if !shown { resetAnnotate() }
+    }
+
     // Puts the tool down and drops the marks and the picked element.
     private func resetAnnotate() {
         let hadFocus = (window?.firstResponder as? NSView)?.isDescendant(of: markup) == true
@@ -260,13 +270,12 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
 
     override func layout() {
         super.layout()
-        let page = NSRect(x: 0, y: Self.barStrip, width: bounds.width, height: max(0, bounds.height - Self.barStrip))
-        webView.frame = page
-        markup.frame = page
+        webView.frame = bounds
+        markup.frame = bounds
         bar.maxWidth = bounds.width - 8
         let size = bar.fittingSize
-        bar.frame = NSRect(x: max(4, (bounds.width - size.width) / 2), y: (Self.barStrip - size.height) / 2,
-                           width: size.width, height: size.height)
+        // Floats over the foot of the page.
+        bar.frame = NSRect(x: max(4, (bounds.width - size.width) / 2), y: 10, width: size.width, height: size.height)
     }
 
     // Waits for a click on the page, then waits for the next one while the pick tool stays on.
