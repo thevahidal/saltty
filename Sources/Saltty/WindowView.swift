@@ -991,9 +991,14 @@ final class TabView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
 
     override func mouseDragged(with event: NSEvent) { onDrag(event) }
-    override func mouseUp(with event: NSEvent) { onRelease(event) }
+    override func mouseUp(with event: NSEvent) {
+        window?.isMovable = true
+        onRelease(event)
+    }
 
     override func mouseDown(with event: NSEvent) {
+        // The title bar drags the window whatever mouseDownCanMoveWindow says.
+        window?.isMovable = false
         if event.clickCount == 2 { return onDoubleClick() }
         onClick()
         onPress(event)
