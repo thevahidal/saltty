@@ -14,7 +14,7 @@ enum Skill {
 
         `saltty panes` lists the panes of your tab, one per line: id (`%N`), kind (terminal or browser), name, position and size as percentages of the tab, size in points (and in character cells for a terminal), cwd or url, and flags `focused` (where the user is) and `you` (your pane).
 
-        Let saltty place new panes: `auto` picks the spot with the most room, shares the row or column equally, and leaves the `focused` pane unsplit unless it's yours. It fails when there is no room; then close a pane you opened. Name a direction only when the position matters.
+        Let saltty place new panes: `auto` picks the spot with the most room, shares the row or column equally, and leaves the `focused` pane unsplit unless it's yours. With no room it adds the pane anyway and rearranges the tab into a grid. Name a direction only when the position matters.
 
         ## Shape the layout
 
@@ -23,6 +23,7 @@ enum Skill {
         - `saltty resize --pane 3 --width 60%` (and/or `--height`) sets a pane's share of the tab. Growing takes from every pane beside it, more from the roomier ones; shrinking gives to its row or column. A `note:` line says when it couldn't give the size asked.
         - `saltty move down --pane 5 --to 3` puts pane `%5` below pane `%3` (left, right, up, down), for example to stack logs under a server and keep the browser full height.
         - `saltty even` shares every row and column equally: a clean start before resizing.
+        - `saltty grid` rearranges every pane of the tab into a near-square grid.
 
         Each prints the new layout. A good one gives the pane the user works in the most room, and a browser the full height beside it. Rearrange panes you opened freely; move or shrink the user's only when asked.
 
