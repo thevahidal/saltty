@@ -641,8 +641,9 @@ final class WindowView: NSView {
         var isFolder: ObjCBool = false
         guard let path = Hints.resolve(text, in: pane.pwd),
               FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) else { return }
-        let url = URL(fileURLWithPath: path)
-        switch Hints.opener(for: path, line: line, isFolder: isFolder.boolValue) {
+        // What a link points at decides, and is what opens.
+        let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        switch Hints.opener(for: url.path, line: line, isFolder: isFolder.boolValue) {
         case .finder, .app: NSWorkspace.shared.open(url)
         case .reveal: NSWorkspace.shared.activateFileViewerSelecting([url])
         case .pane: show(url, from: pane)

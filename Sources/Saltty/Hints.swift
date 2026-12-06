@@ -91,14 +91,24 @@ enum Hints {
     // Read as source, though the browser pane can show them too.
     private static let source: Set<String> = ["json", "txt", "log"]
 
-    // What a picked path opens in.
+    // Binary documents and archives. Handing any other type to its app could run something.
+    private static let harmless: Set<String> = [
+        "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "pages", "numbers", "key",
+        "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "epub", "psd", "sketch", "mkv", "avi",
+    ]
+
+    // What a picked path, with its symlinks resolved, opens in.
     static func opener(for path: String, line: Int?, isFolder: Bool) -> Opener {
-        if isFolder { return .finder }
+        let values = try? URL(filePath: path).resourceValues(forKeys: [.isPackageKey, .isRegularFileKey, .isAliasFileKey])
+        let kind = (path as NSString).pathExtension.lowercased()
+        let other: Opener = harmless.contains(kind) ? .app : .reveal
+        // An app bundle is a folder that launches.
+        if isFolder { return values?.isPackage == true ? other : .finder }
         if line != nil { return .editor }
-        if OpenShim.shows(path), !source.contains((path as NSString).pathExtension.lowercased()) { return .pane }
-        if isText(path) { return .editor }
-        // Opening a program would run it.
-        return FileManager.default.isExecutableFile(atPath: path) ? .reveal : .app
+        // Reading a pipe can hang, and an alias opens whatever it points at.
+        guard values?.isRegularFile == true, values?.isAliasFile != true else { return .reveal }
+        if OpenShim.shows(path), !source.contains(kind) { return .pane }
+        return isText(path) ? .editor : other
     }
 
     // Text has no zero bytes near its start.

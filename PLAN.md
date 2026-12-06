@@ -88,7 +88,7 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 
 - Tap ⌘, `f` labels URLs, paths, `file:line` and git hashes across panes. ✓
 - Label opens, `⇧` + label copies. URLs open in the browser pane, hashes copy ✓
-- Text files and `file:line` open in a split running `$EDITOR +line file`, resolved from the pane's folder; images, PDFs, CSV, Markdown and the like open in the browser pane, other files in their app, folders in Finder ✓
+- Text files and `file:line` open in a split running `$EDITOR +line file`, resolved from the pane's folder; images, PDFs, CSV, Markdown and the like open in the browser pane, documents and archives in their app, anything else is shown in Finder ✓
 - Only visible rows are read (`Hints.swift`, `HintView.swift`). Labels sit over a target's first cells. A URL or path soft-wrapped onto the next row is only found up to the wrap.
 
 ## 9. Agent teammates as panes ✓
