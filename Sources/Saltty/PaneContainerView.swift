@@ -451,6 +451,16 @@ final class PaneContainerView: NSView {
         }
     }
 
+    func closeAll() {
+        for pane in tree.panes {
+            if let surface = (pane as? TerminalView)?.surface {
+                ghostty_surface_request_close(surface)
+            } else {
+                close(pane, confirm: false)
+            }
+        }
+    }
+
     func close(_ pane: NSView, confirm: Bool) {
         guard tree.panes.contains(where: { $0 === pane }) else { return }
         if confirm {
