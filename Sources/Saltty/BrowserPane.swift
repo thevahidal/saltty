@@ -111,7 +111,7 @@ final class BrowserTabStrip: NSView {
     var onNew: () -> Void = {}
     private var titles: [String] = []
     private var current = 0
-    private var tabs: [(title: NSButton, close: NSButton)] = []
+    private var tabs: [(pill: NSView, title: NSButton, close: NSButton)] = []
     private let add = BrowserTabStrip.button("plus")
 
     override init(frame: NSRect) {
@@ -139,13 +139,14 @@ final class BrowserTabStrip: NSView {
         guard titles != self.titles || current != self.current else { return }
         self.titles = titles
         self.current = current
-        tabs.forEach { $0.title.removeFromSuperview(); $0.close.removeFromSuperview() }
+        tabs.forEach { $0.pill.removeFromSuperview(); $0.title.removeFromSuperview(); $0.close.removeFromSuperview() }
         tabs = titles.enumerated().map { index, text in
             let title = NSButton(title: "", target: self, action: #selector(selectTab(_:)))
             title.isBordered = false
-            title.wantsLayer = true
-            title.layer?.cornerRadius = 4
-            title.layer?.backgroundColor = index == current ? Theme.raised.cgColor : nil
+            let pill = NSView()
+            pill.wantsLayer = true
+            pill.layer?.cornerRadius = 4
+            pill.layer?.backgroundColor = index == current ? Theme.raised.cgColor : nil
             title.attributedTitle = NSAttributedString(string: text, attributes: [
                 .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
                 .foregroundColor: index == current ? Theme.text : Theme.faint,
@@ -158,9 +159,10 @@ final class BrowserTabStrip: NSView {
             close.target = self
             close.action = #selector(closeTab(_:))
             close.tag = index
+            addSubview(pill)
             addSubview(title)
             addSubview(close)
-            return (title, close)
+            return (pill, title, close)
         }
         needsLayout = true
     }
@@ -173,6 +175,7 @@ final class BrowserTabStrip: NSView {
             // Crowded tabs keep ✕ on the current one only.
             tab.close.isHidden = width < 60 && index != current
             let close: CGFloat = tab.close.isHidden ? 0 : 18
+            tab.pill.frame = NSRect(x: x, y: 3, width: max(0, width - 2), height: bounds.height - 6)
             tab.title.frame = NSRect(x: x, y: 3, width: max(0, width - close - 2), height: bounds.height - 6)
             tab.close.frame = NSRect(x: tab.title.frame.maxX, y: 3, width: close, height: bounds.height - 6)
             x += width
