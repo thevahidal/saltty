@@ -176,3 +176,26 @@ private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect
     let widths = tree.sizing(t, .horizontal, to: 900, in: wide, gap: 1, minSize: 240)?.frames(in: wide, gap: 1).map { $0.1.width.rounded() }
     #expect(widths == [900, 240, 259, 500])
 }
+
+@Test func presetLayoutsShareTheSpace() {
+    let panes = (0..<5).map { _ in Pane() }
+    let tree = panes.dropFirst().reduce(SplitTree.leaf(panes[0])) { $0.splitting($0.panes.last!, .right, with: $1) }
+    let rect = CGRect(x: 0, y: 0, width: 302, height: 201)
+    let sizes = { (layout: PaneLayout) in
+        tree.arranged(layout, main: panes[2], in: rect, gap: 1).frames(in: rect, gap: 1)
+            .map { [Int($0.1.width.rounded()), Int($0.1.height.rounded())] }
+    }
+    #expect(sizes(.columns) == Array(repeating: [60, 201], count: 5))
+    #expect(sizes(.rows) == Array(repeating: [302, 39], count: 5))
+    #expect(sizes(.grid) == [[100, 100], [100, 100], [100, 100], [151, 100], [151, 100]])
+    let main = tree.arranged(.main, main: panes[2], in: rect, gap: 1)
+    #expect(main.panes.first === panes[2])
+    #expect(sizes(.main) == [[181, 201], [120, 50], [120, 50], [120, 50], [120, 50]])
+}
+
+@Test func presetLayoutsLeaveALonePaneAlone() {
+    let pane = Pane()
+    for layout in [PaneLayout.even, .grid, .columns, .rows, .main] {
+        #expect(SplitTree.leaf(pane).arranged(layout, main: pane, in: area, gap: 1).panes.count == 1)
+    }
+}

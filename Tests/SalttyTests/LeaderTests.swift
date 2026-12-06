@@ -85,3 +85,17 @@ import Testing
         #expect(leader.waiting == .none)
     }
 }
+
+@Test func eThenALetterPicksALayoutOnce() {
+    for (key, expected) in [("e", PaneLayout.even), ("g", .grid), ("c", .columns), ("r", .rows), ("m", .main)] {
+        var leader = LeaderController()
+        leader.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
+        leader.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
+        _ = leader.key("e", cmdOnly: false)
+        guard case .perform(.layout(let layout)) = leader.key(key, cmdOnly: false) else { Issue.record("\(key) did nothing"); return }
+        #expect(layout == expected)
+        #expect(leader.waiting == .none)
+    }
+    var held = LeaderController()
+    guard case .pass = held.key("e", cmdOnly: true) else { Issue.record("held ⌘e should pass"); return }
+}

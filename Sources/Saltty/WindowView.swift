@@ -420,6 +420,7 @@ final class WindowView: NSView {
                 if all.indices.contains(number - 1) { self.move(tab, to: all[number - 1]) }
             }
         case .goToPane(let number): panes.focus(number: number)
+        case .layout(let layout): panes.apply(layout)
         case .close: panes.closeFocused()
         case .newTab: addTab(parent: (panes.focused ?? panes.mainPane).surface)
         case .newWindow:
@@ -459,6 +460,7 @@ final class WindowView: NSView {
         case .resize: "RESIZE"
         case .move: "MOVE"
         case .go: "GO"
+        case .layout: "LAYOUT"
         }
     }
 
@@ -615,6 +617,7 @@ final class WindowView: NSView {
         case .resize: ("⌘ r", "resize")
         case .move: ("⌘ m", "move tab")
         case .go: ("⌘ g", "go to pane")
+        case .layout: ("⌘ e", "layout")
         }
         whichKey.show(key: key, title: title, hints: LeaderController.hints(for: leader.waiting))
         whichKey.isHidden = false

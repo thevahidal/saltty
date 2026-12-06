@@ -31,6 +31,10 @@ enum Direction {
     var isForward: Bool { self == .right || self == .down }
 }
 
+enum PaneLayout {
+    case even, grid, columns, rows, main
+}
+
 indirect enum SplitTree<Pane: AnyObject> {
     case leaf(Pane)
     // The ratio is the first child's share of the space.
@@ -163,6 +167,40 @@ indirect enum SplitTree<Pane: AnyObject> {
         let size = total / CGFloat(parts.count)
         var rest = parts.map { ($0.tree.evened(in: $0.rect, gap: gap), size) }[...]
         return rebuilt(axis, gap, &rest).tree
+    }
+
+    // The same panes in a preset layout. `main` is the large one in `.main`, by default the first.
+    func arranged(_ layout: PaneLayout, main: Pane?, in rect: CGRect, gap: CGFloat) -> SplitTree {
+        let panes = panes
+        let leaves = panes.map { SplitTree.leaf($0) }
+        let tree: SplitTree
+        switch layout {
+        case .even: tree = self
+        case .columns: tree = Self.chain(.horizontal, leaves)
+        case .rows: tree = Self.chain(.vertical, leaves)
+        case .grid:
+            let columns = Int(Double(panes.count).squareRoot().rounded(.up))
+            let count = (panes.count + columns - 1) / columns
+            var rest = leaves[...]
+            // Spreads the panes over the rows, the upper ones taking any extra.
+            tree = Self.chain(.vertical, (0..<count).map { row in
+                let size = (rest.count + count - row - 1) / (count - row)
+                defer { rest = rest.dropFirst(size) }
+                return Self.chain(.horizontal, Array(rest.prefix(size)))
+            })
+        case .main:
+            let big = panes.first { $0 === main } ?? panes[0]
+            let others = panes.filter { $0 !== big }.map { SplitTree.leaf($0) }
+            guard !others.isEmpty else { return self }
+            let (_, side) = Self.slots(.horizontal, 0.6, rect, gap)
+            return .split(.horizontal, 0.6, .leaf(big), Self.chain(.vertical, others).evened(in: side, gap: gap))
+        }
+        return tree.evened(in: rect, gap: gap)
+    }
+
+    // One row or column of `parts`; `evened` gives them their sizes.
+    private static func chain(_ axis: Axis, _ parts: [SplitTree]) -> SplitTree {
+        parts.dropFirst().isEmpty ? parts[0] : .split(axis, 0.5, parts[0], chain(axis, Array(parts.dropFirst())))
     }
 
     // Gives `target` the width or height `size`. Growing takes from every pane beside it, in proportion to

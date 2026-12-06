@@ -16,6 +16,7 @@ enum LeaderAction {
     case copyMode
     case hints
     case pinTab
+    case layout(PaneLayout)
     case nextWaiting
     case jumpBack
     case worktrees
@@ -23,7 +24,7 @@ enum LeaderAction {
 
 // saltty's keys: hold ⌘ and type, or tap ⌘ alone and then type. Same letters both ways.
 struct LeaderController {
-    enum Waiting { case none, leader, split, resize, move, go }
+    enum Waiting { case none, leader, split, resize, move, go, layout }
     enum KeyResult { case pass, eat, perform(LeaderAction) }
     // An action starting with "+" opens more keys.
     struct Hint { let key: String, action: String }
@@ -82,6 +83,9 @@ struct LeaderController {
         case .go:
             waiting = .none
             return Int(key).map { .perform(.goToPane($0)) } ?? .eat
+        case .layout:
+            waiting = .none
+            return Self.layout(key).map { .perform(.layout($0)) } ?? .eat
         case .leader:
             // Any key ends the leader, so unknown keys cancel.
             waiting = .none
@@ -102,6 +106,7 @@ struct LeaderController {
         case "g": waiting = .go
         case "r" where !held: waiting = .resize
         case "m" where !held: waiting = .move
+        case "e" where !held: waiting = .layout
         case "w": return .perform(.close)
         case "t": return .perform(.newTab)
         case "[": return .perform(.copyMode)
@@ -139,6 +144,7 @@ struct LeaderController {
             Hint(key: "r", action: "+resize pane"),
             Hint(key: "g", action: "+go to pane"),
             Hint(key: "m", action: "+move tab"),
+            Hint(key: "e", action: "+layout"),
         ]
         case .split: [
             Hint(key: "h", action: "split left"),
@@ -159,6 +165,24 @@ struct LeaderController {
             Hint(key: "n", action: "to new window"),
         ]
         case .go: [Hint(key: "1–9", action: "go to pane")]
+        case .layout: [
+            Hint(key: "e", action: "even out"),
+            Hint(key: "g", action: "grid"),
+            Hint(key: "c", action: "columns"),
+            Hint(key: "r", action: "rows"),
+            Hint(key: "m", action: "main + stack"),
+        ]
+        }
+    }
+
+    private static func layout(_ key: String) -> PaneLayout? {
+        switch key {
+        case "e": .even
+        case "g": .grid
+        case "c": .columns
+        case "r": .rows
+        case "m": .main
+        default: nil
         }
     }
 
