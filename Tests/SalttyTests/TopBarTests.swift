@@ -62,3 +62,12 @@ import Testing
     #expect(dropped == 1)
     #expect(!second.isHidden)
 }
+
+@MainActor @Test func paneDroppedOnTheBarPicksATabOrANewOne() throws {
+    let (bar, window) = threeTabs()
+    let second = try tab(2, of: bar)
+    let screen = { (x: CGFloat, y: CGFloat) in window.convertPoint(toScreen: NSPoint(x: x, y: y)) }
+    #expect(bar.spot(at: screen(second.frame.midX, 18)) == .tab(1))
+    #expect(bar.spot(at: screen(550, 18)) == .newTab)
+    #expect(bar.spot(at: screen(550, -50)) == nil)
+}

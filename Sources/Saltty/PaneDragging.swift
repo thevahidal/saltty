@@ -2,23 +2,96 @@ import AppKit
 
 // Where a pane dragged by its header can go.
 extension WindowView {
+    private enum PaneTarget {
+        // Beside or in place of a pane that's on screen.
+        case pane(PaneContainerView, PaneContainerView.DropTarget)
+        // Into a tab picked in a bar.
+        case join(PaneContainerView)
+        case newTab(WindowView)
+        case newWindow
+    }
+
     func dragPane(_ header: PaneHeaderView, in tab: PaneContainerView, _ drag: PaneDrag) {
         draggedHeader = header
-        tab.highlight(nil)
+        Self.clearPaneMarks()
         switch drag {
         case .moved(let point):
-            tab.highlight(target(for: header.pane, in: tab, at: point))
+            switch target(for: header.pane, from: tab, at: point) {
+            case .pane(let other, let drop): other.highlight(drop)
+            case .join(let other):
+                for view in Self.all { view.bar.mark(view.tabs.firstIndex { $0 === other }.map { .tab($0) }) }
+            case .newTab(let view): view.bar.mark(.newTab)
+            case .newWindow, nil: break
+            }
             DragPreview.show(header.title, at: point)
         case .dropped(let point):
             DragPreview.hide()
-            if let target = target(for: header.pane, in: tab, at: point) { tab.drop(header.pane, on: target) }
+            guard let target = target(for: header.pane, from: tab, at: point) else { break }
+            let pane = header.pane
+            // After the mouse event finishes: this removes the header it came from.
+            DispatchQueue.main.async { [weak self, weak tab] in
+                guard let self, let tab else { return }
+                self.move(pane, from: tab, to: target, at: point)
+            }
         case .cancelled:
             DragPreview.hide()
         }
     }
 
-    private func target(for pane: NSView, in tab: PaneContainerView, at point: NSPoint) -> PaneContainerView.DropTarget? {
-        guard let window, window.frame.contains(point), !tab.isHidden else { return nil }
-        return tab.dropTarget(for: pane, at: window.convertPoint(fromScreen: point))
+    private static func clearPaneMarks() {
+        for view in all {
+            view.bar.mark(nil)
+            view.tabs.forEach { $0.highlight(nil) }
+        }
+    }
+
+    // nil where a drop would do nothing.
+    private func target(for pane: NSView, from tab: PaneContainerView, at point: NSPoint) -> PaneTarget? {
+        let number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: DragPreview.windowNumber)
+        guard let view = Self.all.first(where: { $0.window?.windowNumber == number }), let window = view.window else {
+            return .newWindow
+        }
+        if let spot = view.bar.spot(at: point) {
+            guard case .tab(let index) = spot else { return .newTab(view) }
+            return view.tabs[index] === tab ? nil : .join(view.tabs[index])
+        }
+        let shown = view.panes
+        return shown.dropTarget(for: pane, at: window.convertPoint(fromScreen: point)).map { .pane(shown, $0) }
+    }
+
+    private func move(_ pane: NSView, from tab: PaneContainerView, to target: PaneTarget, at point: NSPoint) {
+        // It may have closed since it was let go.
+        guard tab.allPanes.contains(where: { $0 === pane }) else { return }
+        let cwd = tab.mainPane.pwd
+        let destination: PaneContainerView
+        switch target {
+        case .pane(let other, let drop):
+            guard other.allPanes.contains(where: { $0 === drop.pane }) else { return }
+            if other === tab { return tab.drop(pane, on: drop) }
+            guard case .side(let direction) = drop.zone else { return }
+            tab.detach(pane)
+            other.adopt(pane, beside: drop.pane, direction)
+            destination = other
+        case .join(let other):
+            guard let last = other.allPanes.last else { return }
+            tab.detach(pane)
+            other.adopt(pane, beside: last, .right)
+            destination = other
+        case .newTab(let view):
+            guard !view.tabs.isEmpty else { return }
+            tab.detach(pane)
+            destination = PaneContainerView(app: app, pane: pane, cwd: cwd)
+            view.insert(destination, at: view.tabs.count)
+        case .newWindow:
+            tab.detach(pane)
+            let view = Self.open(app: app, beside: window)
+            view.window?.setFrameTopLeftPoint(NSPoint(x: point.x - 120, y: point.y + 18))
+            destination = PaneContainerView(app: app, pane: pane, cwd: cwd)
+            view.insert(destination, at: 0)
+            view.present()
+        }
+        Self.reveal(destination)
+        destination.focus(pane)
+        Self.all.forEach { $0.refreshBar() }
     }
 }
