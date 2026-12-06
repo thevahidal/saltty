@@ -109,7 +109,7 @@ Tap ⌘, `f`: every URL, path, `file:line` and git hash in the tab's panes gets 
 
 | Key | Does |
 |---|---|
-| label | open: a URL in the browser, a folder in Finder, a file or `file:line` in `$EDITOR` in a split; a git hash is copied |
+| label | open: a URL, image, PDF, HTML, media, CSV or Markdown file in the browser pane; text, code and any `file:line` in `$EDITOR` in a split; a folder in Finder; other files in their app (a program is only shown in Finder); a git hash is copied. With `open-in-pane = false`, or no room for a pane, what the pane would show opens in its default app |
 | `⇧` + label | copy |
 | `esc` | cancel |
 

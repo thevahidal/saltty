@@ -107,3 +107,25 @@ private func texts(_ line: String) -> [String] { Hints.find(in: [line]).map(\.te
     #expect(Hints.editCommand(path: "/r/A.swift", line: 42) == "${EDITOR:-nvim} +42 '/r/A.swift'")
     #expect(Hints.editCommand(path: "/r/it's", line: nil) == #"${EDITOR:-nvim} '/r/it'\''s'"#)
 }
+
+@Test func pickedPathsOpenWhereTheyCanBeRead() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    func file(_ name: String, _ data: Data, mode: Int = 0o644) throws -> String {
+        let path = folder.appending(path: name).path
+        #expect(FileManager.default.createFile(atPath: path, contents: data, attributes: [.posixPermissions: mode]))
+        return path
+    }
+    let text = Data("let a = 1\n".utf8), binary = Data([0x50, 0x4B, 0, 0])
+    let open = { (path: String, line: Int?) in Hints.opener(for: path, line: line, isFolder: false) }
+    #expect(open(try file("shot.PNG", binary), nil) == .pane)
+    #expect(open(try file("table.csv", text), nil) == .pane)
+    #expect(open(try file("table2.csv", text), 3) == .editor)
+    #expect(open(try file("main.ts", text), nil) == .editor)
+    #expect(open(try file("data.json", text), nil) == .editor)
+    #expect(open(try file("run.sh", text, mode: 0o755), nil) == .editor)
+    #expect(open(try file("report.docx", binary), nil) == .app)
+    #expect(open(try file("tool", binary, mode: 0o755), nil) == .reveal)
+    #expect(Hints.opener(for: folder.path, line: nil, isFolder: true) == .finder)
+}
