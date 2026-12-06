@@ -124,3 +124,18 @@ private func page(_ title: String, _ body: String = "") throws -> URL {
     try await settled()
     #expect(view.url?.lastPathComponent == one.lastPathComponent)
 }
+
+@MainActor @Test func paintToolsFloatOverThePageAndClose() throws {
+    let pane = BrowserPane(url: URL(string: "about:blank")!)
+    pane.page.layoutSubtreeIfNeeded()
+    let bar = try #require(pane.page.subviews.compactMap { $0 as? AnnotateBar }.first)
+    #expect(pane.page.webView.frame == pane.page.bounds)
+    #expect(!bar.isHidden && pane.page.bounds.contains(bar.frame))
+    pane.showsTools = false
+    #expect(bar.isHidden)
+    // A tab opened while they're closed has them closed too.
+    let other = pane.open(URL(string: "about:blank")!)
+    #expect(other.subviews.compactMap { $0 as? AnnotateBar }.first?.isHidden == true)
+    pane.showsTools = true
+    #expect(!bar.isHidden)
+}

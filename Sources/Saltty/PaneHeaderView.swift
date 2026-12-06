@@ -32,6 +32,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     private let forward = PaneHeaderView.button("chevron.right")
     private let reload = PaneHeaderView.button("arrow.clockwise")
     private let address = NSTextField()
+    private let toolsToggle = PaneHeaderView.button("pencil.and.outline")
     private let progress = NSView()
     private let focusLine = NSView()
     private var tabs: BrowserPane? { pane as? BrowserPane }
@@ -65,6 +66,9 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         forward.action = #selector(goForward)
         reload.target = self
         reload.action = #selector(reloadOrStop)
+        toolsToggle.target = self
+        toolsToggle.action = #selector(toggleTools)
+        toolsToggle.toolTip = "Paint tools"
         for view in [progress, focusLine] {
             view.wantsLayer = true
             view.layer?.backgroundColor = Theme.accent.cgColor
@@ -73,7 +77,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         strip.onClose = { [weak self] in self?.tabs?.close($0) }
         strip.onNew = { [weak self] in self?.newTab() }
         let views: [NSView] = pane is BrowserPane
-            ? [strip, number, back, forward, reload, address]
+            ? [strip, number, back, forward, reload, address, toolsToggle]
             : [number, dot, name, cwd, branchIcon, branch]
         (views + [progress, focusLine]).forEach(addSubview)
     }
@@ -155,6 +159,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
                 window?.makeFirstResponder(browser.webView)
             }
             shownPage = browser
+            toolsToggle.contentTintColor = tabs.showsTools ? Theme.selected : Theme.muted
             // Leave what's being typed alone.
             if address.currentEditor() == nil { address.stringValue = shownAddress }
             progress.isHidden = !loading
@@ -178,7 +183,8 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
                 button.frame = NSRect(x: x, y: top + 2, width: 20, height: h - 4)
                 x += 22
             }
-            address.frame = NSRect(x: x + 4, y: top + 3, width: max(0, bounds.width - x - 14), height: h - 6)
+            toolsToggle.frame = NSRect(x: bounds.width - 28, y: top + 2, width: 20, height: h - 4)
+            address.frame = NSRect(x: x + 4, y: top + 3, width: max(0, toolsToggle.frame.minX - x - 10), height: h - 6)
         } else {
             dot.frame = NSRect(x: x, y: (h - 6) / 2, width: 6, height: 6)
             x = dot.frame.maxX + 8
@@ -214,6 +220,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         window?.makeFirstResponder(address)
     }
 
+    @objc private func toggleTools() { tabs?.showsTools.toggle() }
     @objc private func goBack() { browser?.webView.goBack() }
     @objc private func goForward() { browser?.webView.goForward() }
     @objc private func reloadOrStop() { browser?.reloadOrStop() }

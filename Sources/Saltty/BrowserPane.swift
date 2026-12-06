@@ -7,6 +7,13 @@ final class BrowserPane: NSView {
     private(set) var pages: [BrowserView] = []
     private(set) var current = 0
     var page: BrowserView { pages[current] }
+    // Whether the paint toolbar floats over the pages.
+    var showsTools = true {
+        didSet {
+            pages.forEach { $0.showTools(showsTools) }
+            changed()
+        }
+    }
 
     init(urls: [URL], current: Int = 0) {
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
@@ -29,6 +36,7 @@ final class BrowserPane: NSView {
         page.frame = bounds
         page.autoresizingMask = [.width, .height]
         addSubview(page)
+        page.showTools(showsTools)
         pages.append(page)
         select(pages.count - 1)
         return page

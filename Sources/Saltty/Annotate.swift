@@ -199,7 +199,7 @@ final class MarkupView: NSView, NSTextFieldDelegate {
     }
 }
 
-// The toolbar under a browser page. Controls show only once they have something to act on.
+// The toolbar floating over a browser page. Controls show only once they have something to act on.
 final class AnnotateBar: NSView {
     private let markup: MarkupView
     private var tools: [(MarkupTool, NSButton)] = []
