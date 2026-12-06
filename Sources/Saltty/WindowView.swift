@@ -843,6 +843,7 @@ final class TopBar: NSView {
     }
 
     private func endDrag() {
+        window?.isMovable = true
         drag?.tab.layer?.zPosition = 0
         drag = nil
         onSettle()
