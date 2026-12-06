@@ -424,7 +424,7 @@ final class WindowView: NSView {
             }
             if event.isARepeat, swallowed.contains(event.keyCode) { return nil }
             if mods == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "w" {
-                run(.close)
+                panes.closeAll()
                 swallowed.insert(event.keyCode)
                 return nil
             }

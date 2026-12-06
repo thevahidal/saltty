@@ -451,6 +451,19 @@ final class PaneContainerView: NSView {
         }
     }
 
+    func closeAll() {
+        let busy = tree.panes.contains { ($0 as? TerminalView)?.surface.map(ghostty_surface_needs_confirm_quit) ?? false }
+        if busy {
+            let alert = NSAlert()
+            alert.messageText = "Close tab?"
+            alert.informativeText = "A process is still running in this tab."
+            alert.addButton(withTitle: "Close")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        tree.panes.forEach { close($0, confirm: false) }
+    }
+
     func close(_ pane: NSView, confirm: Bool) {
         guard tree.panes.contains(where: { $0 === pane }) else { return }
         if confirm {
