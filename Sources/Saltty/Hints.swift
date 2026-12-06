@@ -86,6 +86,29 @@ enum Hints {
         return ((cwd as NSString).appendingPathComponent(path) as NSString).standardizingPath
     }
 
+    enum Opener: Equatable { case finder, editor, pane, app, reveal }
+
+    // Read as source, though the browser pane can show them too.
+    private static let source: Set<String> = ["json", "txt", "log"]
+
+    // What a picked path opens in.
+    static func opener(for path: String, line: Int?, isFolder: Bool) -> Opener {
+        if isFolder { return .finder }
+        if line != nil { return .editor }
+        if OpenShim.shows(path), !source.contains((path as NSString).pathExtension.lowercased()) { return .pane }
+        if isText(path) { return .editor }
+        // Opening a program would run it.
+        return FileManager.default.isExecutableFile(atPath: path) ? .reveal : .app
+    }
+
+    // Text has no zero bytes near its start.
+    private static func isText(_ path: String) -> Bool {
+        guard let file = FileHandle(forReadingAtPath: path) else { return false }
+        defer { try? file.close() }
+        guard let start = try? file.read(upToCount: 8192) else { return true }
+        return !start.contains(0)
+    }
+
     // Typed into a shell, so `$EDITOR` comes from the user's shell config.
     static func editCommand(path: String, line: Int?) -> String {
         (["${EDITOR:-nvim}"] + [line.map { "+\($0)" }].compactMap { $0 } + [shellQuote(path)]).joined(separator: " ")

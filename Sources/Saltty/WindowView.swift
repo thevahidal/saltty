@@ -618,22 +618,35 @@ final class WindowView: NSView {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(target.text, forType: .string)
             } else if target.kind == .url, let url = URL(string: target.text) {
-                NSWorkspace.shared.open(url)
+                show(url, from: pane)
             } else if case .path(let line) = target.kind {
                 open(target.text, line: line, from: pane)
             }
         }
     }
 
-    // A folder opens in Finder, a file in the editor in a split beside the pane it was found in.
+    // In the tab's browser pane, as a new browser tab; in the default app if it's off or there's no room.
+    private func show(_ url: URL, from pane: TerminalView) {
+        let reuse = panes.allPanes.contains { $0 is BrowserPane }
+        let spot = reuse ? nil : panes.roomiestSplit(for: pane)
+        guard settings.openInPane, reuse || spot != nil else {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        panes.openBrowser(url, beside: spot?.pane ?? pane, split: spot?.direction, newTab: true)
+    }
+
+    // A file the editor opens goes in a split beside the pane it was found in.
     private func open(_ text: String, line: Int?, from pane: TerminalView) {
         var isFolder: ObjCBool = false
         guard let path = Hints.resolve(text, in: pane.pwd),
               FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) else { return }
-        if isFolder.boolValue {
-            NSWorkspace.shared.open(URL(fileURLWithPath: path))
-        } else {
-            panes.split(pane, .right, cwd: pane.pwd, command: Hints.editCommand(path: path, line: line))
+        let url = URL(fileURLWithPath: path)
+        switch Hints.opener(for: path, line: line, isFolder: isFolder.boolValue) {
+        case .finder, .app: NSWorkspace.shared.open(url)
+        case .reveal: NSWorkspace.shared.activateFileViewerSelecting([url])
+        case .pane: show(url, from: pane)
+        case .editor: panes.split(pane, .right, cwd: pane.pwd, command: Hints.editCommand(path: path, line: line))
         }
     }
 
