@@ -964,6 +964,7 @@ final class TabView: NSView {
     var onPress: (NSEvent) -> Void = { _ in }
     var onDrag: (NSEvent) -> Void = { _ in }
     var onRelease: (NSEvent) -> Void = { _ in }
+    private weak var pressedWindow: NSWindow?
 
     init(id: Int) {
         self.id = id
@@ -992,12 +993,13 @@ final class TabView: NSView {
 
     override func mouseDragged(with event: NSEvent) { onDrag(event) }
     override func mouseUp(with event: NSEvent) {
-        window?.isMovable = true
+        pressedWindow?.isMovable = true
         onRelease(event)
     }
 
     override func mouseDown(with event: NSEvent) {
         // The title bar drags the window whatever mouseDownCanMoveWindow says.
+        pressedWindow = window
         window?.isMovable = false
         if event.clickCount == 2 { return onDoubleClick() }
         onClick()
