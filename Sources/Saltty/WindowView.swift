@@ -633,7 +633,7 @@ final class WindowView: NSView {
             NSWorkspace.shared.open(url)
             return
         }
-        panes.openBrowser(url, beside: spot?.pane ?? pane, split: spot?.direction, newTab: true)
+        panes.openBrowser(url, beside: spot?.pane ?? pane, split: spot?.direction)
     }
 
     // A file the editor opens goes in a split beside the pane it was found in.

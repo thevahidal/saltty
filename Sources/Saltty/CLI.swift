@@ -18,8 +18,9 @@ enum CLI {
           panes                       this tab's panes: id, kind, name, place, size, cwd or url
           worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status
           browser open <url|file> [--split left|right|up|down|auto] [--pane N]
-                                      load in the tab's browser pane, or with --split a new one beside pane N
-                      [--new-tab]     keep the current page and open in a new tab
+                                      add a tab to the browser pane (pane N's, else the focused one, else the
+                                      first), or with --split a new pane beside pane N
+                      [--replace]     load into the current tab instead of adding one
           browser tabs                browser switch <n>      browser close [n]
           browser back                browser forward
           browser snapshot            the page as text, with refs for click and fill
@@ -94,7 +95,8 @@ enum CLI {
                 request.args["to"] = value
             case "--focus": request.args["focus"] = "1"
             case "--enter": request.args["enter"] = "1"
-            case "--new-tab": request.args["newTab"] = "1"
+            case "--new-tab": break
+            case "--replace": request.args["replace"] = "1"
             case "--split":
                 guard let value = rest.popFirst() else { throw ParseError(description: "--split needs a direction") }
                 request.args["split"] = value
