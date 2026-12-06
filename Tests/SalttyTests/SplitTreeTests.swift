@@ -232,3 +232,14 @@ private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect
     #expect(Dictionary(grouping: frames, by: { $0.1.minY }).values.allSatisfy { (4...5).contains($0.count) })
     #expect(frames.allSatisfy { $0.1.width > 10 && $0.1.height > 10 })
 }
+
+@Test func mainLayoutGridsTheSidePanesWhenThereAreMany() {
+    let panes = (0..<17).map { _ in Pane() }
+    var tree = SplitTree.leaf(panes[0])
+    for pane in panes.dropFirst() { tree = tree.splitting(panes[0], .down, with: pane) }
+    let frames = tree.arranged(.main, main: nil, in: area, gap: 1).frames(in: area, gap: 1)
+    let side = frames.dropFirst()
+    #expect(side.count == 16)
+    #expect(Set(side.map(\.1.minX)).count == 4)
+    #expect(Set(side.map(\.1.minY)).count == 4)
+}
