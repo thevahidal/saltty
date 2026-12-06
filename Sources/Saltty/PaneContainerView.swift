@@ -248,6 +248,7 @@ final class PaneContainerView: NSView {
     // Takes `pane` out without ending it. A tab left with no terminal gets a new one in its place.
     func detach(_ pane: NSView) {
         let cwd = (pane as? TerminalView)?.pwd ?? mainPane.pwd
+        let wasFocused = focusedPane === pane
         copyMode = nil
         hintViews = []
         if lastFocused === pane { lastFocused = nil }
@@ -256,13 +257,14 @@ final class PaneContainerView: NSView {
             tree = rest
         } else {
             let terminal = TerminalView(app: app, cwd: cwd)
-            addSubview(terminal)
+            addSubview(terminal, positioned: .below, relativeTo: dividers.first)
             tree = tree.swapping(pane, terminal)
         }
         pane.removeFromSuperview()
         pane.alphaValue = 1
         needsLayout = true
         layoutSubtreeIfNeeded()
+        if wasFocused { restoreFocus() }
     }
 
     func adopt(_ pane: NSView, beside target: NSView, _ direction: Direction) {

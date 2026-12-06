@@ -102,7 +102,11 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         return [number, dot, name, cwd, branchIcon, branch].contains { $0 === hit } ? self : hit
     }
 
-    override func mouseDown(with event: NSEvent) { pressedAt = event.locationInWindow }
+    override func mouseDown(with event: NSEvent) {
+        // A dialog can eat the mouse up of an earlier drag.
+        cancelDrag()
+        pressedAt = event.locationInWindow
+    }
 
     override func mouseDragged(with event: NSEvent) {
         let point = event.locationInWindow
@@ -128,10 +132,10 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         return was
     }
 
-    // The pane closed or left while being dragged.
-    override func viewWillMove(toSuperview newSuperview: NSView?) {
-        if newSuperview == nil { cancelDrag() }
-        super.viewWillMove(toSuperview: newSuperview)
+    // The pane, its tab or its window went away mid-drag.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow !== window { cancelDrag() }
+        super.viewWillMove(toWindow: newWindow)
     }
 
     func update(index: Int, focused: Bool) {

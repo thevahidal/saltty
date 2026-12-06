@@ -445,6 +445,9 @@ final class WindowView: NSView {
     }
 
     private func run(_ action: LeaderAction) {
+        // A key can close or move what's being dragged, or put up a dialog.
+        _ = bar.cancelDrag()
+        draggedHeader?.cancelDrag()
         // Any saltty key leaves copy mode and hints first.
         panes.copyMode = nil
         if hintMode != nil { endHints() }
@@ -729,6 +732,8 @@ final class TopBar: NSView {
         spotMark.layer?.borderWidth = 1
         spotMark.layer?.cornerRadius = 6
         spotMark.isHidden = true
+        // Above the tabs, which are added later.
+        spotMark.layer?.zPosition = 2
         addSubview(spotMark)
         branch.lineBreakMode = .byTruncatingTail
         addSubview(branchIcon)
