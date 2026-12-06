@@ -39,6 +39,7 @@ final class WindowView: NSView {
             self?.pressed = self?.panes
         }
         bar.onRename = { [weak self] index in self?.rename(index) }
+        bar.onNew = { [weak self] in self?.run(.newTab) }
         bar.onMove = { [weak self] index in self?.moveTab(to: index) }
         // After the mouse event finishes: this can close the window.
         bar.onDrop = { [weak self] point in DispatchQueue.main.async { self?.drop(at: point) } }
@@ -626,12 +627,14 @@ final class WindowView: NSView {
 final class TopBar: NSView {
     private var tabs: [TabView] = []
     private var current = 0
+    private let add = BarButton()
     private let branchIcon = NSImageView()
     private let branch = NSTextField.mono("")
     private let line = NSView()
     var leftInset: CGFloat = 78 { didSet { needsLayout = true } }
     var onSelect: (Int) -> Void = { _ in }
     var onRename: (Int) -> Void = { _ in }
+    var onNew: () -> Void = {}
     // Where the current tab was dragged to.
     var onMove: (Int) -> Void = { _ in }
     // The current tab was let go away from the bar, at this point on screen.
@@ -645,6 +648,14 @@ final class TopBar: NSView {
         branchIcon.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: "git branch")?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .regular))
         branchIcon.contentTintColor = Theme.muted
+        add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "New tab")
+        add.isBordered = false
+        add.imagePosition = .imageOnly
+        add.contentTintColor = Theme.muted
+        add.toolTip = "New tab (⌘t)"
+        add.target = self
+        add.action = #selector(newTab)
+        addSubview(add)
         branch.lineBreakMode = .byTruncatingTail
         addSubview(branchIcon)
         addSubview(branch)
@@ -657,6 +668,8 @@ final class TopBar: NSView {
     required init?(coder: NSCoder) { fatalError("not supported") }
 
     override var isFlipped: Bool { true }
+
+    @objc private func newTab() { onNew() }
 
     // This bar covers the real title bar, so do its double-click here.
     override func mouseDown(with event: NSEvent) {
@@ -729,6 +742,8 @@ final class TopBar: NSView {
             tab.frame = NSRect(x: x, y: (height - size.height) / 2, width: size.width, height: size.height)
             x = tab.frame.maxX + 2
         }
+        add.frame = NSRect(x: x + 2, y: (height - 26) / 2, width: 26, height: 26)
+        x = add.frame.maxX
 
         branch.sizeToFit()
         let branchWidth = max(0, min(branch.frame.width, bounds.width - x - 40))
@@ -743,6 +758,11 @@ final class TopBar: NSView {
         )
         line.frame = NSRect(x: 0, y: height - 1, width: bounds.width, height: 1)
     }
+}
+
+// A button in the title bar that doesn't drag the window.
+private final class BarButton: NSButton {
+    override var mouseDownCanMoveWindow: Bool { false }
 }
 
 // One tab: its number and name. Click switches, double-click renames, drag reorders or moves it to a window.
