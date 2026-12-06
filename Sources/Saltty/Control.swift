@@ -28,7 +28,6 @@ func nextWaiting(in statuses: [PaneStatus?], after index: Int) -> Int? {
 }
 
 extension WindowView {
-    private static let noRoom = "no room for another pane; close one or give a direction"
 
     func pane(id: Int) -> (tab: PaneContainerView, pane: TerminalView)? {
         anyPane(id: id).flatMap { tab, pane in (pane as? TerminalView).map { (tab, $0) } }
@@ -57,15 +56,14 @@ extension WindowView {
             guard let url = args["url"].flatMap(URL.init(string:)) else { return reply(.failure("not a URL")) }
             // The tab's first browser pane is placed like `--split auto`.
             let split = args["split"] ?? (tab.allPanes.contains { $0 is BrowserPane } ? nil : "auto")
-            var spot: (pane: NSView, direction: Direction)?
+            var spot: (pane: NSView, direction: Direction, crowded: Bool)?
             if let split {
                 spot = self.spot(split, for: target, in: tab)
-                guard spot != nil else {
-                    return reply(.failure(split == "auto" ? Self.noRoom : "split must be left, right, up, down or auto"))
-                }
+                guard spot != nil else { return reply(.failure("split must be left, right, up, down or auto")) }
             }
             let reuse = target as? BrowserPane ?? tab.focusedPane as? BrowserPane
             let browser = tab.openBrowser(url, beside: spot?.pane ?? target, split: spot?.direction, in: reuse, replace: args["replace"] != nil)
+            if spot?.crowded == true { tab.apply(.grid) }
             let page = browser.page
             return page.whenLoaded { reply(Response(ok: true, pane: browser.id, text: "%\(browser.id) \(page.url?.absoluteString ?? url.absoluteString)")) }
         }
@@ -94,18 +92,15 @@ extension WindowView {
             if !visible { notify(title: args["title"] ?? "", body: args["body"] ?? "") }
             return .success
         case "split":
-            // `fallback` is the direction to take when `auto` finds no room.
-            let roomy = spot(args["direction"], for: pane, in: tab)
-            guard let spot = roomy ?? spot(args["fallback"], for: pane, in: tab) else {
-                return .failure(args["direction"] == "auto" ? Self.noRoom : "direction must be left, right, up, down or auto")
+            guard let spot = spot(args["direction"], for: pane, in: tab, fallback: args["fallback"]) else {
+                return .failure("direction must be left, right, up, down or auto")
             }
             guard let new = tab.split(
                 spot.pane, spot.direction, cwd: args["cwd"], command: args["command"], focus: args["focus"] != nil, even: true, from: pane
             ) else {
                 return .failure("cannot split")
             }
-            // No room for `auto`: a grid keeps many panes from piling into one column.
-            if roomy == nil, args["direction"] == "auto" { tab.apply(.grid) }
+            if spot.crowded { tab.apply(.grid) }
             return Response(ok: true, pane: new.id)
         case "pane-info":
             return Response(ok: true, pane: pane.id, tab: tab.id)
@@ -175,10 +170,16 @@ extension WindowView {
         args["caller"].flatMap { Int($0) }.flatMap { anyPane(id: $0)?.pane }
     }
 
-    // Where a new pane goes for a direction name or `auto`.
-    private func spot(_ name: String?, for pane: NSView, in tab: PaneContainerView) -> (pane: NSView, direction: Direction)? {
-        if name == "auto" { return tab.roomiestSplit(for: pane) }
-        return name.flatMap(Direction.init(name:)).map { (pane, $0) }
+    // Where a new pane goes for a direction name or `auto`. With no room, `auto` takes `fallback` (default right)
+    // and `crowded` asks for a regrid, so panes don't pile into one column.
+    private func spot(
+        _ name: String?, for pane: NSView, in tab: PaneContainerView, fallback: String? = nil
+    ) -> (pane: NSView, direction: Direction, crowded: Bool)? {
+        if name == "auto" {
+            if let roomy = tab.roomiestSplit(for: pane) { return (roomy.pane, roomy.direction, false) }
+            return (pane, fallback.flatMap(Direction.init(name:)) ?? .right, true)
+        }
+        return name.flatMap(Direction.init(name:)).map { (pane, $0, false) }
     }
 
     // Tabs with a pane inside the worktree, in any window.
