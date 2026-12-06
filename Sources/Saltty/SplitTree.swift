@@ -51,6 +51,15 @@ enum DropZone: Equatable {
         self = .side(edges.min { $0.1 < $1.1 }!.0)
     }
 
+    // The side of `frame` whose band of `width` holds the point, nearest first.
+    static func edge(at point: CGPoint, in frame: CGRect, width: CGFloat) -> Direction? {
+        let edges: [(Direction, CGFloat)] = [
+            (.left, point.x - frame.minX), (.right, frame.maxX - point.x),
+            (.up, point.y - frame.minY), (.down, frame.maxY - point.y),
+        ]
+        return edges.filter { (0..<width).contains($0.1) }.min { $0.1 < $1.1 }?.0
+    }
+
     // The part of the target the dropped pane would take.
     func area(of frame: CGRect) -> CGRect {
         guard case .side(let direction) = self else { return frame }
@@ -91,6 +100,13 @@ indirect enum SplitTree<Pane: AnyObject> {
         case .split(let axis, let ratio, let a, let b):
             return .split(axis, ratio, a.splitting(target, direction, with: new), b.splitting(target, direction, with: new))
         }
+    }
+
+    // The new pane takes the `direction` half of the whole layout.
+    func adding(_ new: Pane, _ direction: Direction) -> SplitTree {
+        direction.isForward
+            ? .split(direction.axis, 0.5, self, .leaf(new))
+            : .split(direction.axis, 0.5, .leaf(new), self)
     }
 
     func removing(_ target: Pane) -> SplitTree? {
@@ -184,6 +200,10 @@ indirect enum SplitTree<Pane: AnyObject> {
     func moving(_ pane: Pane, _ direction: Direction, of target: Pane, in rect: CGRect, gap: CGFloat) -> SplitTree {
         guard pane !== target, let rest = removing(pane) else { return self }
         return rest.splitting(target, direction, with: pane).evening(direction.axis, around: pane, in: rect, gap: gap)
+    }
+
+    func moving(_ pane: Pane, toEdge direction: Direction) -> SplitTree {
+        removing(pane)?.adding(pane, direction) ?? self
     }
 
     func swapping(_ a: Pane, _ b: Pane) -> SplitTree {

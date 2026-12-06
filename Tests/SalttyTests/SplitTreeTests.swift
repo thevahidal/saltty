@@ -243,3 +243,45 @@ private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect
     #expect(Set(side.map(\.1.minX)).count == 4)
     #expect(Set(side.map(\.1.minY)).count == 4)
 }
+
+@Test func movingToAnEdgeTakesThatHalfOfTheLayout() {
+    let a = Pane(), b = Pane(), c = Pane()
+    let tree = SplitTree.leaf(a).splitting(a, .right, with: b).splitting(b, .down, with: c).moving(c, toEdge: .left)
+    let frames = tree.frames(in: area, gap: 1)
+    let frame = { (pane: Pane) in frames.first { $0.0 === pane }!.1 }
+    #expect(frame(c) == CGRect(x: 0, y: 0, width: 50, height: 100))
+    #expect(frame(a).minX == 51 && frame(b).maxX == 101)
+    #expect(frame(a).height == 100 && frame(b).height == 100)
+}
+
+@Test func addingAtAnEdgeWrapsTheWholeTree() {
+    let a = Pane(), b = Pane(), new = Pane()
+    let tree = SplitTree.leaf(a).splitting(a, .right, with: b).adding(new, .down)
+    guard case .split(.vertical, 0.5, let first, .leaf(let last)) = tree else {
+        Issue.record("not a root split")
+        return
+    }
+    #expect(last === new)
+    #expect(first.panes.map(ObjectIdentifier.init) == [a, b].map(ObjectIdentifier.init))
+}
+
+@Test func movingTheOnlyPaneToAnEdgeChangesNothing() {
+    let a = Pane()
+    guard case .leaf(let pane) = SplitTree.leaf(a).moving(a, toEdge: .up) else {
+        Issue.record("split")
+        return
+    }
+    #expect(pane === a)
+}
+
+@Test func edgeDropBandIsAlongTheTabsSides() {
+    let frame = CGRect(x: 0, y: 0, width: 400, height: 200)
+    let edge = { (x: CGFloat, y: CGFloat) in DropZone.edge(at: CGPoint(x: x, y: y), in: frame, width: 24) }
+    #expect(edge(5, 100) == .left)
+    #expect(edge(395, 100) == .right)
+    #expect(edge(200, 10) == .up)
+    #expect(edge(200, 190) == .down)
+    #expect(edge(20, 5) == .up)
+    #expect(edge(200, 100) == nil)
+    #expect(edge(-5, 100) == nil)
+}

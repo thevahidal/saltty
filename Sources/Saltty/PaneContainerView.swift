@@ -15,6 +15,8 @@ final class PaneContainerView: NSView {
     private let minCommandSize = CGSize(width: 240, height: 120)
     private let resizeStep: CGFloat = 30
     private let gap: CGFloat = 1
+    // Dropping a pane this near the tab's edge gives it that half of the tab.
+    private let edgeDropWidth: CGFloat = 24
     private let comfortableSize = CGSize(width: 480, height: 360)
     // About 50 columns.
     private let minAutoSize = CGSize(width: 400, height: 180)
@@ -215,11 +217,15 @@ final class PaneContainerView: NSView {
 
     // MARK: Dragging
 
-    typealias DropTarget = (pane: NSView, zone: DropZone)
+    // A nil pane is the whole tab.
+    typealias DropTarget = (pane: NSView?, zone: DropZone)
 
     // What dropping `pane` at this window point would do; nil over itself or off the tab.
     func dropTarget(for pane: NSView, at point: NSPoint) -> DropTarget? {
         let local = convert(point, from: nil)
+        if tree.panes.contains(where: { $0 !== pane }), let edge = DropZone.edge(at: local, in: bounds, width: edgeDropWidth) {
+            return (nil, .side(edge))
+        }
         guard let (other, frame) = tree.frames(in: bounds, gap: gap).first(where: { $0.1.contains(local) }),
               other !== pane else { return nil }
         // Panes of different tabs don't trade places.
@@ -228,7 +234,9 @@ final class PaneContainerView: NSView {
 
     func highlight(_ target: DropTarget?) {
         let frame = target.flatMap { target in
-            tree.frames(in: bounds, gap: gap).first { $0.0 === target.pane }.map { target.zone.area(of: $0.1) }
+            target.pane == nil
+                ? target.zone.area(of: bounds)
+                : tree.frames(in: bounds, gap: gap).first { $0.0 === target.pane }.map { target.zone.area(of: $0.1) }
         }
         dropHighlight.isHidden = frame == nil
         guard let frame else { return }
@@ -238,9 +246,11 @@ final class PaneContainerView: NSView {
 
     func drop(_ pane: NSView, on target: DropTarget) {
         guard tree.panes.contains(where: { $0 === pane }) else { return }
-        switch target.zone {
-        case .swap: arrange(tree.swapping(pane, target.pane))
-        case .side(let direction): move(pane, direction, of: target.pane)
+        switch (target.pane, target.zone) {
+        case (let other?, .swap): arrange(tree.swapping(pane, other))
+        case (let other?, .side(let direction)): move(pane, direction, of: other)
+        case (nil, .side(let direction)): arrange(tree.moving(pane, toEdge: direction))
+        case (nil, .swap): return
         }
         focus(pane)
     }
@@ -267,7 +277,8 @@ final class PaneContainerView: NSView {
         if wasFocused { restoreFocus() }
     }
 
-    func adopt(_ pane: NSView, beside target: NSView, _ direction: Direction) {
+    // A nil target is the whole tab.
+    func adopt(_ pane: NSView, beside target: NSView?, _ direction: Direction) {
         insert(pane, beside: target, direction, focus: false, even: true)
     }
 
@@ -411,9 +422,13 @@ final class PaneContainerView: NSView {
         return (["tab @\(id) \"\(name)\" points=\(Int(size.width))x\(Int(size.height))"] + lines).joined(separator: "\n")
     }
 
-    private func insert(_ pane: NSView, beside target: NSView, _ direction: Direction, focus: Bool, even: Bool) {
-        tree = tree.splitting(target, direction, with: pane)
-        if even { tree = tree.evening(direction.axis, around: pane, in: bounds, gap: gap) }
+    private func insert(_ pane: NSView, beside target: NSView?, _ direction: Direction, focus: Bool, even: Bool) {
+        if let target {
+            tree = tree.splitting(target, direction, with: pane)
+            if even { tree = tree.evening(direction.axis, around: pane, in: bounds, gap: gap) }
+        } else {
+            tree = tree.adding(pane, direction)
+        }
         addSubview(pane, positioned: .below, relativeTo: dividers.first)
         needsLayout = true
         layoutSubtreeIfNeeded()

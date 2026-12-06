@@ -3,7 +3,7 @@ import AppKit
 // Where a pane dragged by its header can go.
 extension WindowView {
     private enum PaneTarget {
-        // Beside or in place of a pane that's on screen.
+        // Beside or in place of a pane that's on screen, or at an edge of its tab.
         case pane(PaneContainerView, PaneContainerView.DropTarget)
         // Into a tab picked in a bar.
         case join(PaneContainerView)
@@ -66,7 +66,7 @@ extension WindowView {
         let destination: PaneContainerView
         switch target {
         case .pane(let other, let drop):
-            guard other.allPanes.contains(where: { $0 === drop.pane }) else { return }
+            if let target = drop.pane, !other.allPanes.contains(where: { $0 === target }) { return }
             if other === tab { return tab.drop(pane, on: drop) }
             guard case .side(let direction) = drop.zone else { return }
             tab.detach(pane)
