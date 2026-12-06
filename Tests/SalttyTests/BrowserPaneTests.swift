@@ -152,4 +152,6 @@ private func page(_ title: String, _ body: String = "") throws -> URL {
     let three = try page("three")
     pane.show(three, replace: true)
     #expect(pane.pages.count == 2 && pane.current == 0 && pane.page.url?.lastPathComponent == three.lastPathComponent)
+    pane.show(two, replace: true)
+    #expect(pane.pages.count == 2 && pane.current == 0 && pane.page.url?.lastPathComponent == two.lastPathComponent)
 }
