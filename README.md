@@ -66,6 +66,8 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 
 The `+` after the last tab opens a new one. Tabs in the top bar also take a click to switch, a double-click to rename and a drag to reorder. Tap ⌘ and pause to see the keys.
 
+Drag a pane by its header: let go on the middle of another to swap them, or near an edge to put it on that side; `esc` cancels.
+
 Each window has its own tabs, so put one on every screen. A dragged tab follows the pointer while the others slide aside; `esc` puts it back. Drag it off the bar and a preview follows you: let go over another window's bar, which opens a gap for it, to move it there, or anywhere else to give it a window; its shells keep running. `a`, `o` and `d` search every window. All of them, and where they sit, come back at launch; pinned tabs reopen in the first, wherever you moved them. The red button closes a window and its tabs, and on the last window quits.
 
 ### Agents: `saltty setup`

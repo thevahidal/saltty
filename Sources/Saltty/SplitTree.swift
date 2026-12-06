@@ -35,6 +35,33 @@ enum PaneLayout {
     case even, grid, columns, rows, main
 }
 
+// What dropping a pane on another does: trade places, or go to one of its sides.
+enum DropZone: Equatable {
+    case swap
+    case side(Direction)
+
+    // The middle half swaps; elsewhere the nearest edge wins. Top-left origin.
+    init(at point: CGPoint, in frame: CGRect) {
+        let x = (point.x - frame.minX) / max(frame.width, 1), y = (point.y - frame.minY) / max(frame.height, 1)
+        if abs(x - 0.5) < 0.25, abs(y - 0.5) < 0.25 {
+            self = .swap
+            return
+        }
+        let edges: [(Direction, CGFloat)] = [(.left, x), (.right, 1 - x), (.up, y), (.down, 1 - y)]
+        self = .side(edges.min { $0.1 < $1.1 }!.0)
+    }
+
+    // The part of the target the dropped pane would take.
+    func area(of frame: CGRect) -> CGRect {
+        guard case .side(let direction) = self else { return frame }
+        var area = frame
+        if direction.axis == .horizontal { area.size.width /= 2 } else { area.size.height /= 2 }
+        if direction == .right { area.origin.x += area.width }
+        if direction == .down { area.origin.y += area.height }
+        return area
+    }
+}
+
 indirect enum SplitTree<Pane: AnyObject> {
     case leaf(Pane)
     // The ratio is the first child's share of the space.
@@ -157,6 +184,13 @@ indirect enum SplitTree<Pane: AnyObject> {
     func moving(_ pane: Pane, _ direction: Direction, of target: Pane, in rect: CGRect, gap: CGFloat) -> SplitTree {
         guard pane !== target, let rest = removing(pane) else { return self }
         return rest.splitting(target, direction, with: pane).evening(direction.axis, around: pane, in: rect, gap: gap)
+    }
+
+    func swapping(_ a: Pane, _ b: Pane) -> SplitTree {
+        switch self {
+        case .leaf(let pane): .leaf(pane === a ? b : pane === b ? a : pane)
+        case .split(let axis, let ratio, let first, let second): .split(axis, ratio, first.swapping(a, b), second.swapping(a, b))
+        }
     }
 
     // Every row and column shared equally.

@@ -22,6 +22,7 @@ final class WindowView: NSView {
     private var quitHint: NSView?
     // The tab last pressed in the bar: the one a drag carries, even if the current one changes under it.
     private weak var pressed: PaneContainerView?
+    weak var draggedHeader: PaneHeaderView?
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
 
@@ -165,6 +166,10 @@ final class WindowView: NSView {
         tab.onEmpty = { [weak self, weak tab] in
             guard let self, let tab else { return }
             self.remove(tab)
+        }
+        tab.onPaneDrag = { [weak self, weak tab] header, drag in
+            guard let self, let tab else { return }
+            self.dragPane(header, in: tab, drag)
         }
         addSubview(tab, positioned: .below, relativeTo: bar)
         tabs.insert(tab, at: index)
@@ -392,8 +397,8 @@ final class WindowView: NSView {
         case .keyUp:
             return swallowed.remove(event.keyCode) == nil ? event : nil
         case .keyDown:
-            // esc puts a dragged tab back.
-            if event.keyCode == 53, bar.cancelDrag() {
+            // esc puts a dragged tab or pane back.
+            if event.keyCode == 53, bar.cancelDrag() || draggedHeader?.cancelDrag() == true {
                 swallowed.insert(event.keyCode)
                 return nil
             }
