@@ -13,7 +13,9 @@ final class WorktreePicker: NSView {
     private(set) var rows: [WorktreeRow] = []
     private var selected = 0
     private let rowHeight: CGFloat = 26
-    var message: String? { didSet { needsLayout = true } }
+    // nil until built: rebuilding on every pass dirties the window again, until AppKit throws.
+    private var builtSize: NSSize?
+    var message: String? { didSet { rebuild() } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -31,12 +33,12 @@ final class WorktreePicker: NSView {
     func show(_ rows: [WorktreeRow]) {
         self.rows = rows
         selected = min(selected, max(rows.count - 1, 0))
-        needsLayout = true
+        rebuild()
     }
 
     func key(_ key: String) -> Result {
         message = nil
-        needsLayout = true
+        rebuild()
         let row = rows.indices.contains(selected) ? rows[selected] : nil
         switch key {
         case "j": selected = min(selected + 1, rows.count - 1)
@@ -50,8 +52,15 @@ final class WorktreePicker: NSView {
         return .stay
     }
 
+    private func rebuild() {
+        builtSize = nil
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
+        guard builtSize != bounds.size else { return }
+        builtSize = bounds.size
         subviews.forEach { $0.removeFromSuperview() }
         let left: CGFloat = 18
         let right = bounds.width - 18
