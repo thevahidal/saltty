@@ -803,6 +803,11 @@ final class TopBar: NSView {
     }
 
     private func press(_ tab: TabView, _ event: NSEvent) {
+        // A drag whose mouse up never came. Not endDrag: the window must stay unmovable.
+        if let drag {
+            drag.tab.layer?.zPosition = 0
+            onSettle()
+        }
         guard let from = tabs.firstIndex(of: tab) else { return }
         let point = convert(event.locationInWindow, from: nil)
         drag = Drag(tab: tab, from: from, grab: point.x - tab.frame.minX, start: point, x: point.x)

@@ -43,6 +43,8 @@ final class DragPreview: NSView {
         panel.isReleasedWhenClosed = false
         panel.ignoresMouseEvents = true
         panel.level = .popUpMenu
+        // Otherwise showing it over a full screen window switches Spaces, and the drag loses its mouse up.
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.alphaValue = 0.92
