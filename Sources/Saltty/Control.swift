@@ -64,7 +64,8 @@ extension WindowView {
                     return reply(.failure(split == "auto" ? Self.noRoom : "split must be left, right, up, down or auto"))
                 }
             }
-            let browser = tab.openBrowser(url, beside: spot?.pane ?? target, split: spot?.direction, newTab: args["newTab"] != nil)
+            let reuse = target as? BrowserPane ?? tab.focusedPane as? BrowserPane
+            let browser = tab.openBrowser(url, beside: spot?.pane ?? target, split: spot?.direction, in: reuse, replace: args["replace"] != nil)
             let page = browser.page
             return page.whenLoaded { reply(Response(ok: true, pane: browser.id, text: "%\(browser.id) \(page.url?.absoluteString ?? url.absoluteString)")) }
         }

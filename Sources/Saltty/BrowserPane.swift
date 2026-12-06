@@ -29,6 +29,20 @@ final class BrowserPane: NSView {
     @discardableResult
     func open(_ url: URL) -> BrowserView { add(BrowserView(url: url)) }
 
+    // A new tab for the URL; an open tab with it is reloaded instead, and a blank current tab takes it.
+    func show(_ url: URL, replace: Bool = false) {
+        if let index = pages.firstIndex(where: { $0.url == url }) {
+            select(index)
+        } else if replace || page.url == nil || page.url?.absoluteString == "about:blank" {
+            page.load(url)
+            return
+        } else {
+            open(url)
+            return
+        }
+        page.load(url)
+    }
+
     // The tab for a window a page opened.
     func adopt(_ configuration: WKWebViewConfiguration) -> BrowserView { add(BrowserView(url: nil, configuration: configuration)) }
 

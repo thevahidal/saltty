@@ -139,3 +139,17 @@ private func page(_ title: String, _ body: String = "") throws -> URL {
     pane.showsTools = true
     #expect(!bar.isHidden)
 }
+
+@MainActor @Test func showAddsTabReusesSameURLAndFillsBlank() throws {
+    let one = try page("one"), two = try page("two")
+    let pane = BrowserPane(url: URL(string: "about:blank")!)
+    pane.show(one)
+    #expect(pane.pages.count == 1 && pane.page.url?.lastPathComponent == one.lastPathComponent)
+    pane.show(two)
+    #expect(pane.pages.count == 2 && pane.current == 1)
+    pane.show(one)
+    #expect(pane.pages.count == 2 && pane.current == 0)
+    let three = try page("three")
+    pane.show(three, replace: true)
+    #expect(pane.pages.count == 2 && pane.current == 0 && pane.page.url?.lastPathComponent == three.lastPathComponent)
+}

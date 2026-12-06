@@ -89,7 +89,8 @@ import Testing
 }
 
 @Test func browserTabCommandsParse() throws {
-    #expect(try CLI.parse(["browser", "open", "https://a.org", "--new-tab"], pane: 1).args["newTab"] == "1")
+    #expect(try CLI.parse(["browser", "open", "https://a.org", "--replace"], pane: 1).args["replace"] == "1")
+    #expect(try CLI.parse(["browser", "open", "https://a.org", "--new-tab"], pane: 1).args["replace"] == nil)
     #expect(try CLI.parse(["browser", "switch", "2"], pane: 1).args == ["action": "switch", "tab": "2"])
     #expect(try CLI.parse(["browser", "close"], pane: 1).args == ["action": "close"])
     #expect(try CLI.parse(["browser", "back"], pane: 1).args == ["action": "back"])

@@ -115,7 +115,7 @@ Tap ⌘, `f`: every URL, path, `file:line` and git hash in the tab's panes gets 
 
 ### Browser pane
 
-`saltty browser open <url or file>` opens a web page or local file in a new pane where it fits best (it fails when there is no room, and `open` then uses your normal browser), or loads it in the tab's browser pane if there already is one; `--split <direction>` (with `--pane N`) opens a new one exactly there, and `--split auto` picks the spot with the most room (`saltty split auto` does the same for terminals). A new pane opened by a `saltty` command shares its row or column equally with its neighbours; your own splits stay halves. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes it. Swipe for back and forward. The pane has its own tabs above the address bar (＋ for a new one, ✕ to close; closing the last closes the pane), and a link that wants a new window opens in one. They are saved with the saltty tab. Closing a browser tab drops its unsaved CSV edits and marks.
+`saltty browser open <url or file>` opens a web page or local file in a new pane where it fits best (it fails when there is no room, and `open` then uses your normal browser), or adds it as a new tab of the tab's browser pane if there already is one (an open tab with that URL is reloaded; `--replace` loads into the current tab instead); `--split <direction>` (with `--pane N`) opens a new one exactly there, and `--split auto` picks the spot with the most room (`saltty split auto` does the same for terminals). A new pane opened by a `saltty` command shares its row or column equally with its neighbours; your own splits stay halves. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes it. Swipe for back and forward. The pane has its own tabs above the address bar (＋ for a new one, ✕ to close; closing the last closes the pane), and a link that wants a new window opens in one. They are saved with the saltty tab. Closing a browser tab drops its unsaved CSV edits and marks.
 
 The toolbar floating over the foot of the page marks it up for your agent. Its ✕ closes it, and the pencil at the end of the address bar opens it again. Pick an element with the pointer (its selector, HTML, styles and React component go along), draw, box or write on the page, then **Add to chat**: a PNG of the page with your marks and the element's details are pasted into the tab's agent terminal, without sending. `esc` puts the tool down and drops your marks; so does closing the toolbar or loading another page. Drawings scroll with the page, though not with a scrolling box inside it.
 
@@ -123,7 +123,7 @@ Agents (or you) can drive it:
 
 | Command | Does |
 |---|---|
-| `saltty browser open <url> --new-tab` | keep the current page, open another tab |
+| `saltty browser open <url> [--split <dir>] [--replace]` | open as a new tab of the browser pane; `--split` for a new pane, `--replace` to reuse the current tab |
 | `saltty browser tabs`, `switch <n>`, `close [n]` | list, show or close tabs |
 | `saltty browser back`, `forward` | move through the tab's history |
 | `saltty browser snapshot` | the page as text, controls labelled with refs like `[e3] button "Sign in"` |
