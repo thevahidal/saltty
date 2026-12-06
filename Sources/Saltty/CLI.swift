@@ -2,7 +2,7 @@ import Foundation
 
 // `Saltty <command>` talks to the running app through the socket and exits; it never starts the UI.
 enum CLI {
-    static let commands = ["ping", "set-status", "notify", "split", "resize", "move", "even", "grid", "send-keys", "browser", "panes", "worktrees"]
+    static let commands = ["ping", "set-status", "notify", "split", "resize", "move", "even", "grid", "close", "send-keys", "browser", "panes", "worktrees"]
 
     static let usage = """
         usage: Saltty <command>
@@ -15,6 +15,7 @@ enum CLI {
                                       put pane N on that side of pane M
           even [--pane N]             share every row and column of the tab equally
           grid [--pane N]             rearrange every pane of the tab into a near-square grid
+          close [--pane N]            close this pane, or pane N, without asking
           send-keys [--pane N] [--enter] <text>
           panes                       this tab's panes: id, kind, name, place, size, cwd or url
           worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status

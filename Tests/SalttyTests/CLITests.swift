@@ -108,3 +108,8 @@ import Testing
     #expect(try CLI.parse(["even"], pane: 1) == Request(cmd: "even", pane: 1))
     #expect(throws: CLI.ParseError.self) { try CLI.parse(["move", "down"], pane: 1) }
 }
+
+@Test func closeTargetsTheCallerUnlessGivenAPane() throws {
+    #expect(try CLI.parse(["close"], pane: 3).pane == 3)
+    #expect(try CLI.parse(["close", "--pane", "5"], pane: 3).pane == 5)
+}
