@@ -101,6 +101,11 @@ final class PaneContainerView: NSView {
 
     var paneCount: Int { tree.panes.count }
 
+    // Each pane's place as fractions of the tab, for a drag preview.
+    var outline: [CGRect] {
+        tree.frames(in: CGRect(x: 0, y: 0, width: 1, height: 1), gap: 0).map(\.1)
+    }
+
     // Only a terminal of this tab; another tab's focus doesn't count.
     var focused: TerminalView? { focusedPane as? TerminalView }
 

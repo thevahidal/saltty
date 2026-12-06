@@ -40,7 +40,12 @@ final class WindowView: NSView {
         }
         bar.onRename = { [weak self] index in self?.rename(index) }
         bar.onNew = { [weak self] in self?.run(.newTab) }
-        bar.onMove = { [weak self] index in self?.moveTab(to: index) }
+        bar.onMove = { [weak self] index in
+            guard let self, let from = tabs.firstIndex(where: { $0 === self.pressed }) else { return }
+            moveTab(from, to: index)
+        }
+        bar.onTear = { [weak self] point in self?.hover(at: point) }
+        bar.onSettle = { Self.clearHover() }
         // After the mouse event finishes: this can close the window.
         bar.onDrop = { [weak self] point in DispatchQueue.main.async { self?.drop(at: point) } }
         monitor = NSEvent.addLocalMonitorForEvents(
@@ -94,6 +99,7 @@ final class WindowView: NSView {
         observers = []
         NSObject.cancelPreviousPerformRequests(withTarget: self)
         endWorktrees()
+        Self.clearHover()
         for tab in tabs {
             tab.onChange = {}
             tab.panes.forEach { $0.close() }
@@ -215,10 +221,10 @@ final class WindowView: NSView {
         }
     }
 
-    // Moves the current tab, as far as its pinned or unpinned group goes.
-    private func moveTab(to index: Int) {
-        let target = clampedMove(of: current, to: index, pinned: tabs.map { $0.pinnedFile != nil })
-        if target != current { reorder(current, to: target) }
+    // Moves a tab, as far as its pinned or unpinned group goes.
+    private func moveTab(_ from: Int, to index: Int) {
+        let target = clampedMove(of: from, to: index, pinned: tabs.map { $0.pinnedFile != nil })
+        if target != from { reorder(from, to: target) }
     }
 
     private func reorder(_ from: Int, to: Int) {
@@ -258,12 +264,39 @@ final class WindowView: NSView {
         move(tab, to: other)
     }
 
+    // Another window's bar under the pointer, and where a tab would go in it.
+    private func barTarget(at point: NSPoint) -> (view: WindowView, index: Int)? {
+        let number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: DragPreview.windowNumber)
+        guard let other = Self.all.first(where: { $0.window?.windowNumber == number }), other !== self,
+              let index = other.bar.index(at: point) else { return nil }
+        return (other, index)
+    }
+
+    // While the dragged tab is off its bar: a preview follows the pointer, and a bar under it opens a gap.
+    private func hover(at point: NSPoint) {
+        guard let tab = pressed, let index = tabs.firstIndex(where: { $0 === tab }) else { return }
+        let target = barTarget(at: point)
+        for view in Self.all {
+            let place = target.flatMap { target in
+                target.view === view
+                    ? insertionIndex(target.index, pinned: tab.pinnedFile != nil, among: view.tabs.map { $0.pinnedFile != nil })
+                    : nil
+            }
+            view.bar.openGap(at: place, width: bar.width(ofTab: index))
+        }
+        DragPreview.show(name(of: tab), panes: target == nil ? tab.outline : [], at: point)
+    }
+
+    private static func clearHover() {
+        DragPreview.hide()
+        all.forEach { $0.bar.openGap(at: nil, width: 0) }
+    }
+
     // The dragged tab let go away from its bar: into the bar under the pointer, else a window of its own.
     private func drop(at point: NSPoint) {
         guard let tab = pressed, tabs.contains(where: { $0 === tab }) else { return }
-        let number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
-        if let other = Self.all.first(where: { $0.window?.windowNumber == number }), let index = other.bar.index(at: point) {
-            move(tab, to: other, at: index)
+        if let target = barTarget(at: point) {
+            move(tab, to: target.view, at: target.index)
         } else {
             moveToNewWindow(tab, at: point)
         }
@@ -333,7 +366,7 @@ final class WindowView: NSView {
         guard !tabs.isEmpty else { return }
         Self.scheduleSave()
         bar.show(
-            tabs: tabs.map { (name(of: $0), $0.pinnedFile != nil, $0.status) },
+            tabs: tabs.map { ($0.id, name(of: $0), $0.pinnedFile != nil, $0.status) },
             current: current,
             branch: (panes.focused ?? panes.mainPane).pwd.flatMap(gitBranch)
         )
@@ -359,6 +392,11 @@ final class WindowView: NSView {
         case .keyUp:
             return swallowed.remove(event.keyCode) == nil ? event : nil
         case .keyDown:
+            // esc puts a dragged tab back.
+            if event.keyCode == 53, bar.cancelDrag() {
+                swallowed.insert(event.keyCode)
+                return nil
+            }
             if let picker, leader.waiting == .none, !mods.contains(.command) {
                 worktreeKey(picker, event.characters ?? "")
                 refreshWaiting()
@@ -410,7 +448,7 @@ final class WindowView: NSView {
         case .focus(let direction): panes.focus(direction, atEdge: settings.paneEdge)
         case .split(let direction): panes.split(direction)
         case .resize(let direction): panes.resize(direction)
-        case .moveTab(let offset): moveTab(to: current + offset)
+        case .moveTab(let offset): moveTab(current, to: current + offset)
         case .moveTabToWindow(let number):
             let tab = panes
             DispatchQueue.main.async { [weak self] in
@@ -629,7 +667,21 @@ final class WindowView: NSView {
 // Tabs on the left, the focused pane's git branch on the right.
 final class TopBar: NSView {
     private var tabs: [TabView] = []
-    private var current = 0
+    private struct Drag {
+        let tab: TabView
+        // Where the tab was before, and where on it the pointer holds it.
+        let from: Int
+        let grab: CGFloat
+        let start: CGPoint
+        var x: CGFloat
+        var moved = false
+        var torn = false
+    }
+    private var drag: Drag?
+    // Room held open for a tab from another window.
+    private var gap: (index: Int, width: CGFloat)?
+    // Tabs glide to their places only while a drag is rearranging them.
+    private var gliding = false
     private let add = BarButton()
     private let branchIcon = NSImageView()
     private let branch = NSTextField.mono("")
@@ -638,9 +690,13 @@ final class TopBar: NSView {
     var onSelect: (Int) -> Void = { _ in }
     var onRename: (Int) -> Void = { _ in }
     var onNew: () -> Void = {}
-    // Where the current tab was dragged to.
+    // Where the pressed tab was dragged to.
     var onMove: (Int) -> Void = { _ in }
-    // The current tab was let go away from the bar, at this point on screen.
+    // The pressed tab is being dragged away from the bar, at this point on screen.
+    var onTear: (NSPoint) -> Void = { _ in }
+    // It is back, or the drag ended.
+    var onSettle: () -> Void = {}
+    // It was let go away from the bar, at this point on screen.
     var onDrop: (NSPoint) -> Void = { _ in }
 
     override init(frame: NSRect) {
@@ -684,44 +740,95 @@ final class TopBar: NSView {
         }
     }
 
-    func show(tabs items: [(name: String, pinned: Bool, status: PaneStatus?)], current: Int, branch: String?) {
-        while tabs.count < items.count {
-            let tab = TabView()
-            let index = tabs.count
-            tab.onClick = { [weak self] in self?.onSelect(index) }
-            tab.onDoubleClick = { [weak self] in self?.onRename(index) }
-            tab.onDrag = { [weak self] event in self?.drag(event) }
-            tab.onRelease = { [weak self] event in self?.release(event) }
-            addSubview(tab)
-            tabs.append(tab)
-        }
-        while tabs.count > items.count {
-            tabs.removeLast().removeFromSuperview()
-        }
+    // Each tab keeps its view as it moves, so it can glide and a drag can stay on it.
+    func show(tabs items: [(id: Int, name: String, pinned: Bool, status: PaneStatus?)], current: Int, branch: String?) {
+        let old = tabs
+        tabs = items.map { item in old.first { $0.id == item.id } ?? makeTab(item.id) }
+        for tab in old where !tabs.contains(tab) { tab.removeFromSuperview() }
         for (i, tab) in tabs.enumerated() {
             tab.set(number: i + 1, name: items[i].name, pinned: items[i].pinned, status: items[i].status, current: i == current)
         }
-        self.current = current
+        // The dragged tab closed under the pointer.
+        if let drag, !tabs.contains(drag.tab) { endDrag() }
         self.branch.stringValue = branch ?? ""
         self.branch.isHidden = branch == nil
         branchIcon.isHidden = branch == nil
         needsLayout = true
     }
 
-    // The mouse down selected the dragged tab, so it is the current one, whichever view sends the drag.
-    private func drag(_ event: NSEvent) {
-        guard isNear(event) else { return NSCursor.dragCopy.set() }
-        NSCursor.arrow.set()
-        layoutSubtreeIfNeeded()
-        let x = convert(event.locationInWindow, from: nil).x
-        // Counting the other tabs' midpoints keeps tabs of different widths from swapping back and forth.
-        onMove(tabs.indices.filter { $0 != current && tabs[$0].frame.midX < x }.count)
+    private func makeTab(_ id: Int) -> TabView {
+        let tab = TabView(id: id)
+        let index = { [weak self, unowned tab] in self?.tabs.firstIndex(of: tab) }
+        tab.onClick = { [weak self] in index().map { self?.onSelect($0) } }
+        tab.onDoubleClick = { [weak self] in index().map { self?.onRename($0) } }
+        tab.onPress = { [weak self, unowned tab] event in self?.press(tab, event) }
+        tab.onDrag = { [weak self] event in self?.dragged(event) }
+        tab.onRelease = { [weak self] event in self?.release(event) }
+        addSubview(tab)
+        return tab
+    }
+
+    private func press(_ tab: TabView, _ event: NSEvent) {
+        guard let from = tabs.firstIndex(of: tab) else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        drag = Drag(tab: tab, from: from, grab: point.x - tab.frame.minX, start: point, x: point.x)
+    }
+
+    private func dragged(_ event: NSEvent) {
+        guard var drag else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        // A click that wobbles isn't a drag.
+        guard drag.moved || hypot(point.x - drag.start.x, point.y - drag.start.y) > 4 else { return }
+        drag.moved = true
+        drag.x = point.x
+        drag.torn = !isNear(event)
+        drag.tab.layer?.zPosition = 1
+        self.drag = drag
+        if drag.torn {
+            if let window { onTear(window.convertPoint(toScreen: event.locationInWindow)) }
+        } else {
+            onSettle()
+            // Counting the other tabs' midpoints keeps tabs of different widths from swapping back and forth.
+            onMove(midpoints.enumerated().filter { tabs[$0.offset] !== drag.tab && $0.element < point.x }.count)
+        }
+        glide()
     }
 
     private func release(_ event: NSEvent) {
-        NSCursor.arrow.set()
-        guard !isNear(event), let window else { return }
-        onDrop(window.convertPoint(toScreen: event.locationInWindow))
+        guard let drag else { return }
+        endDrag()
+        if drag.torn, let window { onDrop(window.convertPoint(toScreen: event.locationInWindow)) }
+    }
+
+    // Puts the dragged tab back where it was. False when there is no drag to cancel.
+    func cancelDrag() -> Bool {
+        guard let drag, drag.moved else { return false }
+        onMove(drag.from)
+        endDrag()
+        return true
+    }
+
+    private func endDrag() {
+        drag?.tab.layer?.zPosition = 0
+        drag = nil
+        onSettle()
+        glide()
+    }
+
+    func openGap(at index: Int?, width: CGFloat) {
+        let new = index.map { (index: $0, width: width) }
+        guard new?.index != gap?.index else { return }
+        gap = new
+        glide()
+    }
+
+    func width(ofTab index: Int) -> CGFloat { tabs[index].fittingSize.width }
+
+    private func glide() {
+        gliding = true
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        gliding = false
     }
 
     // Some slack, so a sloppy reorder doesn't tear the tab off.
@@ -733,18 +840,42 @@ final class TopBar: NSView {
     func index(at point: NSPoint) -> Int? {
         guard let window else { return nil }
         let local = convert(window.convertPoint(fromScreen: point), from: nil)
-        return bounds.contains(local) ? tabs.filter { $0.frame.midX < local.x }.count : nil
+        return bounds.contains(local) ? midpoints.filter { $0 < local.x }.count : nil
+    }
+
+    // Where each tab's middle rests, ignoring any gap or glide under way.
+    private var midpoints: [CGFloat] {
+        var x = leftInset
+        return tabs.map { tab in
+            let width = tab.fittingSize.width
+            defer { x += width + 2 }
+            return x + width / 2
+        }
     }
 
     override func layout() {
         super.layout()
         let height = bounds.height
         var x = leftInset
-        for tab in tabs {
+        for (i, tab) in tabs.enumerated() {
+            if let gap, gap.index == i { x += gap.width + 2 }
+            // A torn-off tab leaves no hole.
+            tab.isHidden = tab === drag?.tab && drag?.torn == true
+            if tab.isHidden { continue }
             let size = tab.fittingSize
-            tab.frame = NSRect(x: x, y: (height - size.height) / 2, width: size.width, height: size.height)
-            x = tab.frame.maxX + 2
+            var frame = NSRect(x: x, y: (height - size.height) / 2, width: size.width, height: size.height)
+            x = frame.maxX + 2
+            if let drag, drag.moved, tab === drag.tab {
+                // Follows the pointer.
+                frame.origin.x = min(max(drag.x - drag.grab, leftInset), bounds.width - size.width)
+                tab.frame = frame
+            } else if gliding, !tab.frame.isEmpty {
+                tab.animator().frame = frame
+            } else {
+                tab.frame = frame
+            }
         }
+        if let gap, gap.index >= tabs.count { x += gap.width + 2 }
         add.frame = NSRect(x: x + 2, y: (height - 26) / 2, width: 26, height: 26)
         x = add.frame.maxX
 
@@ -774,12 +905,16 @@ final class TabView: NSView {
     private let name = NSTextField(labelWithString: "")
     private let pin = NSImageView()
     private let dot = NSView()
+    // The id of the tab it stands for.
+    let id: Int
     var onClick: () -> Void = {}
     var onDoubleClick: () -> Void = {}
+    var onPress: (NSEvent) -> Void = { _ in }
     var onDrag: (NSEvent) -> Void = { _ in }
     var onRelease: (NSEvent) -> Void = { _ in }
 
-    init() {
+    init(id: Int) {
+        self.id = id
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 6
@@ -807,7 +942,9 @@ final class TabView: NSView {
     override func mouseUp(with event: NSEvent) { onRelease(event) }
 
     override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 { onDoubleClick() } else { onClick() }
+        if event.clickCount == 2 { return onDoubleClick() }
+        onClick()
+        onPress(event)
     }
 
     func set(number n: Int, name text: String, pinned: Bool, status: PaneStatus?, current: Bool) {
