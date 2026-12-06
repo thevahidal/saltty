@@ -128,4 +128,15 @@ private func texts(_ line: String) -> [String] { Hints.find(in: [line]).map(\.te
     #expect(open(try file("report.docx", binary), nil) == .app)
     #expect(open(try file("tool", binary, mode: 0o755), nil) == .reveal)
     #expect(Hints.opener(for: folder.path, line: nil, isFolder: true) == .finder)
+    // Nothing that could run something goes to its app.
+    for name in ["x.terminal", "x.fileloc", "x.jar", "unknown.bin"] {
+        #expect(open(try file(name, binary), nil) == .reveal)
+    }
+    let app = folder.appending(path: "Evil.app")
+    try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+    #expect(Hints.opener(for: app.path, line: nil, isFolder: true) == .reveal)
+    let pipe = folder.appending(path: "pipe.csv").path
+    #expect(mkfifo(pipe, 0o644) == 0)
+    #expect(open(pipe, nil) == .reveal)
+    #expect(open(try file("voice.m4a", binary), nil) == .pane)
 }

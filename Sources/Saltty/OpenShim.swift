@@ -7,8 +7,8 @@ enum OpenShim {
 
     // Files the pane can show: what WebKit displays by itself, and what `Preview` renders.
     static let shown: Set<String> = [
-        "html", "htm", "pdf", "png", "jpg", "jpeg", "gif", "webp", "svg",
-        "mp4", "mov", "mp3", "wav", "json", "txt", "log", "csv", "tsv", "md", "markdown",
+        "html", "htm", "pdf", "png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "bmp", "tif", "tiff", "avif",
+        "mp4", "mov", "m4v", "webm", "mp3", "m4a", "wav", "aiff", "flac", "ogg", "json", "txt", "log", "csv", "tsv", "md", "markdown",
     ]
 
     static func shows(_ path: String) -> Bool { shown.contains((path as NSString).pathExtension.lowercased()) }
