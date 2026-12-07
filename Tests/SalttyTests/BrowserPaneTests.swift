@@ -155,3 +155,18 @@ private func page(_ title: String, _ body: String = "") throws -> URL {
     pane.show(two, replace: true)
     #expect(pane.pages.count == 2 && pane.current == 0 && pane.page.url?.lastPathComponent == two.lastPathComponent)
 }
+
+@Test @MainActor func closingAStuckPageEndsItsProcess() async throws {
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let pane = BrowserPane(url: try page("stuck"))
+    window.contentView!.addSubview(pane)
+    try await settle(pane.page)
+    let pid = try #require(pane.page.webView.value(forKey: "_webProcessIdentifier") as? pid_t)
+    // The unanswered command keeps the page object alive, as `saltty browser eval` would.
+    pane.page.perform(["action": "eval", "code": "(() => { for (;;) {} })()"]) { _ in }
+    try await Task.sleep(for: .milliseconds(500))
+    pane.removeFromSuperview()
+    for _ in 0..<100 where kill(pid, 0) == 0 { try await Task.sleep(for: .milliseconds(100)) }
+    #expect(kill(pid, 0) != 0)
+}

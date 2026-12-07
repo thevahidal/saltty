@@ -82,6 +82,23 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // Next turn, as a pane being moved is back in a window by then.
+        if window == nil { DispatchQueue.main.async { [self] in if window == nil { endIfStuck() } } }
+    }
+
+    // WebKit can't close a page stuck in a script, and its process would spin forever.
+    private func endIfStuck() {
+        var silent: WKWebView? = webView
+        silent?.evaluateJavaScript("0") { _, _ in silent = nil }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            MainActor.assumeIsolated {
+                _ = silent?.perform(NSSelectorFromString("_killWebContentProcessAndResetState"))
+            }
+        }
+    }
+
     // Local files may also read their folder, so a built site's CSS and scripts load.
     func load(_ url: URL) {
         requested = url
