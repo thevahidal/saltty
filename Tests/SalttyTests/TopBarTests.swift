@@ -20,6 +20,10 @@ import Testing
         windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
 }
 
+@MainActor private func screen(_ x: CGFloat, y: CGFloat = 18, in window: NSWindow) -> NSPoint {
+    window.convertPoint(toScreen: NSPoint(x: x, y: y))
+}
+
 @MainActor @Test func plusSitsAfterTheLastTabAndAsksForOne() throws {
     let (bar, _) = threeTabs()
     var asked = 0
@@ -37,10 +41,10 @@ import Testing
     bar.onMove = { moves.append($0) }
     let start = first.frame.minX + 10
     first.mouseDown(with: try mouse(.leftMouseDown, x: start, in: window))
-    first.mouseDragged(with: try mouse(.leftMouseDragged, x: start + 2, in: window))
+    bar.track(screen(start + 2, in: window), down: true)
     #expect(moves.isEmpty)
     #expect(!bar.cancelDrag())
-    first.mouseDragged(with: try mouse(.leftMouseDragged, x: 500, in: window))
+    bar.track(screen(500, in: window), down: true)
     #expect(first.frame.minX == 490)
     #expect(moves == [2])
     #expect(bar.cancelDrag())
@@ -55,10 +59,10 @@ import Testing
     bar.onDrop = { _ in dropped += 1 }
     let x = second.frame.midX
     second.mouseDown(with: try mouse(.leftMouseDown, x: x, in: window))
-    second.mouseDragged(with: try mouse(.leftMouseDragged, x: x, y: -200, in: window))
+    bar.track(screen(x, y: -200, in: window), down: true)
     #expect(torn == 1)
     #expect(second.isHidden)
-    second.mouseUp(with: try mouse(.leftMouseUp, x: x, y: -200, in: window))
+    bar.track(screen(x, y: -200, in: window), down: false)
     #expect(dropped == 1)
     #expect(!second.isHidden)
 }
@@ -66,8 +70,7 @@ import Testing
 @MainActor @Test func paneDroppedOnTheBarPicksATabOrANewOne() throws {
     let (bar, window) = threeTabs()
     let second = try tab(2, of: bar)
-    let screen = { (x: CGFloat, y: CGFloat) in window.convertPoint(toScreen: NSPoint(x: x, y: y)) }
-    #expect(bar.spot(at: screen(second.frame.midX, 18)) == .tab(1))
-    #expect(bar.spot(at: screen(550, 18)) == .newTab)
-    #expect(bar.spot(at: screen(550, -50)) == nil)
+    #expect(bar.spot(at: screen(second.frame.midX, in: window)) == .tab(1))
+    #expect(bar.spot(at: screen(550, in: window)) == .newTab)
+    #expect(bar.spot(at: screen(550, y: -50, in: window)) == nil)
 }

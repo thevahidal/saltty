@@ -696,10 +696,13 @@ final class TopBar: NSView {
         let grab: CGFloat
         let start: CGPoint
         var x: CGFloat
+        var last: NSPoint?
         var moved = false
         var torn = false
     }
     private var drag: Drag?
+    // The drag is polled: macOS can drop its mouse events, as in full screen.
+    private var tracking: Timer?
     // Room held open for a tab from another window.
     private var gap: (index: Int, width: CGFloat)?
     // Tabs glide to their places only while a drag is rearranging them.
@@ -708,7 +711,7 @@ final class TopBar: NSView {
     enum Spot: Equatable { case tab(Int), newTab }
     private var spot: Spot?
     private let spotMark = NSView()
-    private let add = BarButton()
+    private let add = NSButton()
     private let branchIcon = NSImageView()
     private let branch = NSTextField.mono("")
     private let line = NSView()
@@ -764,9 +767,12 @@ final class TopBar: NSView {
 
     @objc private func newTab() { onNew() }
 
-    // This bar covers the real title bar, so do its double-click here.
+    // The window isn't movable, so this bar does the title bar's drag and double-click.
     override func mouseDown(with event: NSEvent) {
-        guard event.clickCount == 2 else { return super.mouseDown(with: event) }
+        guard event.clickCount == 2 else {
+            window?.performDrag(with: event)
+            return
+        }
         switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
         case "Minimize": window?.performMiniaturize(nil)
         case "None": break
@@ -796,35 +802,43 @@ final class TopBar: NSView {
         tab.onClick = { [weak self] in index().map { self?.onSelect($0) } }
         tab.onDoubleClick = { [weak self] in index().map { self?.onRename($0) } }
         tab.onPress = { [weak self, unowned tab] event in self?.press(tab, event) }
-        tab.onDrag = { [weak self] event in self?.dragged(event) }
-        tab.onRelease = { [weak self] event in self?.release(event) }
         addSubview(tab)
         return tab
     }
 
     private func press(_ tab: TabView, _ event: NSEvent) {
-        // A drag whose mouse up never came. Not endDrag: the window must stay unmovable.
-        if let drag {
-            drag.tab.layer?.zPosition = 0
-            onSettle()
-        }
+        // Pressed again before the last release was seen.
+        if drag != nil { endDrag() }
         guard let from = tabs.firstIndex(of: tab) else { return }
         let point = convert(event.locationInWindow, from: nil)
         drag = Drag(tab: tab, from: from, grab: point.x - tab.frame.minX, start: point, x: point.x)
+        let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.track(NSEvent.mouseLocation, down: NSEvent.pressedMouseButtons & 1 != 0) }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        tracking = timer
     }
 
-    private func dragged(_ event: NSEvent) {
-        guard var drag else { return }
-        let point = convert(event.locationInWindow, from: nil)
+    // Where the pointer is on screen, and whether the button is still held.
+    func track(_ point: NSPoint, down: Bool) {
+        if down { dragged(to: point) } else { release(at: point) }
+    }
+
+    private func dragged(to screen: NSPoint) {
+        guard var drag, let window, screen != drag.last else { return }
+        drag.last = screen
+        self.drag = drag
+        let point = convert(window.convertPoint(fromScreen: screen), from: nil)
         // A click that wobbles isn't a drag.
         guard drag.moved || hypot(point.x - drag.start.x, point.y - drag.start.y) > 4 else { return }
         drag.moved = true
         drag.x = point.x
-        drag.torn = !isNear(event)
+        // Some slack, so a sloppy reorder doesn't tear the tab off.
+        drag.torn = !bounds.insetBy(dx: 0, dy: -30).contains(point)
         drag.tab.layer?.zPosition = 1
         self.drag = drag
         if drag.torn {
-            if let window { onTear(window.convertPoint(toScreen: event.locationInWindow)) }
+            onTear(screen)
         } else {
             onSettle()
             // Counting the other tabs' midpoints keeps tabs of different widths from swapping back and forth.
@@ -833,10 +847,10 @@ final class TopBar: NSView {
         glide()
     }
 
-    private func release(_ event: NSEvent) {
+    private func release(at point: NSPoint) {
         guard let drag else { return }
         endDrag()
-        if drag.torn, let window { onDrop(window.convertPoint(toScreen: event.locationInWindow)) }
+        if drag.torn { onDrop(point) }
     }
 
     // Puts the dragged tab back where it was. False when there is no drag to cancel.
@@ -848,7 +862,8 @@ final class TopBar: NSView {
     }
 
     private func endDrag() {
-        window?.isMovable = true
+        tracking?.invalidate()
+        tracking = nil
         drag?.tab.layer?.zPosition = 0
         drag = nil
         onSettle()
@@ -884,11 +899,6 @@ final class TopBar: NSView {
         needsLayout = true
         layoutSubtreeIfNeeded()
         gliding = false
-    }
-
-    // Some slack, so a sloppy reorder doesn't tear the tab off.
-    private func isNear(_ event: NSEvent) -> Bool {
-        bounds.insetBy(dx: 0, dy: -30).contains(convert(event.locationInWindow, from: nil))
     }
 
     // Where a tab dropped at this screen point would go, or nil off the bar.
@@ -952,11 +962,6 @@ final class TopBar: NSView {
     }
 }
 
-// A button in the title bar that doesn't drag the window.
-private final class BarButton: NSButton {
-    override var mouseDownCanMoveWindow: Bool { false }
-}
-
 // One tab: its number and name. Click switches, double-click renames, drag reorders or moves it to a window.
 final class TabView: NSView {
     private let number = NSTextField(labelWithString: "")
@@ -968,9 +973,6 @@ final class TabView: NSView {
     var onClick: () -> Void = {}
     var onDoubleClick: () -> Void = {}
     var onPress: (NSEvent) -> Void = { _ in }
-    var onDrag: (NSEvent) -> Void = { _ in }
-    var onRelease: (NSEvent) -> Void = { _ in }
-    private weak var pressedWindow: NSWindow?
 
     init(id: Int) {
         self.id = id
@@ -991,22 +993,10 @@ final class TabView: NSView {
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
-    // Clicks and drags here act on tabs instead of dragging the window.
-    override var mouseDownCanMoveWindow: Bool { false }
-
-    // The labels would otherwise take the mouse and let a drag move the window.
+    // The labels would otherwise take the click.
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
 
-    override func mouseDragged(with event: NSEvent) { onDrag(event) }
-    override func mouseUp(with event: NSEvent) {
-        pressedWindow?.isMovable = true
-        onRelease(event)
-    }
-
     override func mouseDown(with event: NSEvent) {
-        // The title bar drags the window whatever mouseDownCanMoveWindow says.
-        pressedWindow = window
-        window?.isMovable = false
         if event.clickCount == 2 { return onDoubleClick() }
         onClick()
         onPress(event)

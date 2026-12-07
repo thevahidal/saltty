@@ -20,6 +20,8 @@ extension WindowView: NSWindowDelegate {
         window.title = "saltty"
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
+        // Otherwise the title bar drags the window from under a dragged tab. TopBar moves it.
+        window.isMovable = false
         // Our own bar draws under a transparent title bar; the compact toolbar makes it tall enough.
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
