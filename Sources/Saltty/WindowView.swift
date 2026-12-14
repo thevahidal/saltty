@@ -432,8 +432,11 @@ final class WindowView: NSView {
             }
             let shift = mods.contains(.shift)
             var key = event.shortcutCharacters(event.charactersIgnoringModifiers)
-            // Move mode takes ⇧ keys by what's printed on them: 1, not !.
-            if leader.waiting == .move, shift { key = event.characters(byApplyingModifiers: .command) ?? key }
+            // Move mode reads number keys by position (AZERTY needs ⇧ for digits), and ⇧h as h.
+            if leader.waiting == .move {
+                if let digit = Self.digitKeys[event.keyCode] { key = digit }
+                else if shift { key = event.characters(byApplyingModifiers: .command) ?? key }
+            }
             let result = leader.key(key, cmdOnly: mods == .command, cmdShift: mods == [.command, .shift], shift: shift)
             if case .perform(let action) = result { run(action) }
             refreshWaiting()
@@ -450,6 +453,8 @@ final class WindowView: NSView {
         return event
     }
 
+    private static let digitKeys: [UInt16: String] = [18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9"]
+
     private func run(_ action: LeaderAction) {
         // A key can close or move what's being dragged, or put up a dialog.
         _ = bar.cancelDrag()
@@ -463,6 +468,8 @@ final class WindowView: NSView {
         case .split(let direction): panes.split(direction)
         case .resize(let direction): panes.resize(direction)
         case .movePane(let direction): panes.movePane(direction)
+        // A tab's only pane takes the tab with it, so no empty shell is left behind.
+        case .movePaneToWindow(let number) where panes.allPanes.count == 1: run(.moveTabToWindow(number))
         case .movePaneToWindow(let number):
             DispatchQueue.main.async { [weak self] in self?.moveFocusedPane(toWindow: number) }
         case .moveTab(let offset): moveTab(current, to: current + offset)
@@ -684,7 +691,7 @@ final class WindowView: NSView {
         case .none, .leader: ("⌘", "leader")
         case .split: ("⌘ s", "split")
         case .resize: ("⌘ r", "resize")
-        case .move: ("⌘ m", "move tab")
+        case .move: ("⌘ m", "move")
         case .go: ("⌘ g", "go to pane")
         case .layout: ("⌘ e", "layout")
         }
