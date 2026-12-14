@@ -36,6 +36,9 @@ cat >"$app/Contents/Info.plist" <<EOF
   <key>CFBundleVersion</key><string>$(git rev-list --count HEAD)</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- The browser pane loads plain http, such as *.localhost dev servers. -->
+  <key>NSAppTransportSecurity</key>
+  <dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
 </dict>
 </plist>
 EOF
