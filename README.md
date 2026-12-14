@@ -68,6 +68,13 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 
 In Neovim, `h j k l` can move between splits first and on to the next pane at the edge. The program turns this on with `saltty nav on`, gets ⌘ `h j k l` as `<D-h>` and so on, and calls `saltty focus <direction>` when it has nowhere left to go. `saltty nav off` turns it off, as does the shell's next finished command.
 
+For Neovim the repo is its own plugin. With lazy.nvim, put this in `lua/plugins/saltty.lua`:
+
+```lua
+-- submodules = false skips cloning Ghostty.
+return { "thevahidal/saltty", lazy = false, submodules = false }
+```
+
 The `+` after the last tab opens a new one. Tabs in the top bar also take a click to switch, a double-click to rename and a drag to reorder. Tap ⌘ and pause to see the keys.
 
 Drag a pane by its header: let go on the middle of another to swap them, or near an edge to put it on that side. Drop it on a tab to join that tab, on `+` for a new tab, on another window's pane to sit beside it, or outside every window for a new one; its shell keeps running. A tab left without a terminal gets a new one. `esc` cancels.
