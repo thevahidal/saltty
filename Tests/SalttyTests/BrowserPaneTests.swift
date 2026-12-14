@@ -186,3 +186,12 @@ private func page(_ title: String, _ body: String = "") throws -> URL {
     pane.show(try page("extra"), owner: 7, new: true)
     #expect(pane.pages.count == 4 && pane.tab(of: 7) == 3)
 }
+
+@MainActor @Test func ownersLeaveOtherTabsTheirs() throws {
+    let pane = BrowserPane(url: URL(string: "about:blank")!)
+    pane.show(try page("one"), owner: 7)
+    #expect(pane.pages.count == 2 && pane.pages[0].url?.absoluteString == "about:blank")
+    pane.select(0)
+    pane.show(try page("two"), replace: true, owner: 7)
+    #expect(pane.pages[0].owner == nil && pane.pages.count == 2)
+}

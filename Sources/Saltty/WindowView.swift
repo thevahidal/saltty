@@ -707,7 +707,7 @@ final class WindowView: NSView {
         case .paint: ("⌘ b p", "paint")
         }
         let hasBrowser = panes.allPanes.contains { $0 is BrowserPane }
-        whichKey.show(key: key, title: title, hints: LeaderController.hints(for: leader.waiting).filter { hasBrowser || $0.action != "+browser" })
+        whichKey.show(key: key, title: title, hints: LeaderController.hints(for: leader.waiting, inBrowser: panes.focusedPane is BrowserPane).filter { hasBrowser || $0.action != "+browser" })
         whichKey.isHidden = false
         panes.faded = true
         needsLayout = true

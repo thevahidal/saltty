@@ -164,17 +164,17 @@ struct LeaderController {
     }
 
     // For the which-key panel. Keep in step with `command` and `key`.
-    static func hints(for waiting: Waiting) -> [Hint] {
+    static func hints(for waiting: Waiting, inBrowser: Bool = false) -> [Hint] {
         switch waiting {
         case .none: []
         case .leader: [
             Hint(key: "hjkl", action: "focus pane"),
-            Hint(key: "w", action: "close pane"),
+            Hint(key: "w", action: inBrowser ? "close browser tab" : "close pane"),
             Hint(key: "t", action: "new tab"),
             Hint(key: "1–9", action: "go to tab"),
             Hint(key: "n", action: "new window"),
             Hint(key: ",", action: "rename tab"),
-            Hint(key: "[", action: "copy mode"),
+            Hint(key: inBrowser ? "[ ]" : "[", action: inBrowser ? "back / forward" : "copy mode"),
             Hint(key: "f", action: "hints"),
             Hint(key: "p", action: "pin tab"),
             Hint(key: "a", action: "next waiting agent"),

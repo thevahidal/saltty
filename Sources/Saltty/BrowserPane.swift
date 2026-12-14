@@ -31,15 +31,15 @@ final class BrowserPane: NSView {
     @discardableResult
     func open(_ url: URL) -> BrowserView { add(BrowserView(url: url)) }
 
-    // An open tab with the URL is reloaded; else `owner`'s tab or a blank current one takes it, else a new tab.
+    // An open tab with the URL is reloaded; else `owner`'s tab takes it, or a blank one if there is no owner, else a new tab.
     // `replace` always loads into the current tab, and `new` skips `owner`'s.
     func show(_ url: URL, replace: Bool = false, owner: Int? = nil, new: Bool = false) {
         if !replace, let index = pages.firstIndex(where: { $0.url == url }) {
             select(index)
         } else if !replace, !new, let index = tab(of: owner) {
             select(index)
-        } else if replace || page.url == nil || page.url?.absoluteString == "about:blank" {
-            page.owner = owner ?? page.owner
+        } else if replace || owner == nil && (page.url == nil || page.url?.absoluteString == "about:blank") {
+            // Loads into the current tab, whoever's it is.
         } else {
             open(url).owner = owner
             return
