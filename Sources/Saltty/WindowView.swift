@@ -403,32 +403,34 @@ final class WindowView: NSView {
                 return nil
             }
             if let picker, leader.waiting == .none, !mods.contains(.command) {
-                worktreeKey(picker, event.characters ?? "")
+                worktreeKey(picker, event.shortcutCharacters(event.characters))
                 refreshWaiting()
                 swallowed.insert(event.keyCode)
                 return nil
             }
             // So do hints.
             if hintMode != nil, leader.waiting == .none, !mods.contains(.command) {
-                hintKey(event.characters ?? "")
+                hintKey(event.shortcutCharacters(event.characters))
                 refreshWaiting()
                 swallowed.insert(event.keyCode)
                 return nil
             }
             // Copy mode takes every key but saltty's own.
             if let copy = panes.copyMode, leader.waiting == .none, !mods.contains(.command) {
-                if !copy.key(event.characters ?? "") { panes.copyMode = nil }
+                // A search can be in any language.
+                let key = copy.isSearching ? event.characters ?? "" : event.shortcutCharacters(event.characters)
+                if !copy.key(key) { panes.copyMode = nil }
                 refreshWaiting()
                 swallowed.insert(event.keyCode)
                 return nil
             }
             if event.isARepeat, swallowed.contains(event.keyCode) { return nil }
-            if mods == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "w" {
+            if mods == [.command, .shift], event.shortcutCharacters(event.charactersIgnoringModifiers).lowercased() == "w" {
                 panes.closeAll()
                 swallowed.insert(event.keyCode)
                 return nil
             }
-            let result = leader.key(event.charactersIgnoringModifiers ?? "", cmdOnly: mods == .command, cmdShift: mods == [.command, .shift])
+            let result = leader.key(event.shortcutCharacters(event.charactersIgnoringModifiers), cmdOnly: mods == .command, cmdShift: mods == [.command, .shift])
             if case .perform(let action) = result { run(action) }
             refreshWaiting()
             if case .pass = result {

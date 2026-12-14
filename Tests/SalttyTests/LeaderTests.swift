@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 @testable import Saltty
 
@@ -98,4 +99,14 @@ import Testing
     }
     var held = LeaderController()
     guard case .pass = held.key("e", cmdOnly: true) else { Issue.record("held ⌘e should pass"); return }
+}
+
+// Assumes the machine running the tests can type Latin with ⌘ on a QWERTY layout.
+@Test func nonLatinKeysReadAsLatin() throws {
+    let event = try #require(NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+        characters: "ه", charactersIgnoringModifiers: "ه", isARepeat: false, keyCode: 4
+    ))
+    #expect(event.shortcutCharacters(event.characters) == "h")
+    #expect(event.shortcutCharacters("x") == "x")
 }

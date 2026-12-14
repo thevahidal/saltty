@@ -46,6 +46,14 @@ extension NSEvent {
         return key
     }
 
+    // Shortcuts are Latin, so a layout like Persian is read as it types with ⌘.
+    func shortcutCharacters(_ typed: String?) -> String {
+        // Persian types ASCII on some shifted letter keys, so check the unshifted key too.
+        let plain = characters(byApplyingModifiers: []) ?? ""
+        if let typed, !typed.isEmpty, (typed + plain).allSatisfy(\.isASCII) { return typed }
+        return characters(byApplyingModifiers: modifierFlags.intersection(.shift).union(.command)) ?? ""
+    }
+
     var ghosttyCharacters: String? {
         guard let characters else { return nil }
         if characters.count == 1, let scalar = characters.unicodeScalars.first {

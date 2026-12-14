@@ -26,6 +26,8 @@ final class CopyModeView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+    var isSearching: Bool { mode.typing != nil }
+
     // Returns false once copy mode ends.
     func key(_ key: String) -> Bool {
         let oldTop = mode.top

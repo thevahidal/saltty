@@ -502,7 +502,7 @@ final class FocusWebView: WKWebView {
         guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command else {
             return super.performKeyEquivalent(with: event)
         }
-        let action: Selector? = switch event.charactersIgnoringModifiers {
+        let action: Selector? = switch event.shortcutCharacters(event.charactersIgnoringModifiers) {
         case "c": #selector(NSText.copy(_:))
         case "v": #selector(NSText.paste(_:))
         case "x": #selector(NSText.cut(_:))
