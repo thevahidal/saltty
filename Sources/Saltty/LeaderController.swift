@@ -229,6 +229,7 @@ struct LeaderController {
             Hint(key: "d", action: "draw"),
             Hint(key: "b", action: "box"),
             Hint(key: "t", action: "text"),
+            Hint(key: "a", action: "crop to an area"),
             Hint(key: "c", action: "color"),
             Hint(key: "w", action: "line width"),
             Hint(key: "u", action: "undo"),
@@ -267,6 +268,7 @@ struct LeaderController {
         case "d": .tool(.pen)
         case "b": .tool(.box)
         case "t": .tool(.text)
+        case "a": .tool(.area)
         case "c": .color
         case "w": .width
         case "u": .undo

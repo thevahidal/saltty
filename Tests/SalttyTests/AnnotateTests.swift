@@ -91,3 +91,23 @@ import Testing
     #expect(key("https://a.org/#/users") != key("https://a.org/#/settings"))
     #expect(key("https://a.org/#!users") != key("https://a.org/"))
 }
+
+@MainActor @Test func pngIsCroppedToTheArea() throws {
+    let markup = MarkupView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+    markup.tool = .area
+    func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+    markup.mouseDown(with: try mouse(.leftMouseDown, 10, 10))
+    markup.mouseDragged(with: try mouse(.leftMouseDragged, 60, 40))
+    markup.mouseUp(with: try mouse(.leftMouseUp, 60, 40))
+    let area = try #require(markup.area)
+    #expect(area.size == CGSize(width: 50, height: 30))
+    let data = try #require(markup.png(over: NSImage(size: markup.bounds.size)))
+    let image = try #require(NSBitmapImageRep(data: data))
+    #expect(image.pixelsWide == 100 && image.pixelsHigh == 60)
+    markup.clear()
+    #expect(markup.area == nil)
+}

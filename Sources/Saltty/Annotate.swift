@@ -1,6 +1,6 @@
 import AppKit
 
-enum MarkupTool: CaseIterable { case pick, pen, box, text }
+enum MarkupTool: CaseIterable { case pick, pen, box, text, area }
 
 struct Mark {
     enum Shape {
@@ -21,6 +21,8 @@ final class MarkupView: NSView, NSTextFieldDelegate {
     var color = MarkupView.colors[0]
     var width = MarkupView.widths[0]
     private(set) var marks: [Mark] = [] { didSet { needsDisplay = true; onChange() } }
+    // The part of the page to send, or nil for all of it.
+    private(set) var area: CGRect? { didSet { needsDisplay = true; onChange() } }
     private var undone: [Mark] = []
     private var start: CGPoint?
     private var field: NSTextField?
@@ -31,6 +33,7 @@ final class MarkupView: NSView, NSTextFieldDelegate {
 
     var canUndo: Bool { !marks.isEmpty }
     var canRedo: Bool { !undone.isEmpty }
+    var canClear: Bool { canUndo || area != nil }
     var isDrawing: Bool { tool != nil && tool != .pick }
 
     override init(frame: NSRect) {
@@ -68,24 +71,30 @@ final class MarkupView: NSView, NSTextFieldDelegate {
             return
         case .pen: add(Mark(shape: .pen([point]), color: color, width: width))
         case .box: add(Mark(shape: .box(CGRect(origin: point, size: .zero)), color: color, width: width))
+        case .area: area = CGRect(origin: point, size: .zero)
         }
         start = point
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let start, var mark = marks.last else { return }
+        guard let start else { return }
         let point = convert(event.locationInWindow, from: nil)
+        let dragged = CGRect(x: min(start.x, point.x), y: min(start.y, point.y), width: abs(point.x - start.x), height: abs(point.y - start.y))
+        if tool == .area { return area = dragged }
+        guard var mark = marks.last else { return }
         switch mark.shape {
         case .pen(let points): mark.shape = .pen(points + [point])
-        case .box:
-            mark.shape = .box(CGRect(x: min(start.x, point.x), y: min(start.y, point.y),
-                                     width: abs(point.x - start.x), height: abs(point.y - start.y)))
+        case .box: mark.shape = .box(dragged)
         case .text: return
         }
         marks[marks.count - 1] = mark
     }
 
-    override func mouseUp(with event: NSEvent) { start = nil }
+    override func mouseUp(with event: NSEvent) {
+        start = nil
+        // A click without a drag drops the area.
+        if let area, area.width < 4 || area.height < 4 { self.area = nil }
+    }
 
     private func add(_ mark: Mark) {
         marks.append(mark)
@@ -104,6 +113,7 @@ final class MarkupView: NSView, NSTextFieldDelegate {
     func clear() {
         commitText()
         undone = []
+        area = nil
         marks = []
     }
 
@@ -151,7 +161,15 @@ final class MarkupView: NSView, NSTextFieldDelegate {
         add(Mark(shape: .text(field.stringValue, origin), color: field.textColor ?? color, width: width))
     }
 
-    override func draw(_ dirtyRect: NSRect) { drawMarks() }
+    override func draw(_ dirtyRect: NSRect) {
+        drawMarks()
+        guard let area else { return }
+        let path = NSBezierPath(rect: area)
+        path.lineWidth = 1.5
+        path.setLineDash([6, 4], count: 2, phase: 0)
+        Theme.selected.set()
+        path.stroke()
+    }
 
     private func drawMarks() {
         for mark in marks {
@@ -175,23 +193,26 @@ final class MarkupView: NSView, NSTextFieldDelegate {
         }
     }
 
-    // The page with the marks drawn over it, at screen resolution.
+    // The page, or its picked area, with the marks drawn over it, at screen resolution.
     func png(over page: NSImage) -> Data? {
         commitText()
         let scale = window?.backingScaleFactor ?? 2
+        let visible = area?.intersection(bounds) ?? bounds
+        // An area scrolled out of sight sends the whole page.
+        let frame = visible.isEmpty ? bounds : visible
         guard let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale), pixelsHigh: Int(bounds.height * scale),
+            bitmapDataPlanes: nil, pixelsWide: Int(frame.width * scale), pixelsHigh: Int(frame.height * scale),
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
               let bitmap = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
-        rep.size = bounds.size
+        rep.size = frame.size
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         let context = bitmap.cgContext
         context.scaleBy(x: scale, y: scale)
-        context.translateBy(x: 0, y: bounds.height)
+        context.translateBy(x: 0, y: frame.height)
         context.scaleBy(x: 1, y: -1)
-        context.translateBy(x: -bounds.minX, y: -bounds.minY)
+        context.translateBy(x: -frame.minX, y: -frame.minY)
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         page.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
         drawMarks()
@@ -231,7 +252,7 @@ final class AnnotateBar: NSView {
         layer?.borderColor = Theme.raisedBorder.cgColor
         layer?.borderWidth = 1
         layer?.cornerRadius = 10
-        let symbols: [MarkupTool: String] = [.pick: "cursorarrow", .pen: "pencil", .box: "rectangle", .text: "textformat"]
+        let symbols: [MarkupTool: String] = [.pick: "cursorarrow", .pen: "pencil", .box: "rectangle", .text: "textformat", .area: "crop"]
         tools = MarkupTool.allCases.map { ($0, Self.button(symbols[$0])) }
         for (_, button) in tools { button.action = #selector(pickTool(_:)) }
         colorButton.action = #selector(nextColor)
@@ -283,7 +304,7 @@ final class AnnotateBar: NSView {
         for button in [undo, redo, clear, close] { button.contentTintColor = Theme.muted }
         undo.isEnabled = markup.canUndo
         redo.isEnabled = markup.canRedo
-        clear.isEnabled = markup.canUndo
+        clear.isEnabled = markup.canClear
         let color = markup.color, width = markup.width
         colorButton.image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
             color.setFill()
@@ -311,10 +332,11 @@ final class AnnotateBar: NSView {
     // What the current state calls for, left to right.
     private var wanted: [NSView] {
         var views: [NSView] = tools.map(\.1)
-        if markup.isDrawing { views += [colorButton, widthButton] }
-        if markup.canUndo || markup.canRedo { views += [undo, redo, clear] }
+        if markup.isDrawing, markup.tool != .area { views += [colorButton, widthButton] }
+        if markup.canUndo || markup.canRedo { views += [undo, redo] }
+        if markup.canClear || markup.canRedo { views.append(clear) }
         if picked != nil { views.append(chip) }
-        if markup.isDrawing || markup.canUndo || picked != nil { views.append(send) }
+        if markup.isDrawing || markup.canClear || picked != nil { views.append(send) }
         return views + [close]
     }
 

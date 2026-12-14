@@ -61,7 +61,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
         bar.onSend = { [weak self] in self?.addToChat() }
         bar.onClose = { [weak self] in self?.tabs?.showsTools = false }
         webView.onEscape = { [weak self] in
-            guard let self, self.markup.tool != nil || self.markup.canUndo || self.picked != nil else { return false }
+            guard let self, self.markup.tool != nil || self.markup.canClear || self.picked != nil else { return false }
             self.resetAnnotate()
             return true
         }
