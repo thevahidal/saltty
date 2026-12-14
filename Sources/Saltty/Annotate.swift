@@ -360,27 +360,31 @@ final class AnnotateBar: NSView {
 
     @objc private func pickTool(_ sender: NSButton) {
         guard let tool = tools.first(where: { $0.1 === sender })?.0 else { return }
-        // A second click puts the tool down.
+        choose(tool)
+    }
+
+    // Choosing the tool in hand puts it down.
+    func choose(_ tool: MarkupTool) {
         markup.tool = markup.tool == tool ? nil : tool
         refresh()
         onTool(markup.tool)
     }
 
-    @objc private func nextColor() {
+    @objc func nextColor() {
         let colors = MarkupView.colors
         markup.color = colors[((colors.firstIndex(of: markup.color) ?? 0) + 1) % colors.count]
         refresh()
     }
 
-    @objc private func nextWidth() {
+    @objc func nextWidth() {
         let widths = MarkupView.widths
         markup.width = widths[((widths.firstIndex(of: markup.width) ?? 0) + 1) % widths.count]
         refresh()
     }
 
-    @objc private func undoMark() { markup.undo() }
-    @objc private func redoMark() { markup.redo() }
-    @objc private func clearMarks() { markup.clear() }
-    @objc private func sendToChat() { onSend() }
+    @objc func undoMark() { markup.undo() }
+    @objc func redoMark() { markup.redo() }
+    @objc func clearMarks() { markup.clear() }
+    @objc func sendToChat() { onSend() }
     @objc private func closeBar() { onClose() }
 }

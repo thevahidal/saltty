@@ -437,6 +437,8 @@ final class WindowView: NSView {
                 if let digit = Self.digitKeys[event.keyCode] { key = digit }
                 else if shift { key = event.characters(byApplyingModifiers: .command) ?? key }
             }
+            leader.hasBrowser = panes.allPanes.contains { $0 is BrowserPane }
+            leader.inBrowser = panes.focusedPane is BrowserPane
             let result = leader.key(key, cmdOnly: mods == .command, cmdShift: mods == [.command, .shift], shift: shift)
             if case .perform(let action) = result { run(action) }
             refreshWaiting()
@@ -510,6 +512,9 @@ final class WindowView: NSView {
         case .copyMode: panes.copyMode = panes.focused.flatMap(CopyModeView.init)
         case .hints: startHints()
         case .worktrees: startWorktrees()
+        case .browser(let command):
+            let browser = panes.focusedPane as? BrowserPane ?? panes.allPanes.lazy.compactMap { $0 as? BrowserPane }.first
+            browser?.run(command)
         case .pinTab:
             let index = current
             DispatchQueue.main.async { [weak self] in self?.togglePin(index) }
@@ -525,6 +530,8 @@ final class WindowView: NSView {
         case .move: "MOVE"
         case .go: "GO"
         case .layout: "LAYOUT"
+        case .browser: "BROWSER"
+        case .paint: "PAINT"
         }
     }
 
@@ -696,8 +703,11 @@ final class WindowView: NSView {
         case .move: ("⌘ m", "move")
         case .go: ("⌘ g", "go to pane")
         case .layout: ("⌘ e", "layout")
+        case .browser: ("⌘ b", "browser")
+        case .paint: ("⌘ b p", "paint")
         }
-        whichKey.show(key: key, title: title, hints: LeaderController.hints(for: leader.waiting))
+        let hasBrowser = panes.allPanes.contains { $0 is BrowserPane }
+        whichKey.show(key: key, title: title, hints: LeaderController.hints(for: leader.waiting).filter { hasBrowser || $0.action != "+browser" })
         whichKey.isHidden = false
         panes.faded = true
         needsLayout = true

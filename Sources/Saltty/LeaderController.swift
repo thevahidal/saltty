@@ -22,11 +22,19 @@ enum LeaderAction {
     case nextWaiting
     case jumpBack
     case worktrees
+    case browser(BrowserCommand)
+}
+
+enum BrowserCommand: Equatable {
+    case reload, back, forward, newTab, closeTab, address
+    // -1 or 1, wrapping around.
+    case stepTab(Int)
+    case showTools, hideTools, tool(MarkupTool), color, width, undo, redo, clear, send
 }
 
 // saltty's keys: hold ⌘ and type, or tap ⌘ alone and then type. Same letters both ways.
 struct LeaderController {
-    enum Waiting { case none, leader, split, resize, move, go, layout }
+    enum Waiting { case none, leader, split, resize, move, go, layout, browser, paint }
     enum KeyResult { case pass, eat, perform(LeaderAction) }
     // An action starting with "+" opens more keys.
     struct Hint { let key: String, action: String }
@@ -34,6 +42,9 @@ struct LeaderController {
     private(set) var waiting = Waiting.none
     private var cmdDownAt: TimeInterval?
     private var tapClean = false
+    // Whether the tab has a browser pane, and whether it is the focused one.
+    var hasBrowser = false
+    var inBrowser = false
 
     var isCmdHeld: Bool { cmdDownAt != nil }
 
@@ -92,6 +103,19 @@ struct LeaderController {
         case .layout:
             waiting = .none
             return Self.layout(key).map { .perform(.layout($0)) } ?? .eat
+        case .browser:
+            // h/j/k/l repeat.
+            if let command = Self.browserStep(key) { return .perform(.browser(command)) }
+            waiting = key == "p" ? .paint : .none
+            return Self.browser(key).map { .perform(.browser($0)) } ?? .eat
+        case .paint:
+            guard let command = Self.paint(key) else {
+                waiting = .none
+                return .eat
+            }
+            // Color, width and history stay, to repeat them.
+            if ![.color, .width, .undo, .redo, .clear].contains(command) { waiting = .none }
+            return .perform(.browser(command))
         case .leader:
             // Any key ends the leader, so unknown keys cancel.
             waiting = .none
@@ -107,7 +131,17 @@ struct LeaderController {
     private mutating func command(_ key: String, held: Bool) -> KeyResult? {
         if let direction = Self.direction(key) { return .perform(.focus(direction)) }
         if let n = Int(key), (1...9).contains(n) { return .perform(.goToTab(n)) }
+        if inBrowser {
+            switch key {
+            case "r" where held: return .perform(.browser(.reload))
+            case "[": return .perform(.browser(.back))
+            case "]": return .perform(.browser(.forward))
+            case "w": return .perform(.browser(.closeTab))
+            default: break
+            }
+        }
         switch key {
+        case "b" where hasBrowser: waiting = .browser
         case "s": waiting = .split
         case "g": waiting = .go
         case "r" where !held: waiting = .resize
@@ -151,6 +185,7 @@ struct LeaderController {
             Hint(key: "g", action: "+go to pane"),
             Hint(key: "m", action: "+move"),
             Hint(key: "e", action: "+layout"),
+            Hint(key: "b", action: "+browser"),
         ]
         case .split: [
             Hint(key: "h", action: "split left"),
@@ -180,6 +215,66 @@ struct LeaderController {
             Hint(key: "r", action: "rows"),
             Hint(key: "m", action: "main + stack"),
         ]
+        case .browser: [
+            Hint(key: "r", action: "reload"),
+            Hint(key: "hl", action: "back / forward"),
+            Hint(key: "jk", action: "next / previous tab"),
+            Hint(key: "t", action: "new tab"),
+            Hint(key: "w", action: "close tab"),
+            Hint(key: "o", action: "open address"),
+            Hint(key: "p", action: "+paint"),
+        ]
+        case .paint: [
+            Hint(key: "s", action: "pick element"),
+            Hint(key: "d", action: "draw"),
+            Hint(key: "b", action: "box"),
+            Hint(key: "t", action: "text"),
+            Hint(key: "c", action: "color"),
+            Hint(key: "w", action: "line width"),
+            Hint(key: "u", action: "undo"),
+            Hint(key: "r", action: "redo"),
+            Hint(key: "x", action: "clear"),
+            Hint(key: "⏎", action: "add to chat"),
+            Hint(key: "h", action: "hide tools"),
+        ]
+        }
+    }
+
+    private static func browserStep(_ key: String) -> BrowserCommand? {
+        switch key {
+        case "h": .back
+        case "l": .forward
+        case "j": .stepTab(1)
+        case "k": .stepTab(-1)
+        default: nil
+        }
+    }
+
+    private static func browser(_ key: String) -> BrowserCommand? {
+        switch key {
+        case "r": .reload
+        case "t": .newTab
+        case "w": .closeTab
+        case "o": .address
+        case "p": .showTools
+        default: nil
+        }
+    }
+
+    private static func paint(_ key: String) -> BrowserCommand? {
+        switch key {
+        case "s": .tool(.pick)
+        case "d": .tool(.pen)
+        case "b": .tool(.box)
+        case "t": .tool(.text)
+        case "c": .color
+        case "w": .width
+        case "u": .undo
+        case "r": .redo
+        case "x": .clear
+        case "\r": .send
+        case "h": .hideTools
+        default: nil
         }
     }
 

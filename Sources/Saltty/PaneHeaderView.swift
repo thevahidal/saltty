@@ -76,6 +76,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         strip.onSelect = { [weak self] in self?.tabs?.select($0) }
         strip.onClose = { [weak self] in self?.tabs?.close($0) }
         strip.onNew = { [weak self] in self?.newTab() }
+        tabs?.header = self
         let views: [NSView] = pane is BrowserPane
             ? [strip, number, back, forward, reload, address, toolsToggle]
             : [number, dot, name, cwd, branchIcon, branch]
@@ -216,8 +217,12 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         return address == "about:blank" ? "" : address
     }
 
+    func editAddress() {
+        window?.makeFirstResponder(address)
+    }
+
     // Ready to type where to go.
-    private func newTab() {
+    func newTab() {
         guard let tabs, let blank = URL(string: "about:blank") else { return }
         shownPage = tabs.open(blank)
         address.stringValue = ""

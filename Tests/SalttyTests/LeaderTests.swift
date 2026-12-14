@@ -127,3 +127,37 @@ import Testing
     #expect(event.shortcutCharacters(event.characters) == "h")
     #expect(event.shortcutCharacters("x") == "x")
 }
+
+@Test func bNeedsABrowserPane() {
+    var leader = LeaderController()
+    guard case .pass = leader.key("b", cmdOnly: true) else { Issue.record("⌘b should pass"); return }
+    leader.hasBrowser = true
+    _ = leader.key("b", cmdOnly: true)
+    #expect(leader.waiting == .browser)
+    for key in ["j", "j", "h"] {
+        guard case .perform(.browser) = leader.key(key, cmdOnly: false) else { Issue.record("\(key) did nothing"); return }
+        #expect(leader.waiting == .browser)
+    }
+    _ = leader.key("p", cmdOnly: false)
+    #expect(leader.waiting == .paint)
+    guard case .perform(.browser(.color)) = leader.key("c", cmdOnly: false) else { Issue.record("c did nothing"); return }
+    #expect(leader.waiting == .paint)
+    guard case .perform(.browser(.tool(.box))) = leader.key("b", cmdOnly: false) else { Issue.record("b did nothing"); return }
+    #expect(leader.waiting == .none)
+}
+
+@Test func focusedBrowserTakesItsOwnKeys() {
+    var leader = LeaderController()
+    guard case .pass = leader.key("r", cmdOnly: true) else { Issue.record("⌘r should pass"); return }
+    leader.hasBrowser = true
+    leader.inBrowser = true
+    for (key, command) in [("r", BrowserCommand.reload), ("[", .back), ("]", .forward), ("w", .closeTab)] {
+        guard case .perform(.browser(let got)) = leader.key(key, cmdOnly: true) else { Issue.record("⌘\(key) did nothing"); return }
+        #expect(got == command)
+    }
+    // Tapped r is still resize.
+    leader.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
+    leader.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
+    _ = leader.key("r", cmdOnly: false)
+    #expect(leader.waiting == .resize)
+}

@@ -65,6 +65,10 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `a` (tap only) | jump to the next agent waiting for you |
 | `o` (tap only) | jump back to where you were |
 | `d` (tap only) | worktrees: `j k` move, `⏎` or `1–9` open its tab (or a new one), `x` remove |
+| `b` then a key | the tab's browser pane, from any pane: `r` reload, `h l` back and forward, `j k` next and previous tab, `t` new tab, `w` close tab, `o` type an address |
+| `b p` then a key | its paint tools: `s` pick, `d` draw, `b` box, `t` text, `c` color, `w` width, `u r` undo and redo, `x` clear, `⏎` add to chat, `h` hide |
+
+In a focused browser pane, ⌘ `r` also reloads, `[` and `]` go back and forward, and `w` closes the browser tab (the last one closes the pane).
 
 In Neovim, `h j k l` can move between splits first and on to the next pane at the edge. The program turns this on with `saltty nav on`, gets ⌘ `h j k l` as `<D-h>` and so on, and calls `saltty focus <direction>` when it has nowhere left to go. `saltty nav off` turns it off, as does the shell's next finished command.
 
@@ -126,7 +130,7 @@ Tap ⌘, `f`: every URL, path, `file:line` and git hash in the tab's panes gets 
 
 ### Browser pane
 
-`saltty browser open <url or file>` opens a web page or local file in a new pane where it fits best (with no room it regrids the tab), or uses the tab's browser pane if there already is one. Each terminal pane gets one browser tab there, which its next `open` loads into, so agents don't pile up tabs; `--new` adds another, `--replace` loads into the current tab, and an open tab that already has the URL is reloaded; `--split <direction>` (with `--pane N`) opens a new one exactly there, and `--split auto` picks the spot with the most room (`saltty split auto` does the same for terminals). A new pane opened by a `saltty` command shares its row or column equally with its neighbours; your own splits stay halves. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes it. Swipe for back and forward. The pane has its own tabs above the address bar (＋ for a new one, ✕ to close; closing the last closes the pane), and a link that wants a new window opens in one. They are saved with the saltty tab. Closing a browser tab drops its unsaved CSV edits and marks.
+`saltty browser open <url or file>` opens a web page or local file in a new pane where it fits best (with no room it regrids the tab), or uses the tab's browser pane if there already is one. Each terminal pane gets one browser tab there, which its next `open` loads into, so agents don't pile up tabs; `--new` adds another, `--replace` loads into the current tab, and an open tab that already has the URL is reloaded; `--split <direction>` (with `--pane N`) opens a new one exactly there, and `--split auto` picks the spot with the most room (`saltty split auto` does the same for terminals). A new pane opened by a `saltty` command shares its row or column equally with its neighbours; your own splits stay halves. It doesn't take focus. Move into it with ⌘ `h j k l` like any pane; `w` closes its current tab. Swipe for back and forward. The pane has its own tabs above the address bar (＋ for a new one, ✕ to close; closing the last closes the pane), and a link that wants a new window opens in one. They are saved with the saltty tab. Closing a browser tab drops its unsaved CSV edits and marks.
 
 The toolbar floating over the foot of the page marks it up for your agent. Its ✕ closes it, and the pencil at the end of the address bar opens it again. Pick an element with the pointer (its selector, HTML, styles and React component go along), draw, box or write on the page, then **Add to chat**: a PNG of the page with your marks and the element's details are pasted into the tab's agent terminal, without sending. `esc` puts the tool down and drops your marks; so does closing the toolbar or loading another page. Drawings scroll with the page, though not with a scrolling box inside it.
 

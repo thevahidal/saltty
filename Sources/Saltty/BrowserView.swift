@@ -15,7 +15,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     // fetch and XHR requests since the last `saltty browser network`.
     private var networkLines: [String] = []
     private let markup = MarkupView()
-    private lazy var bar = AnnotateBar(markup: markup)
+    private(set) lazy var bar = AnnotateBar(markup: markup)
     private var picked: [String: Any]?
     // The page the marks belong to.
     private var markedPage: String?

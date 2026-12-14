@@ -4,6 +4,8 @@ import WebKit
 // The browser as a pane: one BrowserView per tab, the current one on top.
 final class BrowserPane: NSView {
     let id = PaneID.next()
+    // Its address bar is there.
+    weak var header: PaneHeaderView?
     private(set) var pages: [BrowserView] = []
     private(set) var current = 0
     var page: BrowserView { pages[current] }
@@ -94,6 +96,29 @@ final class BrowserPane: NSView {
         pages.remove(at: index).removeFromSuperview()
         select(current > index ? current - 1 : min(current, pages.count - 1))
         if focused { window?.makeFirstResponder(page.webView) }
+    }
+
+    func run(_ command: BrowserCommand) {
+        switch command {
+        case .reload: page.reloadOrStop()
+        case .back: page.webView.goBack()
+        case .forward: page.webView.goForward()
+        case .newTab: header?.newTab()
+        case .closeTab: close(current)
+        case .address: header?.editAddress()
+        case .stepTab(let step): select((current + step + pages.count) % pages.count)
+        case .showTools: showsTools = true
+        case .hideTools: showsTools = false
+        case .tool(let tool):
+            showsTools = true
+            page.bar.choose(tool)
+        case .color: page.bar.nextColor()
+        case .width: page.bar.nextWidth()
+        case .undo: page.bar.undoMark()
+        case .redo: page.bar.redoMark()
+        case .clear: page.bar.clearMarks()
+        case .send: page.bar.sendToChat()
+        }
     }
 
     func changed() {
