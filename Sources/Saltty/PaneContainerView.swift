@@ -375,12 +375,16 @@ final class PaneContainerView: NSView {
 
     // Reuses `pane`, else this tab's first browser pane, unless `split` asks for a new one; never takes focus.
     @discardableResult
-    func openBrowser(_ url: URL, beside target: NSView, split: Direction? = nil, in pane: BrowserPane? = nil, replace: Bool = false) -> BrowserPane {
+    func openBrowser(
+        _ url: URL, beside target: NSView, split: Direction? = nil, in pane: BrowserPane? = nil,
+        replace: Bool = false, owner: Int? = nil, new: Bool = false
+    ) -> BrowserPane {
         if split == nil, let browser = pane ?? tree.panes.lazy.compactMap({ $0 as? BrowserPane }).first {
-            browser.show(url, replace: replace)
+            browser.show(url, replace: replace, owner: owner, new: new)
             return browser
         }
         let browser = BrowserPane(url: url)
+        browser.page.owner = owner
         insert(browser, beside: target, split ?? .right, focus: false, even: true)
         return browser
     }

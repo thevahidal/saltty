@@ -29,18 +29,26 @@ final class BrowserPane: NSView {
     @discardableResult
     func open(_ url: URL) -> BrowserView { add(BrowserView(url: url)) }
 
-    // A new tab for the URL; an open tab with it is reloaded instead, and a blank current tab takes it.
-    // `replace` always loads into the current tab.
-    func show(_ url: URL, replace: Bool = false) {
+    // An open tab with the URL is reloaded; else `owner`'s tab or a blank current one takes it, else a new tab.
+    // `replace` always loads into the current tab, and `new` skips `owner`'s.
+    func show(_ url: URL, replace: Bool = false, owner: Int? = nil, new: Bool = false) {
         if !replace, let index = pages.firstIndex(where: { $0.url == url }) {
             select(index)
+        } else if !replace, !new, let index = tab(of: owner) {
+            select(index)
         } else if replace || page.url == nil || page.url?.absoluteString == "about:blank" {
-            // falls through to load below
+            page.owner = owner ?? page.owner
         } else {
-            open(url)
+            open(url).owner = owner
             return
         }
         page.load(url)
+    }
+
+    // The current tab if it is `owner`'s, else its newest.
+    func tab(of owner: Int?) -> Int? {
+        guard let owner else { return nil }
+        return page.owner == owner ? current : pages.lastIndex { $0.owner == owner }
     }
 
     // The tab for a window a page opened.
@@ -110,8 +118,10 @@ final class BrowserPane: NSView {
                 return close(index)
             }
         }
+        let caller = args["caller"].flatMap { Int($0) }
         let lines = pages.enumerated().map { i, page in
             "\(i + 1)\(i == current ? " *" : "") \"\(page.label)\" \(page.url?.absoluteString ?? "")"
+                + (caller != nil && page.owner == caller ? " (yours)" : "")
         }
         reply(Response(ok: true, pane: id, text: lines.joined(separator: "\n")))
     }

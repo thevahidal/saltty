@@ -41,10 +41,18 @@ enum OpenShim {
         let failed = pages.filter { page in
             guard let socket = environment["SALTTY_SOCKET"],
                   let request = try? CLI.parse(["browser", "open", page], pane: pane),
-                  let response = CLI.send(request, to: socket) else { return true }
+                  let response = CLI.send(calling(request, pane: pane, several: pages.count > 1), to: socket) else { return true }
             return !response.ok
         }
         return failed.isEmpty ? 0 : system(failed)
+    }
+
+    // Several pages at once each need their own tab.
+    private static func calling(_ request: Request, pane: Int?, several: Bool) -> Request {
+        var request = request
+        request.args["caller"] = pane.map(String.init)
+        if several { request.args["new"] = "1" }
+        return request
     }
 
     private static func system(_ args: [String]) -> Int32 {

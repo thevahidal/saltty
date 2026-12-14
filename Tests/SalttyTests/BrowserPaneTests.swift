@@ -170,3 +170,19 @@ private func page(_ title: String, _ body: String = "") throws -> URL {
     for _ in 0..<100 where kill(pid, 0) == 0 { try await Task.sleep(for: .milliseconds(100)) }
     #expect(kill(pid, 0) != 0)
 }
+
+@MainActor @Test func eachOwnerReusesItsTab() throws {
+    let user = try page("user"), one = try page("one"), two = try page("two"), other = try page("other")
+    let pane = BrowserPane(url: user)
+    pane.show(one, owner: 7)
+    pane.show(two, owner: 7)
+    #expect(pane.pages.count == 2 && pane.page.url?.lastPathComponent == two.lastPathComponent)
+    pane.show(other, owner: 8)
+    #expect(pane.pages.count == 3)
+    pane.select(0)
+    pane.show(one, owner: 7)
+    #expect(pane.pages.count == 3 && pane.current == 1)
+    #expect(pane.pages[0].url?.lastPathComponent == user.lastPathComponent)
+    pane.show(try page("extra"), owner: 7, new: true)
+    #expect(pane.pages.count == 4 && pane.tab(of: 7) == 3)
+}

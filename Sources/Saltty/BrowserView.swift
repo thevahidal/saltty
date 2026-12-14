@@ -7,6 +7,8 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     private var tabs: BrowserPane? { superview as? BrowserPane }
     private var paneID: Int { tabs?.id ?? 0 }
     let webView: FocusWebView
+    // The terminal pane whose `browser open` this tab is for; that pane's next one loads here.
+    var owner: Int?
     private var observers: [NSKeyValueObservation] = []
     // Console output and page errors since the last `saltty browser console`.
     private var consoleLines: [String] = []

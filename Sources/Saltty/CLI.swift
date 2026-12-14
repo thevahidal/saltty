@@ -23,9 +23,10 @@ enum CLI {
           panes                       this tab's panes: id, kind, name, place, size, cwd or url
           worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status
           browser open <url|file> [--split left|right|up|down|auto] [--pane N]
-                                      add a tab to the browser pane (pane N's, else the focused one, else the
-                                      first), or with --split a new pane beside pane N
-                      [--replace]     load into the current tab instead of adding one
+                                      load into your tab of the browser pane, or add one; with --split a new
+                                      pane beside pane N
+                      [--new]         add another tab
+                      [--replace]     load into the current tab
           browser tabs                browser switch <n>      browser close [n]
           browser back                browser forward
           browser snapshot            the page as text, with refs for click and fill
@@ -48,8 +49,8 @@ enum CLI {
         let pane = environment["SALTTY_PANE_ID"].flatMap { Int($0) }
         var request: Request
         do { request = try parse(args, pane: pane) } catch { return fail("\(error)\n\(usage)") }
-        // `--pane` replaces `pane`, so layout replies need to be told who asked.
-        if let pane, ["panes", "resize", "move", "even", "grid"].contains(request.cmd) { request.args["caller"] = String(pane) }
+        // `--pane` replaces `pane`, so layout and browser commands need to be told who asked.
+        if let pane, ["browser", "panes", "resize", "move", "even", "grid"].contains(request.cmd) { request.args["caller"] = String(pane) }
         guard let response = send(request, to: socket) else { return fail("cannot reach saltty at \(socket)") }
         guard response.ok else { return fail(response.error ?? "failed") }
         if request.cmd == "split", let id = response.pane { print(id) }
@@ -100,7 +101,7 @@ enum CLI {
                 request.args["to"] = value
             case "--focus": request.args["focus"] = "1"
             case "--enter": request.args["enter"] = "1"
-            case "--new-tab": break
+            case "--new", "--new-tab": request.args["new"] = "1"
             case "--replace": request.args["replace"] = "1"
             case "--split":
                 guard let value = rest.popFirst() else { throw ParseError(description: "--split needs a direction") }

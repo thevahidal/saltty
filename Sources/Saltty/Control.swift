@@ -61,8 +61,12 @@ extension WindowView {
                 spot = self.spot(split, for: target, in: tab)
                 guard spot != nil else { return reply(.failure("split must be left, right, up, down or auto")) }
             }
-            let reuse = target as? BrowserPane ?? tab.focusedPane as? BrowserPane
-            let browser = tab.openBrowser(url, beside: spot?.pane ?? target, split: spot?.direction, in: reuse, replace: args["replace"] != nil)
+            let caller = args["caller"].flatMap { Int($0) }
+            let owned = tab.allPanes.lazy.compactMap { $0 as? BrowserPane }.first { $0.tab(of: caller) != nil }
+            let reuse = target as? BrowserPane ?? owned ?? tab.focusedPane as? BrowserPane
+            let browser = tab.openBrowser(
+                url, beside: spot?.pane ?? target, split: spot?.direction, in: reuse,
+                replace: args["replace"] != nil, owner: caller, new: args["new"] != nil)
             if spot?.crowded == true { tab.apply(.grid) }
             let page = browser.page
             return page.whenLoaded { reply(Response(ok: true, pane: browser.id, text: "%\(browser.id) \(page.url?.absoluteString ?? url.absoluteString)")) }
