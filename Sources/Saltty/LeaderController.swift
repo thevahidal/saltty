@@ -4,8 +4,10 @@ enum LeaderAction {
     case focus(Direction)
     case split(Direction)
     case resize(Direction)
+    case movePane(Direction)
     case moveTab(Int)
     // nil is a new window.
+    case movePaneToWindow(Int?)
     case moveTabToWindow(Int?)
     case goToPane(Int)
     case close
@@ -60,7 +62,7 @@ struct LeaderController {
     // A click while ⌘ is down means it wasn't a tap.
     mutating func otherInput() { tapClean = false }
 
-    mutating func key(_ key: String, cmdOnly: Bool, cmdShift: Bool = false) -> KeyResult {
+    mutating func key(_ key: String, cmdOnly: Bool, cmdShift: Bool = false, shift: Bool = false) -> KeyResult {
         tapClean = false
         switch waiting {
         case .split:
@@ -74,12 +76,16 @@ struct LeaderController {
             }
             return .perform(.resize(direction))
         case .move:
-            // Stays in move mode until a key that isn't h/l.
-            if key == "h" { return .perform(.moveTab(-1)) }
-            if key == "l" { return .perform(.moveTab(1)) }
+            // Plain keys move the pane, ⇧ moves the tab. h/j/k/l repeat.
+            if shift {
+                if key == "h" { return .perform(.moveTab(-1)) }
+                if key == "l" { return .perform(.moveTab(1)) }
+            } else if let direction = Self.direction(key) {
+                return .perform(.movePane(direction))
+            }
             waiting = .none
-            if key == "n" { return .perform(.moveTabToWindow(nil)) }
-            return Int(key).map { .perform(.moveTabToWindow($0)) } ?? .eat
+            if key == "n" { return .perform(shift ? .moveTabToWindow(nil) : .movePaneToWindow(nil)) }
+            return Int(key).map { .perform(shift ? .moveTabToWindow($0) : .movePaneToWindow($0)) } ?? .eat
         case .go:
             waiting = .none
             return Int(key).map { .perform(.goToPane($0)) } ?? .eat
@@ -143,7 +149,7 @@ struct LeaderController {
             Hint(key: "s", action: "+split"),
             Hint(key: "r", action: "+resize pane"),
             Hint(key: "g", action: "+go to pane"),
-            Hint(key: "m", action: "+move tab"),
+            Hint(key: "m", action: "+move"),
             Hint(key: "e", action: "+layout"),
         ]
         case .split: [
@@ -159,10 +165,12 @@ struct LeaderController {
             Hint(key: "l", action: "edge right"),
         ]
         case .move: [
-            Hint(key: "h", action: "tab left"),
-            Hint(key: "l", action: "tab right"),
-            Hint(key: "1–9", action: "to window"),
-            Hint(key: "n", action: "to new window"),
+            Hint(key: "hjkl", action: "move pane"),
+            Hint(key: "1–9", action: "pane to window"),
+            Hint(key: "n", action: "pane to new window"),
+            Hint(key: "⇧hl", action: "move tab"),
+            Hint(key: "⇧1–9", action: "tab to window"),
+            Hint(key: "⇧n", action: "tab to new window"),
         ]
         case .go: [Hint(key: "1–9", action: "go to pane")]
         case .layout: [

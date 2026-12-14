@@ -38,6 +38,15 @@ extension WindowView {
         }
     }
 
+    // nil is a new window.
+    func moveFocusedPane(toWindow number: Int?) {
+        guard let pane = panes.focusedPane else { return }
+        guard let number else { return move(pane, from: panes, to: .newWindow, at: nil) }
+        let all = Self.all
+        guard all.indices.contains(number - 1), all[number - 1] !== self else { return }
+        move(pane, from: panes, to: .join(all[number - 1].panes), at: nil)
+    }
+
     private static func clearPaneMarks() {
         for view in all {
             view.bar.mark(nil)
@@ -59,7 +68,7 @@ extension WindowView {
         return shown.dropTarget(for: pane, at: window.convertPoint(fromScreen: point)).map { .pane(shown, $0) }
     }
 
-    private func move(_ pane: NSView, from tab: PaneContainerView, to target: PaneTarget, at point: NSPoint) {
+    private func move(_ pane: NSView, from tab: PaneContainerView, to target: PaneTarget, at point: NSPoint?) {
         // It may have closed since it was let go.
         guard tab.allPanes.contains(where: { $0 === pane }) else { return }
         let cwd = tab.mainPane.pwd
@@ -85,7 +94,7 @@ extension WindowView {
         case .newWindow:
             tab.detach(pane)
             let view = Self.open(app: app, beside: window)
-            view.window?.setFrameTopLeftPoint(NSPoint(x: point.x - 120, y: point.y + 18))
+            if let point { view.window?.setFrameTopLeftPoint(NSPoint(x: point.x - 120, y: point.y + 18)) }
             destination = PaneContainerView(app: app, pane: pane, cwd: cwd)
             view.insert(destination, at: 0)
             view.present()

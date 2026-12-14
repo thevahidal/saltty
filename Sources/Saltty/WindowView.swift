@@ -430,7 +430,11 @@ final class WindowView: NSView {
                 swallowed.insert(event.keyCode)
                 return nil
             }
-            let result = leader.key(event.shortcutCharacters(event.charactersIgnoringModifiers), cmdOnly: mods == .command, cmdShift: mods == [.command, .shift])
+            let shift = mods.contains(.shift)
+            var key = event.shortcutCharacters(event.charactersIgnoringModifiers)
+            // Move mode takes ⇧ keys by what's printed on them: 1, not !.
+            if leader.waiting == .move, shift { key = event.characters(byApplyingModifiers: .command) ?? key }
+            let result = leader.key(key, cmdOnly: mods == .command, cmdShift: mods == [.command, .shift], shift: shift)
             if case .perform(let action) = result { run(action) }
             refreshWaiting()
             if case .pass = result {
@@ -458,6 +462,9 @@ final class WindowView: NSView {
         case .focus(let direction): panes.focus(direction, atEdge: settings.paneEdge)
         case .split(let direction): panes.split(direction)
         case .resize(let direction): panes.resize(direction)
+        case .movePane(let direction): panes.movePane(direction)
+        case .movePaneToWindow(let number):
+            DispatchQueue.main.async { [weak self] in self?.moveFocusedPane(toWindow: number) }
         case .moveTab(let offset): moveTab(current, to: current + offset)
         case .moveTabToWindow(let number):
             let tab = panes

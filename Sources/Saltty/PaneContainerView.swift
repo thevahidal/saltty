@@ -450,6 +450,11 @@ final class PaneContainerView: NSView {
         }
     }
 
+    func movePane(_ direction: Direction) {
+        guard let from = focusedPane, let to = tree.neighbor(of: from, direction, in: bounds, gap: gap) else { return }
+        drop(from, on: (to, .swap))
+    }
+
     // Numbers follow the tree: left before right, top before bottom.
     func focus(number: Int) {
         let panes = tree.panes

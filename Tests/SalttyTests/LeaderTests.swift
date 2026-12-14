@@ -51,11 +51,16 @@ import Testing
     _ = leader.key("m", cmdOnly: false)
     #expect(leader.waiting == .move)
     for (key, offset) in [("l", 1), ("l", 1), ("h", -1)] {
-        guard case .perform(.moveTab(let moved)) = leader.key(key, cmdOnly: false) else { Issue.record("\(key) did not move"); return }
+        guard case .perform(.moveTab(let moved)) = leader.key(key, cmdOnly: false, shift: true) else { Issue.record("\(key) did not move"); return }
         #expect(moved == offset)
         #expect(leader.waiting == .move)
     }
-    _ = leader.key("j", cmdOnly: false)
+    for (key, direction) in [("h", Direction.left), ("j", .down), ("k", .up), ("l", .right)] {
+        guard case .perform(.movePane(let d)) = leader.key(key, cmdOnly: false) else { Issue.record("\(key) did not move"); return }
+        #expect(d == direction)
+        #expect(leader.waiting == .move)
+    }
+    _ = leader.key("x", cmdOnly: false)
     #expect(leader.waiting == .none)
 }
 
@@ -75,13 +80,25 @@ import Testing
     guard case .perform(.renameTab) = leader.key(",", cmdOnly: false) else { Issue.record("tapped , should rename"); return }
 }
 
+@Test func moveModeSendsThePaneToAWindow() {
+    for (key, window) in [("2", 2), ("n", nil)] as [(String, Int?)] {
+        var leader = LeaderController()
+        leader.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
+        leader.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
+        _ = leader.key("m", cmdOnly: false)
+        guard case .perform(.movePaneToWindow(let target)) = leader.key(key, cmdOnly: false) else { Issue.record("\(key) did not move"); return }
+        #expect(target == window)
+        #expect(leader.waiting == .none)
+    }
+}
+
 @Test func moveModeSendsTheTabToAWindow() {
     for (key, window) in [("2", 2), ("n", nil)] as [(String, Int?)] {
         var leader = LeaderController()
         leader.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
         leader.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
         _ = leader.key("m", cmdOnly: false)
-        guard case .perform(.moveTabToWindow(let target)) = leader.key(key, cmdOnly: false) else { Issue.record("\(key) did not move"); return }
+        guard case .perform(.moveTabToWindow(let target)) = leader.key(key, cmdOnly: false, shift: true) else { Issue.record("\(key) did not move"); return }
         #expect(target == window)
         #expect(leader.waiting == .none)
     }

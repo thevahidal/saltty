@@ -56,8 +56,10 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `n` | new window |
 | `1–9` | go to tab N |
 | `,` (tap only) | rename the tab |
-| `m` (tap only) then `h l` | move the tab left or right, repeat until `esc`; dragging a tab with the mouse works too. Pinned tabs stay on the left |
-| `m` (tap only) then `1–9` or `n` | send the tab to window N (the status bar shows the numbers), or to a new window |
+| `m` (tap only) then `h j k l` | swap the pane with its neighbor that way, repeat until `esc` |
+| `m` (tap only) then `1–9` or `n` | send the pane to window N (the status bar shows the numbers), or to a new window |
+| `m` (tap only) then `⇧h ⇧l` | move the tab left or right, repeat until `esc`; dragging a tab with the mouse works too. Pinned tabs stay on the left |
+| `m` (tap only) then `⇧1–9` or `⇧n` | send the tab to window N, or to a new window |
 | `[` | copy mode |
 | `f` (tap only) | hints: label URLs, paths and git hashes |
 | `a` (tap only) | jump to the next agent waiting for you |
