@@ -4,7 +4,7 @@ import GhosttyKit
 // The window's content: top bar, the current tab, status bar. Also routes saltty's keys.
 final class WindowView: NSView {
     let app: ghostty_app_t
-    private let settings = Settings.load()
+    let settings = Settings.load()
     let bar = TopBar()
     private let status = StatusBar()
     private let whichKey = WhichKeyView()
@@ -464,7 +464,9 @@ final class WindowView: NSView {
         if hintMode != nil { endHints() }
         endWorktrees()
         switch action {
-        case .focus(let direction): panes.focus(direction, atEdge: settings.paneEdge)
+        case .focus(let direction):
+            if let pane = panes.focused, pane.takesNavKeys { pane.sendNavKey(direction) }
+            else { panes.focus(direction, atEdge: settings.paneEdge) }
         case .split(let direction): panes.split(direction)
         case .resize(let direction): panes.resize(direction)
         case .movePane(let direction): panes.movePane(direction)

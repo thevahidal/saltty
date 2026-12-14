@@ -10,7 +10,7 @@ A terminal for macOS. [libghostty](https://github.com/ghostty-org/ghostty) does 
 
 ## What's in it
 
-- **Thumb on ⌘.** Hold it or tap it, then type. Your shell and Neovim never see ⌘, so nobody fights over keys.
+- **Thumb on ⌘.** Hold it or tap it, then type. Your shell never sees ⌘, so nobody fights over keys.
 - **Tabs and splits.** One tab for each job. Split it, resize it, move around. Leave the mouse alone.
 - **Copy mode.** Vim motions over what already scrolled by: `hjkl`, `w` `b`, `v`, `y`, `/`.
 - **Hints.** URLs, paths, `file:line` and git hashes get a letter. Type the letter. Open it or copy it.
@@ -20,7 +20,7 @@ A terminal for macOS. [libghostty](https://github.com/ghostty-org/ghostty) does 
 ## Rules
 
 - No terminal keybinding without Cmd. Esc, Ctrl and plain keys belong to the program in the pane.
-- `ctrl+hjkl` pane navigation only in panes that opt in (Neovim sets a flag).
+- ⌘ `h j k l` reaches the program only in panes that opt in with `saltty nav on`.
 - Never edit an agent's config without showing the change first.
 - macOS first. Keep saltty logic out of AppKit types, so it can move to a shared core later.
 
@@ -65,6 +65,8 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `a` (tap only) | jump to the next agent waiting for you |
 | `o` (tap only) | jump back to where you were |
 | `d` (tap only) | worktrees: `j k` move, `⏎` or `1–9` open its tab (or a new one), `x` remove |
+
+In Neovim, `h j k l` can move between splits first and on to the next pane at the edge. The program turns this on with `saltty nav on`, gets ⌘ `h j k l` as `<D-h>` and so on, and calls `saltty focus <direction>` when it has nowhere left to go. `saltty nav off` turns it off, as does the shell's next finished command.
 
 The `+` after the last tab opens a new one. Tabs in the top bar also take a click to switch, a double-click to rename and a drag to reorder. Tap ⌘ and pause to see the keys.
 

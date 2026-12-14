@@ -2,13 +2,16 @@ import Foundation
 
 // `Saltty <command>` talks to the running app through the socket and exits; it never starts the UI.
 enum CLI {
-    static let commands = ["ping", "set-status", "notify", "split", "resize", "move", "even", "grid", "close", "send-keys", "browser", "panes", "worktrees"]
+    static let commands = ["ping", "set-status", "notify", "split", "focus", "nav", "resize", "move", "even", "grid", "close", "send-keys", "browser", "panes", "worktrees"]
 
     static let usage = """
         usage: Saltty <command>
           set-status <running|waiting|done|clear> [--pane N]
           notify <title> [body]
           split <left|right|up|down|auto> [--pane N] [--cwd DIR] [--focus] [-- command...]
+          focus <left|right|up|down> [--pane N]
+                                      focus the neighbor pane, if this pane (or pane N) has focus
+          nav <on|off> [--pane N]     on: the program in this pane takes ⌘h/j/k/l itself
           resize [--pane N] [--width P%] [--height P%]
                                       size a pane, as a share of the tab
           move <left|right|up|down> --to M [--pane N]
@@ -118,6 +121,12 @@ enum CLI {
         case "split":
             guard positional.count == 1 else { throw ParseError(description: "split needs a direction") }
             request.args["direction"] = positional[0]
+        case "focus":
+            guard positional.count == 1 else { throw ParseError(description: "focus needs a direction") }
+            request.args["direction"] = positional[0]
+        case "nav":
+            guard positional == ["on"] || positional == ["off"] else { throw ParseError(description: "nav needs on or off") }
+            request.args["nav"] = positional[0]
         case "resize":
             guard positional.isEmpty, request.args["width"] != nil || request.args["height"] != nil else {
                 throw ParseError(description: "resize needs --width, --height or both")

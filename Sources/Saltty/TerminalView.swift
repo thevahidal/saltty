@@ -11,6 +11,19 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
             (superview as? PaneContainerView)?.onChange()
         }
     }
+    // ⌘h/j/k/l go to the program, which calls `saltty focus` at its own edge.
+    var takesNavKeys = false
+
+    // Written as CSI u, so Ghostty's own ⌘K and ⌘J bindings can't take it.
+    func sendNavKey(_ direction: Direction) {
+        let letter: Character = switch direction {
+        case .left: "h"
+        case .down: "j"
+        case .up: "k"
+        case .right: "l"
+        }
+        perform("csi:\(letter.asciiValue!);9u")
+    }
     // Set through the control socket (a teammate's name); shown in the label instead of the program.
     var title: String? {
         didSet { superview?.needsLayout = true }

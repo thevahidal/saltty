@@ -199,6 +199,15 @@ final class GhosttyApp {
                 }
             }
             return true
+        // A program that died without `saltty nav off` must not keep ⌘h/j/k/l.
+        case GHOSTTY_ACTION_COMMAND_FINISHED:
+            guard target.tag == GHOSTTY_TARGET_SURFACE,
+                  let userdata = ghostty_surface_userdata(target.target.surface) else { return false }
+            let view = Self.view(userdata)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { view.takesNavKeys = false }
+            }
+            return true
         case GHOSTTY_ACTION_TOGGLE_FULLSCREEN:
             DispatchQueue.main.async { NSApp.keyWindow?.toggleFullScreen(nil) }
             return true

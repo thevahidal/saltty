@@ -102,6 +102,16 @@ extension WindowView {
             }
             if spot.crowded { tab.apply(.grid) }
             return Response(ok: true, pane: new.id)
+        case "focus":
+            guard let direction = Direction(name: args["direction"] ?? "") else {
+                return .failure("direction must be left, right, up or down")
+            }
+            // A background pane must not take the user's focus.
+            if tab.focusedPane === pane { tab.focus(direction, atEdge: settings.paneEdge) }
+            return .success
+        case "nav":
+            pane.takesNavKeys = args["nav"] == "on"
+            return .success
         case "pane-info":
             return Response(ok: true, pane: pane.id, tab: tab.id)
         case "list-panes":

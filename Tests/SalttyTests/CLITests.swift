@@ -25,6 +25,12 @@ import Testing
     #expect(request.args == ["text": "ls", "enter": "1"])
 }
 
+@Test func parseFocusAndNav() throws {
+    #expect(try CLI.parse(["focus", "left"], pane: 2).args == ["direction": "left"])
+    #expect(try CLI.parse(["nav", "on"], pane: 2).args == ["nav": "on"])
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["nav", "maybe"], pane: 2) }
+}
+
 @Test func parseRejectsMissingArgument() {
     #expect(throws: CLI.ParseError.self) { try CLI.parse(["set-status"], pane: 1) }
 }
