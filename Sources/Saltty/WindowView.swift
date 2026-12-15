@@ -155,10 +155,10 @@ final class WindowView: NSView {
 
     // MARK: Tabs
 
-    func addTab(parent: ghostty_surface_t? = nil, spec: TabSpec? = nil, pinnedFile: String? = nil) {
+    func addTab(parent: ghostty_surface_t? = nil, spec: TabSpec? = nil, pinnedFile: String? = nil, nextToCurrent: Bool = false) {
         let tab = PaneContainerView(app: app, parent: parent, spec: spec)
         tab.pinnedFile = pinnedFile
-        insert(tab, at: tabs.count)
+        insert(tab, at: nextToCurrent ? current + 1 : tabs.count)
     }
 
     func insert(_ tab: PaneContainerView, at index: Int) {
@@ -488,7 +488,7 @@ final class WindowView: NSView {
         case .goToPane(let number): panes.focus(number: number)
         case .layout(let layout): panes.apply(layout)
         case .close: panes.closeFocused()
-        case .newTab: addTab(parent: (panes.focused ?? panes.mainPane).surface)
+        case .newTab: addTab(parent: (panes.focused ?? panes.mainPane).surface, nextToCurrent: true)
         case .newWindow:
             let view = Self.open(app: app, beside: window)
             view.addTab(parent: (panes.focused ?? panes.mainPane).surface)
