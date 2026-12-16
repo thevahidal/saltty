@@ -131,7 +131,7 @@ final class PaneContainerView: NSView {
     }
 
     func focus(_ pane: NSView) {
-        window?.makeFirstResponder((pane as? BrowserPane)?.page.webView ?? pane)
+        if let browser = pane as? BrowserPane { browser.page.webView.takeFocus() } else { window?.makeFirstResponder(pane) }
     }
 
     override func layout() {

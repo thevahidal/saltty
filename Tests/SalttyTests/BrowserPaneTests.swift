@@ -223,3 +223,21 @@ private func page(_ title: String, _ body: String = "") throws -> URL {
     #expect(!pane.step(.left))
     #expect(!pane.step(.down) && !pane.step(.up))
 }
+
+@Test @MainActor func fillingAFieldLeavesFocusWhereItWas() async throws {
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+    let pane = BrowserPane(url: try page("form", "<input id=a>"))
+    pane.frame = NSRect(x: 0, y: 40, width: 900, height: 500)
+    window.contentView?.addSubview(field)
+    window.contentView?.addSubview(pane)
+    window.makeKeyAndOrderFront(nil)
+    window.makeFirstResponder(field)
+    try await settle(pane.page)
+    let response = await run(pane, ["action": "fill", "target": "#a", "text": "hi"])
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(response.ok)
+    #expect(window.firstResponder !== pane.page.webView)
+    pane.page.webView.takeFocus()
+    #expect(window.firstResponder === pane.page.webView)
+}

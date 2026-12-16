@@ -268,7 +268,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     private func use(_ tool: MarkupTool?) {
         pick(tool == .pick)
         // Keys, `esc` above all, belong to this pane now and not to the terminal.
-        window?.makeFirstResponder(markup.isDrawing ? markup : webView)
+        if markup.isDrawing { window?.makeFirstResponder(markup) } else { webView.takeFocus() }
         changed()
     }
 
@@ -286,7 +286,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
         picked = nil
         bar.picked = nil
         webView.evaluateJavaScript("window.__salttyPick?.stop()")
-        if hadFocus { window?.makeFirstResponder(webView) }
+        if hadFocus { webView.takeFocus() }
     }
 
     override func layout() {
@@ -492,9 +492,23 @@ final class FocusWebView: WKWebView {
         super.keyDown(with: event)
     }
 
+    // Only a click or saltty's own move gives the page the keyboard. A page focusing itself, or an agent
+    // filling a field, would take typing from the pane you are in.
+    private var allowed = false
+
+    func takeFocus() {
+        allowed = true
+        window?.makeFirstResponder(self)
+        allowed = false
+    }
+
+    private var clicked: Bool {
+        guard let event = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) else { return false }
+        return ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5
+    }
+
     override func becomeFirstResponder() -> Bool {
-        // A page in another tab can focus itself, which would take typing from the visible terminal.
-        if isHiddenOrHasHiddenAncestor { return false }
+        if isHiddenOrHasHiddenAncestor || !(allowed || clicked) { return false }
         defer { superview?.superview?.superview?.needsLayout = true }
         return super.becomeFirstResponder()
     }

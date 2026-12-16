@@ -84,7 +84,7 @@ final class BrowserPane: NSView {
         let focused = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
         current = index
         for (i, page) in pages.enumerated() { page.isHidden = i != index }
-        if focused { window?.makeFirstResponder(page.webView) }
+        if focused { page.webView.takeFocus() }
         changed()
     }
 
@@ -107,7 +107,7 @@ final class BrowserPane: NSView {
         let focused = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
         pages.remove(at: index).removeFromSuperview()
         select(current > index ? current - 1 : min(current, pages.count - 1))
-        if focused { window?.makeFirstResponder(page.webView) }
+        if focused { page.webView.takeFocus() }
     }
 
     func run(_ command: BrowserCommand) {
