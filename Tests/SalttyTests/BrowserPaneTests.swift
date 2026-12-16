@@ -213,3 +213,13 @@ private func page(_ title: String, _ body: String = "") throws -> URL {
     #expect(work.page.webView.configuration.websiteDataStore !== shared.page.webView.configuration.websiteDataStore)
     #expect(work.page.webView.configuration.websiteDataStore.identifier == Profile.store("work").identifier)
 }
+
+@Test @MainActor func sidewaysKeysWalkTabsThenLeave() {
+    let blank = URL(string: "about:blank")!
+    let pane = BrowserPane(urls: [blank, URL(string: "about:blank#2")!, URL(string: "about:blank#3")!], current: 1)
+    #expect(pane.step(.right) && pane.current == 2)
+    #expect(!pane.step(.right) && pane.current == 2)
+    #expect(pane.step(.left) && pane.step(.left) && pane.current == 0)
+    #expect(!pane.step(.left))
+    #expect(!pane.step(.down) && !pane.step(.up))
+}

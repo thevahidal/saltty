@@ -68,7 +68,7 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `b` then a key | the tab's browser pane, from any pane: `r` reload, `h l` back and forward, `j k` next and previous tab, `t` new tab, `w` close tab, `o` type an address |
 | `b p` then a key | its paint tools: `s` pick, `d` draw, `b` box, `t` text, `a` crop to an area, `c` color, `w` width, `u r` undo and redo, `x` clear, `⏎` add to chat, `h` hide |
 
-In a focused browser pane, ⌘ `r` also reloads, `[` and `]` go back and forward, and `w` closes the browser tab (the last one closes the pane).
+In a focused browser pane, ⌘ `h` and `l` walk its tabs, then carry on to the neighbouring pane at either end. ⌘ `r` also reloads, `[` and `]` go back and forward, and `w` closes the browser tab (the last one closes the pane).
 
 In Neovim, `h j k l` can move between splits first and on to the next pane at the edge. The program turns this on with `saltty nav on`, gets ⌘ `h j k l` as `<D-h>` and so on, and calls `saltty focus <direction>` when it has nowhere left to go. `saltty nav off` turns it off, as does the shell's next finished command.
 

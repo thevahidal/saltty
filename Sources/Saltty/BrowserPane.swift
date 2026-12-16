@@ -88,6 +88,15 @@ final class BrowserPane: NSView {
         changed()
     }
 
+    // ⌘h and ⌘l walk the tabs; false at either end, so the move goes on to the next pane.
+    func step(_ direction: Direction) -> Bool {
+        guard direction == .left || direction == .right else { return false }
+        let next = current + (direction == .right ? 1 : -1)
+        guard pages.indices.contains(next) else { return false }
+        select(next)
+        return true
+    }
+
     // Closing the last tab closes the pane.
     func close(_ index: Int) {
         guard pages.indices.contains(index) else { return }
