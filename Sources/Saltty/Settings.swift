@@ -16,6 +16,8 @@ struct Settings {
     var browserTabsAsPanes = true
     // Browser logins are kept apart per profile; `browserProfile` is the one when no `profile` line matches.
     var browserProfile: String?
+    // Where non-addresses typed in the address bar go; `%s` is the text. nil does nothing.
+    var searchEngine: String? = "https://duckduckgo.com/?q=%s"
     var profiles: [(name: String, claudeDir: String)] = []
 
     // The profile for a Claude config folder (`$CLAUDE_CONFIG_DIR`).
@@ -58,6 +60,8 @@ struct Settings {
                 } else {
                     print("saltty config: browser-tabs-as-panes must be true or false, not \(parts[1])")
                 }
+            case "search-engine":
+                settings.searchEngine = ["off", "none"].contains(parts[1]) ? nil : parts[1]
             case "browser-profile":
                 settings.browserProfile = parts[1]
             case "profile":

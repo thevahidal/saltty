@@ -26,6 +26,8 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     private var stale: Preview?
     // What was asked for; WebKit has no address after a load that failed.
     private var requested: URL?
+    // The address whose load failed, while the error page shows.
+    private var failedURL: URL?
 
     // `url` is nil for a window a page opened; WebKit then loads it, with `config` linking the two.
     init(url: URL?, profile: String? = nil, configuration config: WKWebViewConfiguration = WKWebViewConfiguration()) {
@@ -131,7 +133,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
 
     // Typed into the address bar.
     func go(_ text: String) {
-        if let url = browserURL(from: text) { load(url) }
+        if let url = address(from: text, search: Settings.load().searchEngine) { load(url) }
     }
 
     func reloadOrStop() {
@@ -139,6 +141,8 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
             webView.stopLoading()
         } else if let preview, let fresh = Preview(preview.file) {
             render(fresh, newEntry: false)
+        } else if let failedURL {
+            load(failedURL)
         } else if webView.url == nil, let requested {
             load(requested)
         } else {
@@ -166,7 +170,23 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
             return load(next.file)
         }
         preview = nil
+        failedURL = nil
         decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
+
+    // A failed load keeps its address and says why, where WebKit would leave a blank page with no address.
+    private func failed(_ error: Error) {
+        let error = error as NSError
+        // Cancelled, and WebKit's own "frame load interrupted" (102) for downloads and cancelled policies.
+        let interrupted = error.domain == "WebKitErrorDomain" && error.code == 102
+        guard error.code != NSURLErrorCancelled, !interrupted else { return }
+        guard let url = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? requested else { return }
+        failedURL = url
+        rendering = url
+        webView.loadSimulatedRequest(URLRequest(url: url), responseHTML: errorPage(for: url, message: error.localizedDescription))
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -547,4 +567,27 @@ func browserURL(from text: String) -> URL? {
     if text.contains("://") || text.hasPrefix("file:") { return URL(string: text) }
     let local = text.hasPrefix("localhost") || text.hasPrefix("127.0.0.1")
     return URL(string: (local ? "http://" : "https://") + text)
+}
+
+private func errorPage(for url: URL, message: String) -> String {
+    func escaped(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
+    }
+    return """
+    <meta name="color-scheme" content="dark light"><title>Can't open page</title>
+    <body style="font: 14px -apple-system; max-width: 32em; margin: 20vh auto; padding: 0 1em">
+    <h2>Can't open this page</h2><p>\(escaped(message))</p>
+    <p><a href="\(escaped(url.absoluteString))">Try again</a></p>
+    """
+}
+
+// What the address bar does with `text`: an address as typed, anything else a search; nil to do nothing.
+func address(from text: String, search: String?) -> URL? {
+    let text = text.trimmingCharacters(in: .whitespaces)
+    guard !text.isEmpty else { return nil }
+    let host = text.contains(".") || text.contains(":") || text.hasPrefix("localhost")
+    if !text.contains(" "), host, let url = browserURL(from: text) { return url }
+    guard let search, let query = text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
+    return URL(string: search.replacingOccurrences(of: "%s", with: query))
 }

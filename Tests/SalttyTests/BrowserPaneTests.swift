@@ -224,9 +224,14 @@ private func page(_ title: String, _ body: String = "") throws -> URL {
     #expect(!pane.step(.down) && !pane.step(.up))
 }
 
+// Not a text field: those pull in the input method, which can crash the test host.
+private final class FocusSink: NSView {
+    override var acceptsFirstResponder: Bool { true }
+}
+
 @Test @MainActor func fillingAFieldLeavesFocusWhereItWas() async throws {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
-    let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+    let field = FocusSink(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
     let pane = BrowserPane(url: try page("form", "<input id=a>"))
     pane.frame = NSRect(x: 0, y: 40, width: 900, height: 500)
     window.contentView?.addSubview(field)
@@ -240,4 +245,24 @@ private func page(_ title: String, _ body: String = "") throws -> URL {
     #expect(window.firstResponder !== pane.page.webView)
     pane.page.webView.takeFocus()
     #expect(window.firstResponder === pane.page.webView)
+}
+
+@Test func addressBarSearchesForWhatIsNotAnAddress() {
+    let engine = "https://duck.test/?q=%s"
+    #expect(address(from: "example.com/a", search: engine)?.absoluteString == "https://example.com/a")
+    #expect(address(from: "localhost:3000", search: engine)?.absoluteString == "http://localhost:3000")
+    #expect(address(from: "http://x.test", search: engine)?.absoluteString == "http://x.test")
+    #expect(address(from: "asdfgh", search: engine)?.absoluteString == "https://duck.test/?q=asdfgh")
+    #expect(address(from: "a b&c", search: engine)?.absoluteString == "https://duck.test/?q=a%20b%26c")
+    #expect(address(from: "asdfgh", search: nil) == nil)
+    #expect(address(from: "  ", search: engine) == nil)
+}
+
+@Test @MainActor func failedLoadKeepsItsAddressAndSaysWhy() async throws {
+    let dead = URL(string: "http://127.0.0.1:59999/x")!
+    let pane = BrowserPane(url: dead)
+    for _ in 0..<50 where pane.page.webView.title != "Can't open page" { try await Task.sleep(for: .milliseconds(100)) }
+    #expect(pane.page.url == dead)
+    #expect(pane.page.webView.title == "Can't open page")
+    #expect(pane.page.webView.isLoading == false)
 }
