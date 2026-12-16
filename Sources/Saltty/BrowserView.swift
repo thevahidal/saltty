@@ -491,6 +491,8 @@ final class FocusWebView: WKWebView {
     }
 
     override func becomeFirstResponder() -> Bool {
+        // A page in another tab can focus itself, which would take typing from the visible terminal.
+        if isHiddenOrHasHiddenAncestor { return false }
         defer { superview?.superview?.superview?.needsLayout = true }
         return super.becomeFirstResponder()
     }
