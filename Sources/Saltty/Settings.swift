@@ -12,6 +12,8 @@ struct Settings {
     var restore = true
     // `open <url>` in saltty shells opens the browser pane instead of the default browser.
     var openInPane = true
+    // ⌘h and ⌘l walk a browser pane's tabs before leaving it; false moves between panes only.
+    var browserTabsAsPanes = true
     // Browser logins are kept apart per profile; `browserProfile` is the one when no `profile` line matches.
     var browserProfile: String?
     var profiles: [(name: String, claudeDir: String)] = []
@@ -49,6 +51,12 @@ struct Settings {
                     settings.openInPane = value
                 } else {
                     print("saltty config: open-in-pane must be true or false, not \(parts[1])")
+                }
+            case "browser-tabs-as-panes":
+                if let value = Bool(parts[1]) {
+                    settings.browserTabsAsPanes = value
+                } else {
+                    print("saltty config: browser-tabs-as-panes must be true or false, not \(parts[1])")
                 }
             case "browser-profile":
                 settings.browserProfile = parts[1]

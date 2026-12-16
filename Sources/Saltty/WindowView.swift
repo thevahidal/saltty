@@ -468,7 +468,7 @@ final class WindowView: NSView {
         switch action {
         case .focus(let direction):
             if let pane = panes.focused, pane.takesNavKeys { pane.sendNavKey(direction) }
-            else if (panes.focusedPane as? BrowserPane)?.step(direction) != true { panes.focus(direction, atEdge: settings.paneEdge) }
+            else if !settings.browserTabsAsPanes || (panes.focusedPane as? BrowserPane)?.step(direction) != true { panes.focus(direction, atEdge: settings.paneEdge) }
         case .split(let direction): panes.split(direction)
         case .resize(let direction): panes.resize(direction)
         case .movePane(let direction): panes.movePane(direction)

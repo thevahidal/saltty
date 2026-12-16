@@ -164,6 +164,7 @@ Optional `~/.config/saltty/config`, read at launch, Ghostty-style:
 ```
 pane-edge = stop    # what h/j/k/l do at the edge: stop (default), wrap, or split
 open-in-pane = true # `open <url>` in saltty shells uses the browser pane (default), or false for your browser
+browser-tabs-as-panes = true         # ⌘h/⌘l walk a browser pane's tabs first (default); false moves between panes only
 browser-profile = personal             # logins for browser panes; unset shares one
 profile = work ~/.claude-work          # panes opened from a shell with this CLAUDE_CONFIG_DIR use "work"
 ```
