@@ -12,6 +12,16 @@ struct Settings {
     var restore = true
     // `open <url>` in saltty shells opens the browser pane instead of the default browser.
     var openInPane = true
+    // Browser logins are kept apart per profile; `browserProfile` is the one when no `profile` line matches.
+    var browserProfile: String?
+    var profiles: [(name: String, claudeDir: String)] = []
+
+    // The profile for a Claude config folder (`$CLAUDE_CONFIG_DIR`).
+    func profile(forClaudeDir dir: String?) -> String? {
+        guard let dir else { return browserProfile }
+        let path = URL(filePath: (dir as NSString).expandingTildeInPath).standardizedFileURL.path
+        return profiles.first { $0.claudeDir == path }?.name ?? browserProfile
+    }
 
     static func load() -> Settings {
         var settings = Settings()
@@ -39,6 +49,16 @@ struct Settings {
                     settings.openInPane = value
                 } else {
                     print("saltty config: open-in-pane must be true or false, not \(parts[1])")
+                }
+            case "browser-profile":
+                settings.browserProfile = parts[1]
+            case "profile":
+                let words = parts[1].split(separator: " ", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                if words.count == 2 {
+                    let path = URL(filePath: (words[1] as NSString).expandingTildeInPath).standardizedFileURL.path
+                    settings.profiles.append((words[0], path))
+                } else {
+                    print("saltty config: profile needs a name and a Claude config folder")
                 }
             default:
                 print("saltty config: unknown key \(parts[0])")

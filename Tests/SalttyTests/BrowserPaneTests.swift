@@ -195,3 +195,21 @@ private func page(_ title: String, _ body: String = "") throws -> URL {
     pane.show(try page("two"), replace: true, owner: 7)
     #expect(pane.pages[0].owner == nil && pane.pages.count == 2)
 }
+
+@Test func profileFollowsTheClaudeConfigFolder() {
+    var settings = Settings()
+    settings.browserProfile = "personal"
+    settings.profiles = [("work", "/Users/x/.claude-work")]
+    #expect(settings.profile(forClaudeDir: "/Users/x/.claude-work/") == "work")
+    #expect(settings.profile(forClaudeDir: "/Users/x/.claude") == "personal")
+    #expect(settings.profile(forClaudeDir: nil) == "personal")
+}
+
+@Test @MainActor func profilesKeepTheirOwnLogins() {
+    let work = BrowserPane(url: URL(string: "about:blank")!, profile: "work")
+    let personal = BrowserPane(url: URL(string: "about:blank")!, profile: "personal")
+    let shared = BrowserPane(url: URL(string: "about:blank")!)
+    #expect(work.page.webView.configuration.websiteDataStore !== personal.page.webView.configuration.websiteDataStore)
+    #expect(work.page.webView.configuration.websiteDataStore !== shared.page.webView.configuration.websiteDataStore)
+    #expect(work.page.webView.configuration.websiteDataStore.identifier == Profile.store("work").identifier)
+}

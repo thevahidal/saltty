@@ -22,7 +22,7 @@ enum CLI {
           send-keys [--pane N] [--enter] <text>
           panes                       this tab's panes: id, kind, name, place, size, cwd or url
           worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status
-          browser open <url|file> [--split left|right|up|down|auto] [--pane N]
+          browser open <url|file> [--split left|right|up|down|auto] [--profile name] [--pane N]
                                       load into your tab of the browser pane, or add one; with --split a new
                                       pane beside pane N
                       [--new]         add another tab
@@ -51,6 +51,7 @@ enum CLI {
         do { request = try parse(args, pane: pane) } catch { return fail("\(error)\n\(usage)") }
         // `--pane` replaces `pane`, so layout and browser commands need to be told who asked.
         if let pane, ["browser", "panes", "resize", "move", "even", "grid"].contains(request.cmd) { request.args["caller"] = String(pane) }
+        request.args["config"] = environment["CLAUDE_CONFIG_DIR"]
         guard let response = send(request, to: socket) else { return fail("cannot reach saltty at \(socket)") }
         guard response.ok else { return fail(response.error ?? "failed") }
         if request.cmd == "split", let id = response.pane { print(id) }
@@ -103,6 +104,9 @@ enum CLI {
             case "--enter": request.args["enter"] = "1"
             case "--new", "--new-tab": request.args["new"] = "1"
             case "--replace": request.args["replace"] = "1"
+            case "--profile":
+                guard let value = rest.popFirst() else { throw ParseError(description: "--profile needs a name") }
+                request.args["profile"] = value
             case "--split":
                 guard let value = rest.popFirst() else { throw ParseError(description: "--split needs a direction") }
                 request.args["split"] = value

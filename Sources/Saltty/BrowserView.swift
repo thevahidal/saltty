@@ -28,7 +28,9 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     private var requested: URL?
 
     // `url` is nil for a window a page opened; WebKit then loads it, with `config` linking the two.
-    init(url: URL?, configuration config: WKWebViewConfiguration = WKWebViewConfiguration()) {
+    init(url: URL?, profile: String? = nil, configuration config: WKWebViewConfiguration = WKWebViewConfiguration()) {
+        // A window a page opened keeps the store of the page that opened it.
+        if url != nil { config.websiteDataStore = Profile.store(profile) }
         // Its own, so each tab's console and saves come to it.
         config.userContentController = WKUserContentController()
         // Only a click or a command opens windows, not a script on its own.

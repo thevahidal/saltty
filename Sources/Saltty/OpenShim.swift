@@ -50,6 +50,7 @@ enum OpenShim {
     // Several pages at once each need their own tab.
     private static func calling(_ request: Request, pane: Int?, several: Bool) -> Request {
         var request = request
+        request.args["config"] = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"]
         request.args["caller"] = pane.map(String.init)
         if several { request.args["new"] = "1" }
         return request

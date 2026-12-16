@@ -66,9 +66,9 @@ final class PaneContainerView: NSView {
         Self.nextID += 1
         if let spec {
             tree = SplitTree(spec.layout) { leaf in
-                if case .browser(let address, let tabs, let current) = leaf {
+                if case .browser(let address, let tabs, let current, let profile) = leaf {
                     let urls = (tabs ?? [address]).compactMap(URL.init(string:))
-                    if !urls.isEmpty { return BrowserPane(urls: urls, current: current ?? 0) }
+                    if !urls.isEmpty { return BrowserPane(urls: urls, current: current ?? 0, profile: profile) }
                 }
                 if case .pane(let cwd, let command) = leaf { return TerminalView(app: app, cwd: cwd, command: command) }
                 return TerminalView(app: app)
@@ -377,13 +377,15 @@ final class PaneContainerView: NSView {
     @discardableResult
     func openBrowser(
         _ url: URL, beside target: NSView, split: Direction? = nil, in pane: BrowserPane? = nil,
-        replace: Bool = false, owner: Int? = nil, new: Bool = false
+        replace: Bool = false, owner: Int? = nil, new: Bool = false, profile: String? = nil
     ) -> BrowserPane {
-        if split == nil, let browser = pane ?? tree.panes.lazy.compactMap({ $0 as? BrowserPane }).first {
+        let match = pane.flatMap { $0.profile == profile ? $0 : nil }
+            ?? tree.panes.lazy.compactMap({ $0 as? BrowserPane }).first { $0.profile == profile }
+        if split == nil, let browser = match {
             browser.show(url, replace: replace, owner: owner, new: new)
             return browser
         }
-        let browser = BrowserPane(url: url)
+        let browser = BrowserPane(url: url, profile: profile)
         browser.page.owner = owner
         insert(browser, beside: target, split ?? .right, focus: false, even: true)
         return browser
@@ -405,6 +407,7 @@ final class PaneContainerView: NSView {
                 parts += ["terminal", "\"\(terminal.title ?? terminal.processName ?? "")\""]
             } else if let browser = pane as? BrowserPane {
                 parts += ["browser", "\"\(browser.page.label)\""]
+                if let profile = browser.profile { parts.append("profile=\(profile)") }
                 if browser.pages.count > 1 { parts.append("tabs=\(browser.pages.count)") }
             }
             parts += [

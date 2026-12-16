@@ -3,7 +3,7 @@ import Foundation
 indirect enum LayoutSpec: Codable, Equatable {
     case pane(cwd: String?, command: String?)
     // `tabs` and `current` only with more than one tab.
-    case browser(url: String, tabs: [String]? = nil, current: Int? = nil)
+    case browser(url: String, tabs: [String]? = nil, current: Int? = nil, profile: String? = nil)
     case split(axis: Axis, first: LayoutSpec, second: LayoutSpec)
 }
 

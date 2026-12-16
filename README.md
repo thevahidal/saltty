@@ -164,7 +164,11 @@ Optional `~/.config/saltty/config`, read at launch, Ghostty-style:
 ```
 pane-edge = stop    # what h/j/k/l do at the edge: stop (default), wrap, or split
 open-in-pane = true # `open <url>` in saltty shells uses the browser pane (default), or false for your browser
+browser-profile = personal             # logins for browser panes; unset shares one
+profile = work ~/.claude-work          # panes opened from a shell with this CLAUDE_CONFIG_DIR use "work"
 ```
+
+Each profile keeps its own cookies, so two Claude accounts can stay logged in side by side. `saltty browser open <url> --profile work` picks one by hand. Log in once per profile.
 
 Terminal settings (fonts, colors, shell) stay in your Ghostty config. saltty ships default colors from its design; anything you set there wins.
 

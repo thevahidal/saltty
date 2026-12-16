@@ -658,7 +658,8 @@ final class WindowView: NSView {
             NSWorkspace.shared.open(url)
             return
         }
-        panes.openBrowser(url, beside: spot?.pane ?? pane, split: spot?.direction)
+        let profile = panes.allPanes.lazy.compactMap { $0 as? BrowserPane }.first?.profile ?? settings.browserProfile
+        panes.openBrowser(url, beside: spot?.pane ?? pane, split: spot?.direction, profile: profile)
     }
 
     // A file the editor opens goes in a split beside the pane it was found in.

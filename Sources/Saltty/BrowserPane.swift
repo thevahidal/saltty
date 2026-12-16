@@ -4,6 +4,8 @@ import WebKit
 // The browser as a pane: one BrowserView per tab, the current one on top.
 final class BrowserPane: NSView {
     let id = PaneID.next()
+    // Whose logins its pages use; nil is the shared default.
+    let profile: String?
     // Its address bar is there.
     weak var header: PaneHeaderView?
     private(set) var pages: [BrowserView] = []
@@ -17,19 +19,20 @@ final class BrowserPane: NSView {
         }
     }
 
-    init(urls: [URL], current: Int = 0) {
+    init(urls: [URL], current: Int = 0, profile: String? = nil) {
+        self.profile = profile
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         urls.forEach { open($0) }
         select(min(max(current, 0), pages.count - 1))
     }
 
-    convenience init(url: URL) { self.init(urls: [url]) }
+    convenience init(url: URL, profile: String? = nil) { self.init(urls: [url], profile: profile) }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
     // A new tab, shown at once.
     @discardableResult
-    func open(_ url: URL) -> BrowserView { add(BrowserView(url: url)) }
+    func open(_ url: URL) -> BrowserView { add(BrowserView(url: url, profile: profile)) }
 
     // An open tab with the URL is reloaded; else `owner`'s tab takes it, or a blank one if there is no owner, else a new tab.
     // `replace` always loads into the current tab, and `new` skips `owner`'s.
@@ -54,7 +57,7 @@ final class BrowserPane: NSView {
     }
 
     // The tab for a window a page opened.
-    func adopt(_ configuration: WKWebViewConfiguration) -> BrowserView { add(BrowserView(url: nil, configuration: configuration)) }
+    func adopt(_ configuration: WKWebViewConfiguration) -> BrowserView { add(BrowserView(url: nil, profile: profile, configuration: configuration)) }
 
     private func add(_ page: BrowserView) -> BrowserView {
         page.frame = bounds
@@ -72,7 +75,7 @@ final class BrowserPane: NSView {
         let urls = live.compactMap { $0.url?.absoluteString }
         let index = live.firstIndex(of: page) ?? 0
         guard !urls.isEmpty else { return nil }
-        return urls.count > 1 ? .browser(url: urls[index], tabs: urls, current: index) : .browser(url: urls[0])
+        return urls.count > 1 ? .browser(url: urls[index], tabs: urls, current: index, profile: profile) : .browser(url: urls[0], profile: profile)
     }
 
     func select(_ index: Int) {
