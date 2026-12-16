@@ -26,6 +26,13 @@ final class BrowserPane: NSView {
         select(min(max(current, 0), pages.count - 1))
     }
 
+    // A pane for a tab taken out of another, page and all.
+    init(page: BrowserView, profile: String?) {
+        self.profile = profile
+        super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+        add(page)
+    }
+
     convenience init(url: URL, profile: String? = nil) { self.init(urls: [url], profile: profile) }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
@@ -87,6 +94,26 @@ final class BrowserPane: NSView {
         if focused { page.webView.takeFocus() }
         changed()
     }
+
+    func move(_ from: Int, to: Int) {
+        guard pages.indices.contains(from), pages.indices.contains(to), from != to else { return }
+        let shown = page
+        pages.insert(pages.remove(at: from), at: to)
+        current = pages.firstIndex(of: shown) ?? 0
+        changed()
+    }
+
+    // Takes a tab out without closing it; the last tab stays.
+    func detach(_ index: Int) -> BrowserView? {
+        guard pages.count > 1, pages.indices.contains(index) else { return nil }
+        let shown = page
+        let taken = pages.remove(at: index)
+        taken.removeFromSuperview()
+        select(pages.firstIndex(of: shown) ?? min(index, pages.count - 1))
+        return taken
+    }
+
+    func attach(_ page: BrowserView) { _ = add(page) }
 
     // ⌘h and ⌘l walk the tabs; false at either end, so the move goes on to the next pane.
     func step(_ direction: Direction) -> Bool {
@@ -164,15 +191,19 @@ final class BrowserPane: NSView {
     }
 }
 
-// The browser's tabs, above its address bar.
+// The browser's tabs, above its address bar. Drag to reorder; drag off the strip to take one out.
 final class BrowserTabStrip: NSView {
     static let height: CGFloat = 26
     var onSelect: (Int) -> Void = { _ in }
     var onClose: (Int) -> Void = { _ in }
     var onNew: () -> Void = {}
+    var onMove: (Int, Int) -> Void = { _, _ in }
+    // Where in the window a tab was let go off the strip.
+    var onDrop: (Int, NSPoint) -> Void = { _, _ in }
     private var titles: [String] = []
     private var current = 0
-    private var tabs: [(pill: NSView, title: NSButton, close: NSButton)] = []
+    private var tabs: [BrowserTabItem] = []
+    private var tabWidth: CGFloat = 0
     private let add = BrowserTabStrip.button("plus")
 
     override init(frame: NSRect) {
@@ -187,7 +218,7 @@ final class BrowserTabStrip: NSView {
 
     override var isFlipped: Bool { true }
 
-    private static func button(_ symbol: String) -> NSButton {
+    fileprivate static func button(_ symbol: String) -> NSButton {
         let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage(), target: nil, action: nil)
         button.isBordered = false
         button.imagePosition = .imageOnly
@@ -200,51 +231,128 @@ final class BrowserTabStrip: NSView {
         guard titles != self.titles || current != self.current else { return }
         self.titles = titles
         self.current = current
-        tabs.forEach { $0.pill.removeFromSuperview(); $0.title.removeFromSuperview(); $0.close.removeFromSuperview() }
+        tabs.forEach { $0.removeFromSuperview() }
         tabs = titles.enumerated().map { index, text in
-            let title = NSButton(title: "", target: self, action: #selector(selectTab(_:)))
-            title.isBordered = false
-            let pill = NSView()
-            pill.wantsLayer = true
-            pill.layer?.cornerRadius = 4
-            pill.layer?.backgroundColor = index == current ? Theme.raised.cgColor : nil
-            title.attributedTitle = NSAttributedString(string: text, attributes: [
-                .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
-                .foregroundColor: index == current ? Theme.text : Theme.faint,
-            ])
-            title.cell?.lineBreakMode = .byTruncatingTail
-            title.toolTip = text
-            title.tag = index
-            let close = Self.button("xmark")
-            close.symbolConfiguration = .init(pointSize: 8, weight: .medium)
-            close.target = self
-            close.action = #selector(closeTab(_:))
-            close.tag = index
-            addSubview(pill)
-            addSubview(title)
-            addSubview(close)
-            return (pill, title, close)
+            let item = BrowserTabItem(index: index, title: text, selected: index == current, strip: self)
+            addSubview(item)
+            return item
         }
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
-        let width = min(170, max(0, bounds.width - 40) / CGFloat(max(tabs.count, 1)))
+        tabWidth = min(170, max(0, bounds.width - 40) / CGFloat(max(tabs.count, 1)))
         var x: CGFloat = 8
         for (index, tab) in tabs.enumerated() {
             // Crowded tabs keep ✕ on the current one only.
-            tab.close.isHidden = width < 60 && index != current
-            let close: CGFloat = tab.close.isHidden ? 0 : 18
-            tab.pill.frame = NSRect(x: x, y: 3, width: max(0, width - 2), height: bounds.height - 6)
-            tab.title.frame = NSRect(x: x, y: 3, width: max(0, width - close - 2), height: bounds.height - 6)
-            tab.close.frame = NSRect(x: tab.title.frame.maxX, y: 3, width: close, height: bounds.height - 6)
-            x += width
+            tab.showsClose = tabWidth >= 60 || index == current
+            tab.frame = NSRect(x: x, y: 3, width: max(0, tabWidth - 2), height: bounds.height - 6)
+            x += tabWidth
         }
         add.frame = NSRect(x: x + 2, y: 3, width: 22, height: bounds.height - 6)
     }
 
-    @objc private func selectTab(_ sender: NSButton) { onSelect(sender.tag) }
-    @objc private func closeTab(_ sender: NSButton) { onClose(sender.tag) }
+    // Double-click on the empty part opens a tab.
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 { onNew() }
+    }
+
+    fileprivate func target(for item: BrowserTabItem) -> Int {
+        guard tabWidth > 0 else { return item.index }
+        return min(max(Int((item.frame.midX - 8) / tabWidth), 0), tabs.count - 1)
+    }
+
+    // After the mouse event ends: moving or dropping rebuilds the strip, this tab included.
+    fileprivate func released(_ item: BrowserTabItem, offStrip: Bool, at point: NSPoint) {
+        let (index, to) = (item.index, target(for: item))
+        DispatchQueue.main.async { [self] in
+            needsLayout = true
+            if offStrip { onDrop(index, point) } else if to != index { onMove(index, to) }
+        }
+    }
+
+    fileprivate func clicked(_ index: Int) { onSelect(index) }
+    fileprivate func closed(_ index: Int) { DispatchQueue.main.async { [self] in onClose(index) } }
     @objc private func newTab() { onNew() }
+}
+
+private final class BrowserTabItem: NSView {
+    let index: Int
+    private let title: String
+    private let selected: Bool
+    private weak var strip: BrowserTabStrip?
+    private let close = BrowserTabStrip.button("xmark")
+    private var grab: CGFloat?
+    private var moved = false
+
+    var showsClose = true {
+        didSet {
+            close.isHidden = !showsClose
+            needsDisplay = true
+        }
+    }
+
+    init(index: Int, title: String, selected: Bool, strip: BrowserTabStrip) {
+        (self.index, self.title, self.selected, self.strip) = (index, title, selected, strip)
+        super.init(frame: .zero)
+        toolTip = title
+        close.symbolConfiguration = .init(pointSize: 8, weight: .medium)
+        close.target = self
+        close.action = #selector(closeTab)
+        addSubview(close)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    override var isFlipped: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func layout() {
+        super.layout()
+        close.frame = NSRect(x: bounds.width - 18, y: 0, width: 18, height: bounds.height)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if selected {
+            Theme.raised.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
+        }
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        let text = NSAttributedString(string: title, attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
+            .foregroundColor: selected ? Theme.text : Theme.faint,
+            .paragraphStyle: style,
+        ])
+        let width = bounds.width - (showsClose ? 24 : 12)
+        text.draw(in: NSRect(x: 8, y: (bounds.height - text.size().height) / 2, width: max(0, width), height: text.size().height))
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        grab = convert(event.locationInWindow, from: nil).x
+        moved = false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let strip, let grab else { return }
+        let point = strip.convert(event.locationInWindow, from: nil)
+        if abs(point.x - grab - frame.minX) > 4 { moved = true }
+        guard moved else { return }
+        // Above the others while it follows the pointer.
+        strip.addSubview(self, positioned: .above, relativeTo: nil)
+        frame.origin.x = min(max(point.x - grab, 0), max(0, strip.bounds.width - frame.width))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { grab = nil }
+        guard let strip else { return }
+        guard moved else { return strip.clicked(index) }
+        let point = strip.convert(event.locationInWindow, from: nil)
+        let off = point.y < -12 || point.y > strip.bounds.height + 12 || point.x < -12 || point.x > strip.bounds.width + 12
+        strip.released(self, offStrip: off, at: event.locationInWindow)
+    }
+
+    override func otherMouseUp(with event: NSEvent) { strip?.closed(index) }
+    @objc private func closeTab() { strip?.closed(index) }
 }

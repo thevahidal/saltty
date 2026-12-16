@@ -76,6 +76,11 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         strip.onSelect = { [weak self] in self?.tabs?.select($0) }
         strip.onClose = { [weak self] in self?.tabs?.close($0) }
         strip.onNew = { [weak self] in self?.newTab() }
+        strip.onMove = { [weak self] from, to in self?.tabs?.move(from, to: to) }
+        strip.onDrop = { [weak self] index, point in
+            guard let pane = self?.tabs else { return }
+            (pane.superview as? PaneContainerView)?.dropTab(index, of: pane, atWindowPoint: point)
+        }
         tabs?.header = self
         let views: [NSView] = pane is BrowserPane
             ? [strip, number, back, forward, reload, address, toolsToggle]

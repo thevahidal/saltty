@@ -45,6 +45,8 @@ struct LeaderController {
     // Whether the tab has a browser pane, and whether it is the focused one.
     var hasBrowser = false
     var inBrowser = false
+    // ⌘t in a browser pane opens a browser tab, not a saltty tab.
+    var browserNewTab = true
 
     var isCmdHeld: Bool { cmdDownAt != nil }
 
@@ -137,6 +139,7 @@ struct LeaderController {
             case "[": return .perform(.browser(.back))
             case "]": return .perform(.browser(.forward))
             case "w": return .perform(.browser(.closeTab))
+            case "t" where browserNewTab: return .perform(.browser(.newTab))
             default: break
             }
         }

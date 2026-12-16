@@ -14,6 +14,8 @@ struct Settings {
     var openInPane = true
     // ⌘h and ⌘l walk a browser pane's tabs before leaving it; false moves between panes only.
     var browserTabsAsPanes = true
+    // ⌘t in a browser pane opens a browser tab; false opens a saltty tab.
+    var browserNewTab = true
     // Browser logins are kept apart per profile; `browserProfile` is the one when no `profile` line matches.
     var browserProfile: String?
     // Where non-addresses typed in the address bar go; `%s` is the text. nil does nothing.
@@ -62,6 +64,12 @@ struct Settings {
                 }
             case "search-engine":
                 settings.searchEngine = ["off", "none"].contains(parts[1]) ? nil : parts[1]
+            case "browser-new-tab":
+                if let value = Bool(parts[1]) {
+                    settings.browserNewTab = value
+                } else {
+                    print("saltty config: browser-new-tab must be true or false, not \(parts[1])")
+                }
             case "browser-profile":
                 settings.browserProfile = parts[1]
             case "profile":

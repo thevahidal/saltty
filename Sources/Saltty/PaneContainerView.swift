@@ -391,6 +391,20 @@ final class PaneContainerView: NSView {
         return browser
     }
 
+    // A browser tab let go off its strip: onto another browser pane of the same profile, else a pane of its own beside.
+    func dropTab(_ index: Int, of source: BrowserPane, atWindowPoint point: NSPoint) {
+        guard source.pages.count > 1, let page = source.detach(index) else { return }
+        let onto = tree.panes.lazy.compactMap { $0 as? BrowserPane }.first {
+            $0 !== source && $0.profile == source.profile && $0.convert($0.bounds, to: nil).contains(point)
+        }
+        if let onto {
+            onto.attach(page)
+            focus(onto)
+        } else {
+            insert(BrowserPane(page: page, profile: source.profile), beside: source, .right, focus: true, even: true)
+        }
+    }
+
     static func id(of pane: NSView) -> Int? {
         (pane as? TerminalView)?.id ?? (pane as? BrowserPane)?.id
     }

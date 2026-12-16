@@ -439,6 +439,7 @@ final class WindowView: NSView {
             }
             leader.hasBrowser = panes.allPanes.contains { $0 is BrowserPane }
             leader.inBrowser = panes.focusedPane is BrowserPane
+            leader.browserNewTab = settings.browserNewTab
             let result = leader.key(key, cmdOnly: mods == .command, cmdShift: mods == [.command, .shift], shift: shift)
             if case .perform(let action) = result { run(action) }
             refreshWaiting()

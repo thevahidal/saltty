@@ -161,3 +161,12 @@ import Testing
     _ = leader.key("r", cmdOnly: false)
     #expect(leader.waiting == .resize)
 }
+
+@Test func cmdTOpensABrowserTabOnlyInABrowserPane() {
+    var leader = LeaderController()
+    guard case .perform(.newTab) = leader.key("t", cmdOnly: true) else { Issue.record("⌘t should open a saltty tab"); return }
+    leader.inBrowser = true
+    guard case .perform(.browser(.newTab)) = leader.key("t", cmdOnly: true) else { Issue.record("⌘t should open a browser tab"); return }
+    leader.browserNewTab = false
+    guard case .perform(.newTab) = leader.key("t", cmdOnly: true) else { Issue.record("off: ⌘t should open a saltty tab"); return }
+}

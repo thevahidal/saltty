@@ -266,3 +266,18 @@ private final class FocusSink: NSView {
     #expect(pane.page.webView.title == "Can't open page")
     #expect(pane.page.webView.isLoading == false)
 }
+
+@Test @MainActor func tabsReorderAndMoveBetweenPanes() {
+    let blank = URL(string: "about:blank")!
+    let pane = BrowserPane(urls: [blank, blank, blank], current: 1)
+    let (a, b, c) = (pane.pages[0], pane.pages[1], pane.pages[2])
+    pane.move(0, to: 2)
+    #expect(pane.pages == [b, c, a] && pane.page === b)
+    let other = BrowserPane(url: blank)
+    #expect(other.detach(0) == nil)
+    #expect(pane.detach(0) === b && pane.pages == [c, a])
+    other.attach(b)
+    #expect(other.pages.count == 2 && other.page === b && b.superview === other)
+    let alone = BrowserPane(page: pane.detach(0)!, profile: nil)
+    #expect(alone.pages == [c] && pane.pages == [a])
+}
