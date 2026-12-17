@@ -5,6 +5,7 @@ import GhosttyKit
 final class PaneContainerView: NSView {
     private static var nextID = 1
     let id: Int
+    let key: String
     private let app: ghostty_app_t
     private var tree: SplitTree<NSView> {
         didSet { recordHistory(from: oldValue) }
@@ -71,12 +72,20 @@ final class PaneContainerView: NSView {
     var pinnedFile: String?
 
     // `pane` is one dragged out of another tab; a browser gets a new terminal in `cwd` beside it.
-    init(app: ghostty_app_t, parent: ghostty_surface_t? = nil, spec: TabSpec? = nil, pane: NSView? = nil, cwd: String? = nil) {
+    init(app: ghostty_app_t, parent: ghostty_surface_t? = nil, spec: TabSpec? = nil, pane: NSView? = nil, cwd: String? = nil, replay: Snapshot? = nil, fork: Bool = false) {
         self.app = app
         id = Self.nextID
         Self.nextID += 1
+        key = spec?.key ?? UUID().uuidString
         if let spec {
-            tree = SplitTree(spec.layout) { Self.pane(for: $0, app: app) }
+            let last = replay.flatMap { $0.tab.layout == spec.layout ? $0 : nil }
+            var index = 0
+            tree = SplitTree(spec.layout) { leaf in
+                defer { index += 1 }
+                let file = last.flatMap { index < $0.texts.count ? TabStore.replayFile($0.texts[index]) : nil }
+                let session = last.flatMap { index < $0.sessions.count ? $0.sessions[index] : nil }
+                return Self.pane(for: leaf, app: app, replay: file, resume: session.map { "claude --resume \($0)" + (fork ? " --fork-session" : "") })
+            }
             customName = spec.name
         } else {
             tree = .leaf(pane ?? TerminalView(app: app, parent: parent))
@@ -91,12 +100,14 @@ final class PaneContainerView: NSView {
         tree.panes.forEach(addSubview)
     }
 
-    private static func pane(for leaf: LayoutSpec, app: ghostty_app_t) -> NSView {
+    private static func pane(for leaf: LayoutSpec, app: ghostty_app_t, replay: String? = nil, resume: String? = nil) -> NSView {
         if case .browser(let address, let tabs, let current, let profile) = leaf {
             let urls = (tabs ?? [address]).compactMap(URL.init(string:))
             if !urls.isEmpty { return BrowserPane(urls: urls, current: current ?? 0, profile: profile) }
         }
-        if case .pane(let cwd, let command) = leaf { return TerminalView(app: app, cwd: cwd, command: command) }
+        if case .pane(let cwd, let command) = leaf {
+            return TerminalView(app: app, cwd: cwd, command: command, replay: replay, resume: command == nil ? resume : nil)
+        }
         return TerminalView(app: app)
     }
 
@@ -107,13 +118,24 @@ final class PaneContainerView: NSView {
     }
 
     var spec: TabSpec {
-        TabSpec(name: customName, layout: tree.spec(leafSpec))
+        TabSpec(name: customName, layout: tree.spec(leafSpec), key: key)
     }
 
     // Splits a closed pane back in beside the focused one.
     func reopen(_ leaf: LayoutSpec) {
         guard let target = focusedPane ?? tree.panes.first else { return }
         insert(Self.pane(for: leaf, app: app), beside: target, .right, focus: true, even: true)
+    }
+
+    func snapshot(reason: String) -> Snapshot {
+        var texts: [String] = []
+        var sessions: [String?] = []
+        let layout = tree.spec { pane in
+            texts.append((pane as? TerminalView).map { $0.readScreen().suffix(Recorder.maxLines).joined(separator: "\n") } ?? "")
+            sessions.append((pane as? TerminalView)?.agentSession)
+            return leafSpec(pane)
+        }
+        return Snapshot(time: Date(), reason: reason, tab: TabSpec(name: customName, layout: layout, key: key), texts: texts, sessions: sessions)
     }
 
     // Terminals only; `allPanes` has browser panes too.

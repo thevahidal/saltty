@@ -19,6 +19,8 @@ final class WindowView: NSView {
     private var whichKeyFor = LeaderController.Waiting.none
     private var hintMode: HintMode?
     private var picker: WorktreePicker?
+    private var rewind: RewindView?
+    private weak var rewindReturn: NSView?
     private var quitHint: NSView?
     // The tab last pressed in the bar: the one a drag carries, even if the current one changes under it.
     private weak var pressed: PaneContainerView?
@@ -128,6 +130,7 @@ final class WindowView: NSView {
         let width = min(880, area.width - 32)
         let height = whichKey.preferredHeight
         whichKey.frame = NSRect(x: area.midX - width / 2, y: area.maxY - 16 - height, width: width, height: height)
+        rewind?.frame = area
         if let picker {
             let height = picker.preferredHeight
             picker.frame = NSRect(x: area.midX - width / 2, y: area.maxY - 16 - height, width: width, height: height)
@@ -157,8 +160,8 @@ final class WindowView: NSView {
 
     // MARK: Tabs
 
-    func addTab(parent: ghostty_surface_t? = nil, spec: TabSpec? = nil, pinnedFile: String? = nil, nextToCurrent: Bool = false) {
-        let tab = PaneContainerView(app: app, parent: parent, spec: spec)
+    func addTab(parent: ghostty_surface_t? = nil, spec: TabSpec? = nil, pinnedFile: String? = nil, nextToCurrent: Bool = false, replay: Snapshot? = nil, fork: Bool = false) {
+        let tab = PaneContainerView(app: app, parent: parent, spec: spec, replay: replay, fork: fork)
         tab.pinnedFile = pinnedFile
         insert(tab, at: nextToCurrent ? current + 1 : tabs.count)
     }
@@ -196,6 +199,7 @@ final class WindowView: NSView {
         guard tabs.indices.contains(index) else { return }
         if hintMode != nil { endHints() }
         endWorktrees()
+        endRewind()
         current = index
         for (i, tab) in tabs.enumerated() {
             tab.isHidden = i != index
@@ -230,6 +234,7 @@ final class WindowView: NSView {
     private func remove(_ tab: PaneContainerView) {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         let wasCurrent = index == current
+        endRewind()
         tab.removeFromSuperview()
         tabs.remove(at: index)
         if tabs.isEmpty {
@@ -431,6 +436,22 @@ final class WindowView: NSView {
                 swallowed.insert(event.keyCode)
                 return nil
             }
+            // So does rewind.
+            if let view = rewind, leader.waiting == .none, !mods.contains(.command) {
+                switch view.key(event.shortcutCharacters(event.characters)) {
+                case .stay: break
+                case .exit: endRewind()
+                case .branch(let snapshot):
+                    endRewind()
+                    var spec = snapshot.tab
+                    spec.key = nil
+                    spec.name = (spec.name ?? "tab") + " (branch)"
+                    addTab(spec: spec, nextToCurrent: true, replay: snapshot, fork: true)
+                }
+                refreshWaiting()
+                swallowed.insert(event.keyCode)
+                return nil
+            }
             // Copy mode takes every key but saltty's own.
             if let copy = panes.copyMode, leader.waiting == .none, !mods.contains(.command) {
                 // A search can be in any language.
@@ -482,6 +503,7 @@ final class WindowView: NSView {
         panes.copyMode = nil
         if hintMode != nil { endHints() }
         endWorktrees()
+        endRewind()
         switch action {
         case .focus(let direction):
             if let pane = panes.focused, pane.takesNavKeys { pane.sendNavKey(direction) }
@@ -532,6 +554,7 @@ final class WindowView: NSView {
         case .copyMode: panes.copyMode = panes.focused.flatMap(CopyModeView.init)
         case .hints: startHints()
         case .worktrees: startWorktrees()
+        case .rewind: startRewind()
         case .browser(let command):
             let browser = panes.focusedPane as? BrowserPane ?? panes.allPanes.lazy.compactMap { $0 as? BrowserPane }.first
             browser?.run(command)
@@ -543,7 +566,7 @@ final class WindowView: NSView {
 
     private var mode: String? {
         switch leader.waiting {
-        case .none: picker != nil ? "TREE" : hintMode != nil ? "HINT" : panes.copyMode == nil ? nil : "COPY"
+        case .none: rewind != nil ? "REWIND" : picker != nil ? "TREE" : hintMode != nil ? "HINT" : panes.copyMode == nil ? nil : "COPY"
         case .leader: "LEADER"
         case .split: "SPLIT"
         case .resize: "RESIZE"
@@ -557,11 +580,32 @@ final class WindowView: NSView {
 
     // Replaces the tab info in the status bar.
     private var detail: String? {
+        if let rewind { return rewind.status }
         guard let hintMode else { return panes.copyMode?.status }
         let count = hintMode.count
         guard count > 0 else { return "no targets" }
         let inPanes = hintMode.panes.filter { !$0.isEmpty }.count
         return "\(count) \(count == 1 ? "target" : "targets") in \(inPanes) \(inPanes == 1 ? "pane" : "panes")"
+    }
+
+    // MARK: Rewind
+
+    private func startRewind() {
+        Recorder.record([panes], reason: "rewind")
+        guard let view = RewindView(snapshots: Recorder.snapshots(of: panes)) else { return }
+        addSubview(view, positioned: .below, relativeTo: bar)
+        rewind = view
+        rewindReturn = panes.focusedPane
+        window?.makeFirstResponder(view)
+        needsLayout = true
+    }
+
+    private func endRewind() {
+        guard let view = rewind else { return }
+        view.removeFromSuperview()
+        rewind = nil
+        window?.makeFirstResponder(rewindReturn ?? panes.mainPane)
+        rewindReturn = nil
     }
 
     // MARK: Worktrees

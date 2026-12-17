@@ -2,7 +2,7 @@ import Foundation
 
 // `Saltty <command>` talks to the running app through the socket and exits; it never starts the UI.
 enum CLI {
-    static let commands = ["ping", "set-status", "notify", "split", "focus", "nav", "resize", "move", "even", "grid", "close", "send-keys", "browser", "panes", "worktrees"]
+    static let commands = ["ping", "set-status", "notify", "split", "focus", "nav", "resize", "move", "even", "grid", "close", "send-keys", "browser", "panes", "worktrees", "rewind"]
 
     static let usage = """
         usage: Saltty <command>
@@ -21,6 +21,7 @@ enum CLI {
           close [--pane N]            close this pane, or pane N, without asking
           send-keys [--pane N] [--enter] <text>
           panes                       this tab's panes: id, kind, name, place, size, cwd or url
+          rewind list|show N          this tab's saved moments, or the panes' text at moment N
           worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status
           browser open <url|file> [--split left|right|up|down|auto] [--profile name] [--pane N]
                                       load into your tab of the browser pane, or add one; with --split a new
@@ -52,11 +53,37 @@ enum CLI {
         // `--pane` replaces `pane`, so layout and browser commands need to be told who asked.
         if let pane, ["browser", "panes", "resize", "move", "even", "grid"].contains(request.cmd) { request.args["caller"] = String(pane) }
         request.args["config"] = environment["CLAUDE_CONFIG_DIR"]
+        if request.cmd == "set-status" { request.args["session"] = hookSessionID(readHookInput()) }
         guard let response = send(request, to: socket) else { return fail("cannot reach saltty at \(socket)") }
         guard response.ok else { return fail(response.error ?? "failed") }
         if request.cmd == "split", let id = response.pane { print(id) }
         if let text = response.text { print(text) }
         return 0
+    }
+
+    // Claude's hooks get a JSON object on stdin; its `session_id` lets a pane offer `claude --resume`.
+    static func hookSessionID(_ input: Data) -> String? {
+        plainSessionID((try? JSONSerialization.jsonObject(with: input) as? [String: Any])?["session_id"] as? String)
+    }
+
+    // It ends up typed into a shell, so only plain ids pass.
+    static func plainSessionID(_ id: String?) -> String? {
+        guard let id, !id.isEmpty, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return nil }
+        return id
+    }
+
+    // Empty when run by hand or when nothing arrives soon.
+    private static func readHookInput() -> Data {
+        guard isatty(0) == 0 else { return Data() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        var fd = pollfd(fd: 0, events: Int16(POLLIN), revents: 0)
+        while poll(&fd, 1, 300) > 0 {
+            let count = read(0, &buffer, buffer.count)
+            if count <= 0 { break }
+            data.append(buffer, count: count)
+        }
+        return data
     }
 
     // `setup claude` is the older name; setup now covers every agent it finds.
@@ -142,6 +169,13 @@ enum CLI {
         case "send-keys":
             guard positional.count == 1 else { throw ParseError(description: "send-keys needs the text") }
             request.args["text"] = positional[0]
+        case "rewind":
+            guard let action = positional.first, ["list", "show"].contains(action) else { throw ParseError(description: "rewind needs list or show N") }
+            request.args["action"] = action
+            if action == "show" {
+                guard positional.count == 2, Int(positional[1]) != nil else { throw ParseError(description: "rewind show needs a moment number") }
+                request.args["n"] = positional[1]
+            }
         case "browser":
             try parseBrowser(positional, into: &request)
         default:

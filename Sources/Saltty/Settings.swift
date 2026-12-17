@@ -21,6 +21,9 @@ struct Settings {
     // Where non-addresses typed in the address bar go; `%s` is the text. nil does nothing.
     var searchEngine: String? = "https://duckduckgo.com/?q=%s"
     var profiles: [(name: String, claudeDir: String)] = []
+    // Rewind keeps up to `rewindLimit` snapshots per tab.
+    var rewind = true
+    var rewindLimit = 50
 
     // The profile for a Claude config folder (`$CLAUDE_CONFIG_DIR`).
     func profile(forClaudeDir dir: String?) -> String? {
@@ -61,6 +64,18 @@ struct Settings {
                     settings.browserTabsAsPanes = value
                 } else {
                     print("saltty config: browser-tabs-as-panes must be true or false, not \(parts[1])")
+                }
+            case "rewind":
+                if let value = Bool(parts[1]) {
+                    settings.rewind = value
+                } else {
+                    print("saltty config: rewind must be true or false, not \(parts[1])")
+                }
+            case "rewind-limit":
+                if let value = Int(parts[1]), value > 0 {
+                    settings.rewindLimit = value
+                } else {
+                    print("saltty config: rewind-limit must be a positive number, not \(parts[1])")
                 }
             case "search-engine":
                 settings.searchEngine = ["off", "none"].contains(parts[1]) ? nil : parts[1]

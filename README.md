@@ -68,6 +68,7 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 | `a` (tap only) | jump to the next agent waiting for you |
 | `o` (tap only) | jump back to where you were |
 | `d` (tap only) | worktrees: `j k` move, `⏎` or `1–9` open its tab (or a new one), `x` remove |
+| `u` (tap only) | rewind: step through this tab's saved moments with `h l` (`H L` ten at a time, `0 $` first and last), `b` branches the moment into a new tab, `esc` returns |
 | `b` then a key | the tab's browser pane, from any pane: `r` reload, `h l` back and forward, `j k` next and previous tab, `t` new tab, `w` close tab, `o` type an address |
 | `b p` then a key | its paint tools: `s` pick, `d` draw, `b` box, `t` text, `a` crop to an area, `c` color, `w` width, `u r` undo and redo, `x` clear, `⏎` add to chat, `h` hide |
 

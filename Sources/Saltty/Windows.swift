@@ -6,6 +6,7 @@ extension WindowView: NSWindowDelegate {
     private static var windows: [NSWindow] = []
     private static var saving = true
     private static var pendingSave: DispatchWorkItem?
+    private static var pendingReason = "layout"
 
     static var all: [WindowView] { windows.compactMap { $0.contentView as? WindowView } }
 
@@ -60,8 +61,12 @@ extension WindowView: NSWindowDelegate {
             // A window that only held pinned tabs, which are all in the first one now.
             if pins.isEmpty, spec.tabs.isEmpty, specs.count > 1 { continue }
             let view = open(app: app, frame: spec.frame)
-            for (file, tab) in pins { view.addTab(spec: tab, pinnedFile: file) }
-            for tab in spec.tabs { view.addTab(spec: tab) }
+            for (file, saved) in pins {
+                var tab = saved
+                tab.key = tab.key ?? "pin-\(file)"
+                view.addTab(spec: tab, pinnedFile: file, replay: tab.key.flatMap { TabStore.loadLog($0).items.last })
+            }
+            for tab in spec.tabs { view.addTab(spec: tab, replay: tab.key.flatMap { TabStore.loadLog($0).items.last }) }
             if view.tabs.isEmpty { view.addTab() } else { view.show(pins.count + spec.current) }
             view.present()
         }
@@ -74,7 +79,9 @@ extension WindowView: NSWindowDelegate {
 
     // MARK: Session
 
-    static func scheduleSave() {
+    // `reason` is what Rewind records for the next save; later saves without one keep it.
+    static func scheduleSave(reason: String? = nil) {
+        if let reason { pendingReason = reason }
         pendingSave?.cancel()
         let save = DispatchWorkItem { MainActor.assumeIsolated { saveSession() } }
         pendingSave = save
@@ -85,12 +92,17 @@ extension WindowView: NSWindowDelegate {
         guard saving, !windows.isEmpty else { return }
         let specs = all.map(\.spec)
         TabStore.saveSession(specs.allSatisfy(\.tabs.isEmpty) ? nil : SessionSpec(windows: specs))
+        Recorder.record(all.flatMap(\.tabs), reason: pendingReason)
+        Recorder.prune(keeping: all.flatMap(\.tabs))
+        pendingReason = "layout"
     }
 
     // Called at quit; later closes of the dying surfaces must not overwrite the session.
     static func saveAndStop() {
         pendingSave?.cancel()
+        pendingReason = "quit"
         saveSession()
+        Recorder.flush()
         saving = false
     }
 

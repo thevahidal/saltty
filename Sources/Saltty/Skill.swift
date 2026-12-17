@@ -25,6 +25,7 @@ enum Skill {
         - `saltty even` shares every row and column equally: a clean start before resizing.
         - `saltty grid` rearranges every pane of the tab into a near-square grid.
         - `saltty close` closes your own pane without asking (`--pane N` closes another). A teammate running in its own pane should close it when its task is done and its report is sent, so finished agents don't pile up panes.
+        - `saltty rewind list` shows the saved moments of your tab (oldest first); `saltty rewind show N` prints each pane's text at moment N, to see what happened before you started or what a pane showed earlier.
 
         Each prints the new layout. A good one gives the pane the user works in the most room, and a browser the full height beside it. Rearrange panes you opened freely; move or shrink the user's only when asked.
 

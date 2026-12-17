@@ -91,6 +91,8 @@ extension WindowView {
                 return .failure("status must be running, waiting, done or clear")
             }
             pane.status = PaneStatus(rawValue: name)
+            pane.agentSession = name == "clear" ? nil : CLI.plainSessionID(args["session"]) ?? pane.agentSession
+            WindowView.scheduleSave(reason: "agent \(name)")
             return .success
         case "notify":
             let visible = NSApp.isActive && tab.window?.isKeyWindow == true && tab.focused === pane && !tab.isHidden
@@ -131,6 +133,11 @@ extension WindowView {
             return .success
         case "panes":
             return Response(ok: true, tab: tab.id, text: tab.describe(caller: caller(args)))
+        case "rewind":
+            let snapshots = Recorder.snapshots(of: tab)
+            if args["action"] == "list" { return Response(ok: true, text: describeMoments(snapshots)) }
+            guard let n = args["n"].flatMap(Int.init), snapshots.indices.contains(n - 1) else { return .failure("no moment \(args["n"] ?? "")") }
+            return Response(ok: true, text: describeMoment(snapshots[n - 1]))
         case "worktrees":
             guard let dir = pane.pwd, let worktrees = listWorktrees(in: dir) else { return .failure("not in a git repository") }
             return Response(ok: true, text: describe(worktrees))

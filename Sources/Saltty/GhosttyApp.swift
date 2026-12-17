@@ -205,7 +205,10 @@ final class GhosttyApp {
                   let userdata = ghostty_surface_userdata(target.target.surface) else { return false }
             let view = Self.view(userdata)
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { view.takesNavKeys = false }
+                MainActor.assumeIsolated {
+                    view.takesNavKeys = false
+                    WindowView.scheduleSave(reason: "command")
+                }
             }
             return true
         case GHOSTTY_ACTION_TOGGLE_FULLSCREEN:

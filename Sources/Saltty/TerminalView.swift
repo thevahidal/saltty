@@ -11,6 +11,8 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
             (superview as? PaneContainerView)?.onChange()
         }
     }
+    // Claude's session in this pane, for `claude --resume` after a restart.
+    var agentSession: String?
     // ⌘h/j/k/l go to the program, which calls `saltty focus` at its own edge.
     var takesNavKeys = false
 
@@ -38,8 +40,8 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     // Non-nil only during keyDown, so insertText knows to collect instead of send.
     private var keyTextAccumulator: [String]?
 
-    // `command` is typed into the shell, so the shell survives when it exits.
-    init(app: ghostty_app_t, parent: ghostty_surface_t? = nil, cwd: String? = nil, command: String? = nil) {
+    // `command` is typed into the shell, so the shell survives when it exits. `replay` is a file shown first; `resume` is typed after, without Enter.
+    init(app: ghostty_app_t, parent: ghostty_surface_t? = nil, cwd: String? = nil, command: String? = nil, replay: String? = nil, resume: String? = nil) {
         id = PaneID.next()
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         pwd = cwd
@@ -61,7 +63,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         ].map { ghostty_env_var_s(key: UnsafePointer(strdup($0.0)), value: UnsafePointer(strdup($0.1))) }
         defer { env.forEach { free(UnsafeMutableRawPointer(mutating: $0.key)); free(UnsafeMutableRawPointer(mutating: $0.value)) } }
         surface = withCString(cwd) { cwdPtr in
-            withCString(command.map { $0 + "\n" }) { inputPtr in
+            withCString(([replay.map { " clear; cat '\($0)'; rm -f '\($0)'" }, command].compactMap { $0 }).map { $0 + "\n" }.joined().appending(resume ?? "").nilIfEmpty) { inputPtr in
                 env.withUnsafeBufferPointer { envPtr in
                     if let cwdPtr { config.working_directory = cwdPtr }
                     if let inputPtr { config.initial_input = inputPtr }

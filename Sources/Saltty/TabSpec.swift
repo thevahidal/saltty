@@ -10,6 +10,8 @@ indirect enum LayoutSpec: Codable, Equatable {
 struct TabSpec: Codable, Equatable {
     var name: String?
     var layout: LayoutSpec
+    // Names this tab's Rewind log across launches.
+    var key: String?
 }
 
 struct WindowSpec: Codable, Equatable {
@@ -103,9 +105,9 @@ enum TabStore {
         }
     }
 
-    static func write<T: Encodable>(_ value: T, to url: URL) {
+    static func write<T: Encodable>(_ value: T, to url: URL, pretty: Bool = true) {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if pretty { encoder.outputFormatting = [.prettyPrinted, .sortedKeys] }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try encoder.encode(value).write(to: url, options: .atomic)
