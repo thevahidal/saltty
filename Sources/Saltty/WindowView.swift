@@ -167,6 +167,7 @@ final class WindowView: NSView {
             guard let self, let tab else { return }
             self.remove(tab)
         }
+        tab.onClosed = { Self.closed.push($0) }
         tab.onPaneDrag = { [weak self, weak tab] header, drag in
             guard let self, let tab else { return }
             self.dragPane(header, in: tab, drag)
@@ -174,6 +175,16 @@ final class WindowView: NSView {
         addSubview(tab, positioned: .below, relativeTo: bar)
         tabs.insert(tab, at: index)
         show(index)
+    }
+
+    private static var closed = ClosedStack()
+
+    private func reopenClosed() {
+        switch Self.closed.pop() {
+        case .tab(let spec): addTab(spec: spec, nextToCurrent: true)
+        case .pane(let leaf): panes.reopen(leaf)
+        case nil: break
+        }
     }
 
     func show(_ index: Int) {
@@ -489,6 +500,8 @@ final class WindowView: NSView {
         case .goToPane(let number): panes.focus(number: number)
         case .layout(let layout): panes.apply(layout)
         case .undoLayout: panes.undoLayout()
+        case .redoLayout: panes.redoLayout()
+        case .reopenClosed: reopenClosed()
         case .close: panes.closeFocused()
         case .newTab: addTab(parent: (panes.focused ?? panes.mainPane).surface, nextToCurrent: true)
         case .newWindow:

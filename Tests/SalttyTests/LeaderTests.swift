@@ -119,6 +119,11 @@ import Testing
     undo.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
     _ = undo.key("e", cmdOnly: false)
     guard case .perform(.undoLayout) = undo.key("u", cmdOnly: false) else { Issue.record("u did not undo"); return }
+    var redo = LeaderController()
+    redo.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
+    redo.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
+    _ = redo.key("e", cmdOnly: false)
+    guard case .perform(.redoLayout) = redo.key("U", cmdOnly: false, shift: true) else { Issue.record("⇧u did not redo"); return }
     var held = LeaderController()
     guard case .pass = held.key("e", cmdOnly: true) else { Issue.record("held ⌘e should pass"); return }
 }
@@ -174,4 +179,9 @@ import Testing
     guard case .perform(.browser(.newTab)) = leader.key("t", cmdOnly: true) else { Issue.record("⌘t should open a browser tab"); return }
     leader.browserNewTab = false
     guard case .perform(.newTab) = leader.key("t", cmdOnly: true) else { Issue.record("off: ⌘t should open a saltty tab"); return }
+}
+
+@Test func cmdShiftTReopensTheLastClosed() {
+    var leader = LeaderController()
+    guard case .perform(.reopenClosed) = leader.key("T", cmdOnly: false, cmdShift: true) else { Issue.record("⌘⇧T did nothing"); return }
 }

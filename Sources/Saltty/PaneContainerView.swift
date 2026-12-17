@@ -10,6 +10,7 @@ final class PaneContainerView: NSView {
         didSet { recordHistory(from: oldValue) }
     }
     private var history: [SplitTree<NSView>] = []
+    private var future: [SplitTree<NSView>] = []
     private var isUndoing = false
     private var isDraggingDivider = false
     private var overlays: [NSView] = []
@@ -35,6 +36,11 @@ final class PaneContainerView: NSView {
     var status: PaneStatus? { panes.compactMap(\.status).max { $0.urgency < $1.urgency } }
     // The last pane closed.
     var onEmpty: () -> Void = {}
+    // A pane or the whole tab was closed on purpose.
+    var onClosed: (Closed) -> Void = { _ in }
+    // Set while closing every pane, so the tab is reported once, whole.
+    private var closingSpec: TabSpec?
+    private var reported = false
     // A pane is being dragged by its header.
     var onPaneDrag: (PaneHeaderView, PaneDrag) -> Void = { _, _ in }
     var showNumbers = false {
@@ -70,14 +76,7 @@ final class PaneContainerView: NSView {
         id = Self.nextID
         Self.nextID += 1
         if let spec {
-            tree = SplitTree(spec.layout) { leaf in
-                if case .browser(let address, let tabs, let current, let profile) = leaf {
-                    let urls = (tabs ?? [address]).compactMap(URL.init(string:))
-                    if !urls.isEmpty { return BrowserPane(urls: urls, current: current ?? 0, profile: profile) }
-                }
-                if case .pane(let cwd, let command) = leaf { return TerminalView(app: app, cwd: cwd, command: command) }
-                return TerminalView(app: app)
-            }
+            tree = SplitTree(spec.layout) { Self.pane(for: $0, app: app) }
             customName = spec.name
         } else {
             tree = .leaf(pane ?? TerminalView(app: app, parent: parent))
@@ -92,12 +91,29 @@ final class PaneContainerView: NSView {
         tree.panes.forEach(addSubview)
     }
 
+    private static func pane(for leaf: LayoutSpec, app: ghostty_app_t) -> NSView {
+        if case .browser(let address, let tabs, let current, let profile) = leaf {
+            let urls = (tabs ?? [address]).compactMap(URL.init(string:))
+            if !urls.isEmpty { return BrowserPane(urls: urls, current: current ?? 0, profile: profile) }
+        }
+        if case .pane(let cwd, let command) = leaf { return TerminalView(app: app, cwd: cwd, command: command) }
+        return TerminalView(app: app)
+    }
+
+    private func leafSpec(_ pane: NSView) -> LayoutSpec {
+        if let saved = (pane as? BrowserPane)?.saved { return saved }
+        let terminal = pane as? TerminalView
+        return .pane(cwd: terminal?.pwd, command: terminal?.command)
+    }
+
     var spec: TabSpec {
-        TabSpec(name: customName, layout: tree.spec { pane in
-            if let saved = (pane as? BrowserPane)?.saved { return saved }
-            let terminal = pane as? TerminalView
-            return .pane(cwd: terminal?.pwd, command: terminal?.command)
-        })
+        TabSpec(name: customName, layout: tree.spec(leafSpec))
+    }
+
+    // Splits a closed pane back in beside the focused one.
+    func reopen(_ leaf: LayoutSpec) {
+        guard let target = focusedPane ?? tree.panes.first else { return }
+        insert(Self.pane(for: leaf, app: app), beside: target, .right, focus: true, even: true)
     }
 
     // Terminals only; `allPanes` has browser panes too.
@@ -224,13 +240,16 @@ final class PaneContainerView: NSView {
         let gone = before.filter { pane in !now.contains { $0 === pane } }
         if now.contains(where: { pane in !before.contains { $0 === pane } }) {
             history = []
+            future = []
         } else if !gone.isEmpty {
             let pruned = history.compactMap { gone.reduce($0 as SplitTree<NSView>?) { $0?.removing($1) } }
             history = pruned.reduce(into: []) { kept, snapshot in
                 if !Self.same(snapshot, kept.last ?? tree) { kept.append(snapshot) }
             }
+            future = future.compactMap { gone.reduce($0 as SplitTree<NSView>?) { $0?.removing($1) } }
         } else if !isDraggingDivider, !Self.same(old, tree) {
             history.append(old)
+            future = []
         }
     }
 
@@ -241,10 +260,20 @@ final class PaneContainerView: NSView {
     }
 
     func undoLayout() {
-        guard let previous = history.last else { return }
-        history.removeLast()
+        guard let previous = history.popLast() else { return }
+        future.append(tree)
+        restore(previous)
+    }
+
+    func redoLayout() {
+        guard let next = future.popLast() else { return }
+        history.append(tree)
+        restore(next)
+    }
+
+    private func restore(_ layout: SplitTree<NSView>) {
         isUndoing = true
-        arrange(previous)
+        arrange(layout)
         isUndoing = false
     }
 
@@ -492,6 +521,7 @@ final class PaneContainerView: NSView {
             tree = tree.adding(pane, direction)
         }
         history = []
+        future = []
         addSubview(pane, positioned: .below, relativeTo: dividers.first)
         needsLayout = true
         layoutSubtreeIfNeeded()
@@ -544,7 +574,9 @@ final class PaneContainerView: NSView {
             alert.addButton(withTitle: "Cancel")
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
+        closingSpec = spec
         tree.panes.forEach { close($0, confirm: false) }
+        closingSpec = nil
     }
 
     func close(_ pane: NSView, confirm: Bool) {
@@ -558,6 +590,8 @@ final class PaneContainerView: NSView {
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         let wasFocused = focusedPane === pane
+        let closed = closingSpec ?? spec
+        let leaf = leafSpec(pane)
         if copyMode?.pane === pane { copyMode = nil }
         hintViews = []
         pane.removeFromSuperview()
@@ -566,9 +600,12 @@ final class PaneContainerView: NSView {
         if lastTerminal === pane { lastTerminal = nil }
         // The last terminal takes the tab with it, browser panes and all.
         guard let rest = tree.removing(pane), rest.panes.contains(where: { $0 is TerminalView }) else {
+            if !reported { onClosed(.tab(closed)) }
+            reported = true
             onEmpty()
             return
         }
+        if closingSpec == nil { onClosed(.pane(leaf)) }
         tree = rest
         needsLayout = true
         if wasFocused { restoreFocus() }

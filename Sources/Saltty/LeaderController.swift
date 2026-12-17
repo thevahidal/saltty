@@ -20,6 +20,8 @@ enum LeaderAction {
     case pinTab
     case layout(PaneLayout)
     case undoLayout
+    case redoLayout
+    case reopenClosed
     case nextWaiting
     case jumpBack
     case worktrees
@@ -105,7 +107,7 @@ struct LeaderController {
             return Int(key).map { .perform(.goToPane($0)) } ?? .eat
         case .layout:
             waiting = .none
-            if key == "u" { return .perform(.undoLayout) }
+            if key.lowercased() == "u" { return .perform(shift ? .redoLayout : .undoLayout) }
             return Self.layout(key).map { .perform(.layout($0)) } ?? .eat
         case .browser:
             // h/j/k/l repeat.
@@ -126,6 +128,7 @@ struct LeaderController {
             return command(key, held: false) ?? .eat
         case .none:
             // ⌘⇧ + h/j/k/l splits directly, like ⌘S then h/j/k/l.
+            if cmdShift, key.lowercased() == "t" { return .perform(.reopenClosed) }
             if cmdShift { return Self.direction(key.lowercased()).map { .perform(.split($0)) } ?? .pass }
             guard cmdOnly else { return .pass }
             return command(key, held: true) ?? .pass
@@ -220,6 +223,7 @@ struct LeaderController {
             Hint(key: "r", action: "rows"),
             Hint(key: "m", action: "main + stack"),
             Hint(key: "u", action: "undo"),
+            Hint(key: "⇧u", action: "redo"),
         ]
         case .browser: [
             Hint(key: "r", action: "reload"),

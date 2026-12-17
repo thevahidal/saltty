@@ -1,0 +1,18 @@
+import Foundation
+
+enum Closed: Equatable {
+    case tab(TabSpec)
+    case pane(LayoutSpec)
+}
+
+struct ClosedStack {
+    static let limit = 10
+    private(set) var items: [Closed] = []
+
+    mutating func push(_ item: Closed) {
+        items.append(item)
+        if items.count > Self.limit { items.removeFirst() }
+    }
+
+    mutating func pop() -> Closed? { items.popLast() }
+}

@@ -50,8 +50,9 @@ Hold ⌘ and type, or tap ⌘ alone and then type.
 |---|---|
 | `h j k l` | move between panes |
 | `s` then `h j k l` | split that way |
+| `⌘⇧t` | reopen the last closed tab or pane, most recent first (the last 10, until you quit). Shells start fresh in the same folders |
 | `r` (tap only) then `h j k l` | move the pane's edge that way, repeat until `esc`; dragging a divider with the mouse works too |
-| `e` (tap only) then `e g c r m u` | lay out the panes: `e` even out, `g` grid, `c` columns side by side, `r` rows, `m` the focused pane large with the rest stacked beside it, `u` undo the last layout change (resizes, moves and layouts; a split starts the history over) |
+| `e` (tap only) then `e g c r m u U` | lay out the panes: `e` even out, `g` grid, `c` columns side by side, `r` rows, `m` the focused pane large with the rest stacked beside it, `u` undo the last layout change and `⇧u` redo it (resizes, moves and layouts; a split starts the history over) |
 | `g` then `1–9` | go to pane N (numbers show once `g` is pressed) |
 | `w` | close the pane |
 | `t` | new tab |
