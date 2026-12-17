@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs — saltty</title>
+<meta name="description" content="How saltty works with agents, the browser pane and Neovim, and how to configure it.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Pixel&text=saltty&display=swap">
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-JYQVVSH5F8"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-JYQVVSH5F8');
+</script>
+<style>
+  /* Colors from Theme.swift and Resources/theme */
+  :root {
+    --window: #0c0c0d; --term: #0f0f11; --line: #1e1e21; --raised: #1a1a1d; --border: #2a2a2f;
+    --text: #f4f4f5; --muted: #a1a1aa; --faint: #82828a; --accent: #e5b567; --done: #7fb685;
+    --prefix: #c9b6e4; --red: #e39a9a; --blue: #9db8d9;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--window); color: var(--muted); font: 16px/1.6 Inter, -apple-system, system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+  a { color: var(--accent); }
+  h1, h2, h3 { color: var(--text); line-height: 1.2; }
+  h1 { font: 400 72px/1.1 "Geist Pixel", var(--mono); }
+  h2 { font-size: 24px; margin-bottom: 20px; }
+  h3 { font-size: 16px; margin-bottom: 6px; }
+  section { padding: 48px 0; border-top: 1px solid var(--line); }
+  code, kbd, pre { font-family: var(--mono); font-size: 13px; }
+  code, kbd { background: var(--raised); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; color: var(--text); white-space: nowrap; }
+
+  header { text-align: center; padding: 64px 0 40px; }
+  header img { width: 128px; height: 128px; }
+  .tagline { font-size: 22px; color: var(--accent); margin: 8px auto 12px; }
+  header p { max-width: 560px; margin-inline: auto; }
+  .actions { display: flex; gap: 12px; justify-content: center; margin-top: 24px; flex-wrap: wrap; }
+  .button { border: 1px solid var(--border); border-radius: 8px; padding: 9px 18px; color: var(--text); text-decoration: none; }
+  .button.primary { background: var(--accent); border-color: var(--accent); color: var(--window); font-weight: 600; }
+
+  .try { text-align: center; font-size: 15px; margin-bottom: 14px; }
+  .win { background: var(--term); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; font: 12px/1.7 var(--mono); outline: none; user-select: none; }
+  .win:focus { border-color: var(--accent); }
+  .win button, #reset { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  #reset { display: block; margin: 8px 0 56px auto; font-size: 13px; color: var(--faint); text-decoration: underline; }
+  .bar { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; background: var(--window); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+  .light { width: 10px; height: 10px; border-radius: 50%; background: var(--border); flex: none; }
+  .win .tab { padding: 2px 10px; border-radius: 6px; }
+  .win .tab.on { background: var(--raised); color: var(--text); }
+  .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .dot.running { background: var(--prefix); } .dot.waiting { background: var(--accent); } .dot.done { background: var(--done); }
+  .right { margin-left: auto; color: var(--faint); }
+  .body { position: relative; display: flex; height: 440px; }
+  .slot { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
+  .split { display: flex; flex: 1; gap: 1px; background: var(--line); min-width: 0; min-height: 0; }
+  .split.column { flex-direction: column; }
+  .pane { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--term); border-top: 1px solid transparent; }
+  .pane.on { border-top-color: var(--accent); }
+  .faded .pane { opacity: 0.35; }
+  .head { flex: none; height: 24px; line-height: 24px; padding: 0 10px; color: var(--faint); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+  .win pre { font-size: 12px; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .y { color: var(--accent); } .g { color: var(--done); } .p { color: var(--prefix); } .w { color: var(--text); }
+  .sel { background: #26262b; color: var(--text); }
+  .cursor { background: var(--muted); color: var(--window); }
+  .target { color: var(--text); text-decoration: underline; }
+  .win button.label { background: var(--accent); color: var(--window); font-weight: 700; padding: 0; line-height: inherit; }
+  .page { padding: 18px; font-family: Inter, system-ui, sans-serif; }
+  .page div { height: 8px; border-radius: 4px; background: var(--raised); margin-top: 10px; }
+  .page .cta { width: 120px; height: auto; background: var(--accent); color: var(--window); text-align: center; margin-top: 18px; padding: 2px; }
+  .whichkey { position: absolute; inset: auto 12px 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 20px; padding: 14px 18px; background: #151517; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 24px 32px #0009; }
+  .whichkey span { color: var(--text); }
+  .win .whichkey button { font-weight: 700; padding: 0 3px; }
+  .status { height: 28px; border-top: 1px solid var(--line); border-bottom: 0; font-size: 11px; }
+  .status .info { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .win .status button { border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; margin-left: 3px; }
+  .badge { background: var(--raised); color: var(--text); font-weight: 700; padding: 0 6px; border-radius: 4px; }
+  .badge.hot { background: var(--accent); color: var(--window); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .card { border: 1px solid var(--line); background: var(--term); border-radius: 10px; padding: 18px; font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:first-child { width: 40%; padding-right: 12px; }
+  pre.build { background: var(--term); border: 1px solid var(--line); border-radius: 10px; padding: 18px; color: var(--text); overflow-x: auto; margin: 16px 0; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 48px; text-align: center; font-size: 14px; color: var(--faint); }
+
+  @media (max-width: 640px) {
+    .status .info { display: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header style="padding-bottom: 24px">
+    <a href="./"><img src="icon.svg" alt="saltty" style="width: 64px; height: 64px"></a>
+    <h1 style="font-size: 48px">Docs</h1>
+    <p><a href="./">Back to saltty</a> · <a href="shortcuts.html">Shortcuts and tricks</a> · <a href="https://github.com/thevahidal/saltty">GitHub</a></p>
+  </header>
+
+  <section id="agents">
+    <h2>Agents</h2>
+    <p style="margin-bottom: 12px">Run <code>saltty setup</code> once from a saltty pane. It lists every file it would change, shows what it adds, and writes only after you say yes. Running it again only adds what's missing.</p>
+    <ul style="margin: 0 0 12px 20px">
+      <li><strong>Every coding agent it finds</strong> gets a <code>saltty</code> skill: Claude Code, Codex and others that read <code>~/.agents/skills</code>, Gemini CLI, opencode, Cursor, Copilot, Goose. The skill teaches the agent to check <code>saltty panes</code>, open pages in the browser pane, and test them.</li>
+      <li><strong>zsh</strong>: inside saltty only, saltty's commands go first on PATH (<code>saltty</code>, <code>open</code>, <code>tmux</code>, all links in <code>~/.local/share/saltty/bin</code>), and a <code>claude()</code> wrapper makes Claude Code think it's in tmux. saltty's <code>tmux</code> answers only when <code>$TMUX</code> is saltty's, which only that wrapper sets; anywhere else it runs your real tmux. Likewise <code>open</code> only sends pages to saltty inside saltty.</li>
+      <li><strong>Claude Code</strong>: hooks that put a dot on the tab (amber waiting, purple running, green done), and <code>"teammateMode": "auto"</code> (kept if you've set your own). If your settings set <code>env.PATH</code>, Claude uses that instead of your shell's PATH, so setup adds saltty's folder to the front of it.</li>
+    </ul>
+    <p style="margin-bottom: 12px">With that, Claude Code's <a href="https://code.claude.com/docs/en/agent-teams">agent teams</a> open teammates as saltty panes, named after the teammate. Each teammate goes where there is most room (the requested side when there is none) and shares that row or column equally; Claude's other tmux layout requests are ignored.</p>
+    <table>
+      <tr><td><code>saltty panes</code></td><td>list the tab's panes: id, kind, name, position, size, cwd or url, which is focused, which is you</td></tr>
+      <tr><td><code>saltty resize --pane N --width 60%</code></td><td>size one pane (or <code>--height</code>)</td></tr>
+      <tr><td><code>saltty move down --pane N --to M</code></td><td>rearrange panes</td></tr>
+      <tr><td><code>saltty even</code>, <code>saltty grid</code></td><td>even them all out, or rearrange into a near-square grid</td></tr>
+      <tr><td><code>saltty close</code></td><td>a finished teammate closes its own pane</td></tr>
+      <tr><td><code>saltty worktrees</code></td><td>list the repo's worktrees: branch, clean or dirty, open tab and agent status</td></tr>
+    </table>
+  </section>
+
+  <section id="worktrees">
+    <h2>Worktrees</h2>
+    <p>The list (<kbd>⌘</kbd> <kbd>d</kbd>) tags a worktree <code>stale</code> when its remote branch is gone, or its branch is merged into main and has moved on from it. <kbd>x</kbd> removes one after a confirm, never the main worktree, one with a tab open, or one git refuses (uncommitted changes). A branch fast-forwarded into main looks like a fresh one, so it isn't tagged.</p>
+  </section>
+
+  <section id="browser">
+    <h2>Browser pane</h2>
+    <p style="margin-bottom: 12px"><code>saltty browser open &lt;url or file&gt;</code> opens a web page or local file in a new pane where it fits best (with no room it regrids the tab), or uses the tab's browser pane if there already is one. Each terminal pane gets one browser tab there, which its next <code>open</code> loads into, so agents don't pile up tabs. <code>--new</code> adds another, <code>--replace</code> loads into the current tab, and an open tab that already has the URL is reloaded. <code>--split &lt;direction&gt;</code> (with <code>--pane N</code>) opens a new one exactly there, and <code>--split auto</code> picks the spot with the most room (<code>saltty split auto</code> does the same for terminals). A new pane opened by a <code>saltty</code> command shares its row or column equally with its neighbours; your own splits stay halves. It doesn't take focus. Move into it with <kbd>⌘</kbd> <kbd>h j k l</kbd> like any pane; <kbd>w</kbd> closes its current tab. Swipe for back and forward.</p>
+    <p style="margin-bottom: 12px">The pane has its own tabs above the address bar (＋ for a new one, ✕ to close; closing the last closes the pane), and a link that wants a new window opens in one. They are saved with the saltty tab. Closing a browser tab drops its unsaved CSV edits and marks.</p>
+    <p style="margin-bottom: 12px">The toolbar floating over the foot of the page marks it up for your agent. Its ✕ closes it, and the pencil at the end of the address bar opens it again. Pick an element with the pointer (its selector, HTML, styles and React component go along), draw, box or write on the page, drag an area to send only that part, then <strong>Add to chat</strong>: a PNG of the page with your marks and the element's details are pasted into the tab's agent terminal, without sending. <kbd>esc</kbd> puts the tool down and drops your marks; so does closing the toolbar or loading another page. Drawings scroll with the page, though not with a scrolling box inside it.</p>
+    <p style="margin-bottom: 12px">Agents (or you) can drive it:</p>
+    <table>
+      <tr><td><code>saltty browser open &lt;url&gt; [--split &lt;dir&gt;] [--new] [--replace]</code></td><td>open in your tab of the browser pane; <code>--split</code> for a new pane, <code>--new</code> for another tab, <code>--replace</code> for the current tab</td></tr>
+      <tr><td><code>saltty browser tabs</code>, <code>switch &lt;n&gt;</code>, <code>close [n]</code></td><td>list, show or close tabs</td></tr>
+      <tr><td><code>saltty browser back</code>, <code>forward</code></td><td>move through the tab's history</td></tr>
+      <tr><td><code>saltty browser snapshot</code></td><td>the page as text, controls labelled with refs like <code>[e3] button "Sign in"</code></td></tr>
+      <tr><td><code>saltty browser click &lt;ref or css&gt;</code></td><td>click, then wait for any page it loads</td></tr>
+      <tr><td><code>saltty browser fill &lt;ref or css&gt; &lt;text&gt;</code></td><td>type into a field (works with React and friends)</td></tr>
+      <tr><td><code>saltty browser eval &lt;js&gt;</code></td><td>run JavaScript, print the result</td></tr>
+      <tr><td><code>saltty browser console</code></td><td>console output and page errors since the last call</td></tr>
+      <tr><td><code>saltty browser screenshot [file.png]</code></td><td>save a PNG, print its path</td></tr>
+      <tr><td><code>saltty browser url</code></td><td>the current address</td></tr>
+    </table>
+  </section>
+
+  <section id="open">
+    <h2><code>open</code> and <code>$BROWSER</code></h2>
+    <p style="margin-bottom: 12px"><code>open &lt;url&gt;</code> in a saltty shell opens it in the browser pane: saltty's own <code>open</code> comes first on PATH (after <code>saltty setup</code>). Web addresses and local HTML, PDF, image, video, audio, JSON, text, Markdown and CSV/TSV files go to the pane; anything else, or any flag like <code>open -a Safari …</code>, goes to macOS <code>open</code>. So agents that open a page by habit, like Claude Code checking a dev server, show it beside them without being told. Turn it off with <code>open-in-pane = false</code>.</p>
+    <p style="margin-bottom: 12px"><code>$BROWSER</code> in saltty panes points at it as well, so tools that honour it (<code>python -m webbrowser</code>, <code>gh browse</code>, many dev servers) open there too. A sign-in started through <code>open</code> or <code>$BROWSER</code> in a saltty shell opens in the pane, without your normal browser's cookies; use <code>open -a Safari &lt;url&gt;</code> (or <code>open-in-pane = false</code>) when you need them.</p>
+    <p>CSV and TSV files open as a table: click a header to sort, type to filter, click a cell to edit, then <strong>Save</strong> or <kbd>⌘</kbd><kbd>⏎</kbd>. The first row is the header. Saving keeps the delimiter and line endings but drops quotes a field doesn't need, and refuses if the file changed on disk since it was shown. Reloading or closing the pane drops unsaved edits. Markdown files open rendered; raw HTML in them shows as text. Files over 2 MB or not UTF-8 aren't rendered.</p>
+  </section>
+
+  <section id="neovim">
+    <h2>Neovim</h2>
+    <p style="margin-bottom: 12px"><kbd>h j k l</kbd> can move between Neovim splits first and on to the next pane at the edge. The program turns this on with <code>saltty nav on</code>, gets <kbd>⌘</kbd> <kbd>h j k l</kbd> as <code>&lt;D-h&gt;</code> and so on, and calls <code>saltty focus &lt;direction&gt;</code> when it has nowhere left to go. <code>saltty nav off</code> turns it off, as does the shell's next finished command.</p>
+    <p>The repo is its own plugin. With lazy.nvim, put this in <code>lua/plugins/saltty.lua</code>:</p>
+<pre class="build">-- submodules = false skips cloning Ghostty.
+return { "thevahidal/saltty", lazy = false, submodules = false }</pre>
+  </section>
+
+  <section id="windows">
+    <h2>Tabs, panes and windows</h2>
+    <p style="margin-bottom: 12px">The <code>+</code> after the last tab opens a new one. Tabs in the top bar also take a click to switch, a double-click to rename and a drag to reorder. A tab always keeps a terminal: closing its last terminal closes the tab, browser pane and all. <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>t</kbd> reopens the last closed tab or pane, up to the last 10 until you quit; shells start fresh in the same folders.</p>
+    <p style="margin-bottom: 12px">Drag a pane by its header: let go on the middle of another to swap them, or near an edge to put it on that side. Drop it on a tab to join that tab, on <code>+</code> for a new tab, on another window's pane to sit beside it, or outside every window for a new one; its shell keeps running. A tab left without a terminal gets a new one. <kbd>esc</kbd> cancels.</p>
+    <p style="margin-bottom: 12px">Layout changes (presets, resizes, moves) undo with <kbd>⌘</kbd> <kbd>e</kbd> then <kbd>u</kbd>, and redo with <kbd>⇧u</kbd>. A split starts the history over.</p>
+    <p>Each window has its own tabs, so put one on every screen. A dragged tab follows the pointer while the others slide aside; <kbd>esc</kbd> puts it back. Drag it off the bar and a preview follows you: let go over another window's bar to move it there, or anywhere else to give it a window; its shells keep running. <kbd>a</kbd>, <kbd>o</kbd> and <kbd>d</kbd> search every window. All of them, and where they sit, come back at launch; pinned tabs reopen in the first, wherever you moved them. The red button closes a window and its tabs, and on the last window quits.</p>
+  </section>
+
+  <section id="config">
+    <h2>Config</h2>
+    <p style="margin-bottom: 12px">Optional <code>~/.config/saltty/config</code>, read at launch, Ghostty-style:</p>
+<pre class="build">pane-edge = stop    # what h/j/k/l do at the edge: stop (default), wrap, or split
+open-in-pane = true # `open &lt;url&gt;` in saltty shells uses the browser pane (default), or false for your browser
+browser-tabs-as-panes = true         # ⌘h/⌘l walk a browser pane's tabs first (default); false moves between panes only
+browser-new-tab = true             # ⌘t in a browser pane opens a browser tab (default); false opens a saltty tab
+search-engine = https://duckduckgo.com/?q=%s  # for text that is not an address; off to do nothing
+browser-profile = personal             # logins for browser panes; unset shares one
+profile = work ~/.claude-work          # panes opened from a shell with this CLAUDE_CONFIG_DIR use "work"</pre>
+    <p style="margin-bottom: 12px">Each profile keeps its own cookies, so two Claude accounts can stay logged in side by side. <code>saltty browser open &lt;url&gt; --profile work</code> picks one by hand. Log in once per profile.</p>
+    <p>Terminal settings (fonts, colors, shell) stay in your Ghostty config. saltty ships default colors from its design; anything you set there wins.</p>
+  </section>
+
+  <section id="rules">
+    <h2>Design rules</h2>
+    <ul style="margin-left: 20px">
+      <li>No terminal keybinding without Cmd. Esc, Ctrl and plain keys belong to the program in the pane.</li>
+      <li><kbd>⌘</kbd> <kbd>h j k l</kbd> reaches the program only in panes that opt in with <code>saltty nav on</code>.</li>
+      <li>Never edit an agent's config without showing the change first.</li>
+      <li>macOS first. Keep saltty logic out of AppKit types, so it can move to a shared core later.</li>
+    </ul>
+  </section>
+
+  <footer><a href="https://github.com/thevahidal/saltty">github.com/thevahidal/saltty</a></footer>
+</main>
+</body>
+</html>
