@@ -19,6 +19,7 @@ enum LeaderAction {
     case hints
     case pinTab
     case layout(PaneLayout)
+    case undoLayout
     case nextWaiting
     case jumpBack
     case worktrees
@@ -104,6 +105,7 @@ struct LeaderController {
             return Int(key).map { .perform(.goToPane($0)) } ?? .eat
         case .layout:
             waiting = .none
+            if key == "u" { return .perform(.undoLayout) }
             return Self.layout(key).map { .perform(.layout($0)) } ?? .eat
         case .browser:
             // h/j/k/l repeat.
@@ -217,6 +219,7 @@ struct LeaderController {
             Hint(key: "c", action: "columns"),
             Hint(key: "r", action: "rows"),
             Hint(key: "m", action: "main + stack"),
+            Hint(key: "u", action: "undo"),
         ]
         case .browser: [
             Hint(key: "r", action: "reload"),

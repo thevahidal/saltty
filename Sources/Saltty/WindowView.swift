@@ -488,6 +488,7 @@ final class WindowView: NSView {
             }
         case .goToPane(let number): panes.focus(number: number)
         case .layout(let layout): panes.apply(layout)
+        case .undoLayout: panes.undoLayout()
         case .close: panes.closeFocused()
         case .newTab: addTab(parent: (panes.focused ?? panes.mainPane).surface, nextToCurrent: true)
         case .newWindow:

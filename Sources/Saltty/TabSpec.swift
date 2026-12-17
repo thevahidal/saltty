@@ -63,7 +63,7 @@ func insertionIndex(_ index: Int, pinned: Bool, among: [Bool]) -> Int {
 
 // ~/.config/saltty/session.json (last session), tabs/<name>.json (pinned tabs) and pinned-order.json.
 enum TabStore {
-    private static let root = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/saltty")
+    static let root = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/saltty")
     private static var sessionFile: URL { root.appending(path: "session.json") }
     private static var pinnedDir: URL { root.appending(path: "tabs") }
     private static var orderFile: URL { root.appending(path: "pinned-order.json") }
@@ -93,7 +93,7 @@ enum TabStore {
 
     static func unpin(file: String) { try? FileManager.default.removeItem(at: pinnedDir.appending(path: "\(file).json")) }
 
-    private static func read<T: Decodable>(_ url: URL) -> T? {
+    static func read<T: Decodable>(_ url: URL) -> T? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         do {
             return try JSONDecoder().decode(T.self, from: data)
@@ -103,7 +103,7 @@ enum TabStore {
         }
     }
 
-    private static func write<T: Encodable>(_ value: T, to url: URL) {
+    static func write<T: Encodable>(_ value: T, to url: URL) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         do {

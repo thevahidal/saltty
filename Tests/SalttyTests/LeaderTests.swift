@@ -114,6 +114,11 @@ import Testing
         #expect(layout == expected)
         #expect(leader.waiting == .none)
     }
+    var undo = LeaderController()
+    undo.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
+    undo.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
+    _ = undo.key("e", cmdOnly: false)
+    guard case .perform(.undoLayout) = undo.key("u", cmdOnly: false) else { Issue.record("u did not undo"); return }
     var held = LeaderController()
     guard case .pass = held.key("e", cmdOnly: true) else { Issue.record("held ⌘e should pass"); return }
 }

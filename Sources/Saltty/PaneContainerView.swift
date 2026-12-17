@@ -6,7 +6,12 @@ final class PaneContainerView: NSView {
     private static var nextID = 1
     let id: Int
     private let app: ghostty_app_t
-    private var tree: SplitTree<NSView>
+    private var tree: SplitTree<NSView> {
+        didSet { recordHistory(from: oldValue) }
+    }
+    private var history: [SplitTree<NSView>] = []
+    private var isUndoing = false
+    private var isDraggingDivider = false
     private var overlays: [NSView] = []
     private var headers: [PaneHeaderView] = []
     private var dividers: [DividerView] = []
@@ -153,10 +158,14 @@ final class PaneContainerView: NSView {
     // One per split, kept across layouts so a drag in progress survives.
     private func updateDividers() {
         let lines = tree.dividers(in: bounds, gap: gap)
-        while dividers.count > lines.count { dividers.removeLast().removeFromSuperview() }
+        while dividers.count > lines.count {
+            dividers.removeLast().removeFromSuperview()
+            isDraggingDivider = false
+        }
         while dividers.count < lines.count {
             let divider = DividerView()
             divider.onDrag = { [weak self, unowned divider] point in self?.drag(divider, to: point) }
+            divider.onRelease = { [weak self] in self?.isDraggingDivider = false }
             addSubview(divider)
             dividers.append(divider)
         }
@@ -171,6 +180,7 @@ final class PaneContainerView: NSView {
         resize(divider.path) { rect, axis, _ in
             axis == .horizontal ? point.x - rect.minX - gap / 2 : point.y - rect.minY - gap / 2
         }
+        isDraggingDivider = true
     }
 
     func resize(_ direction: Direction) {
@@ -205,6 +215,37 @@ final class PaneContainerView: NSView {
 
     func move(_ pane: NSView, _ direction: Direction, of target: NSView) {
         arrange(tree.moving(pane, direction, of: target, in: bounds, gap: gap))
+    }
+
+    // Layout changes are undoable. A split starts the history over; a closed pane leaves the older layouts.
+    private func recordHistory(from old: SplitTree<NSView>) {
+        guard !isUndoing else { return }
+        let before = old.panes, now = tree.panes
+        let gone = before.filter { pane in !now.contains { $0 === pane } }
+        if now.contains(where: { pane in !before.contains { $0 === pane } }) {
+            history = []
+        } else if !gone.isEmpty {
+            let pruned = history.compactMap { gone.reduce($0 as SplitTree<NSView>?) { $0?.removing($1) } }
+            history = pruned.reduce(into: []) { kept, snapshot in
+                if !Self.same(snapshot, kept.last ?? tree) { kept.append(snapshot) }
+            }
+        } else if !isDraggingDivider, !Self.same(old, tree) {
+            history.append(old)
+        }
+    }
+
+    private static func same(_ a: SplitTree<NSView>, _ b: SplitTree<NSView>) -> Bool {
+        let unit = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let (x, y) = (a.frames(in: unit, gap: 0), b.frames(in: unit, gap: 0))
+        return x.count == y.count && zip(x, y).allSatisfy { $0.0 === $1.0 && $0.1 == $1.1 }
+    }
+
+    func undoLayout() {
+        guard let previous = history.last else { return }
+        history.removeLast()
+        isUndoing = true
+        arrange(previous)
+        isUndoing = false
     }
 
     func evenOut() {
@@ -450,6 +491,7 @@ final class PaneContainerView: NSView {
         } else {
             tree = tree.adding(pane, direction)
         }
+        history = []
         addSubview(pane, positioned: .below, relativeTo: dividers.first)
         needsLayout = true
         layoutSubtreeIfNeeded()
@@ -543,12 +585,15 @@ private final class DividerView: NSView {
     var path: SplitTree<NSView>.Path = []
     var axis = Axis.horizontal
     var onDrag: (CGPoint) -> Void = { _ in }
+    var onRelease: () -> Void = {}
 
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: axis == .horizontal ? .resizeLeftRight : .resizeUpDown)
     }
 
     override func mouseDown(with event: NSEvent) {}
+
+    override func mouseUp(with event: NSEvent) { onRelease() }
 
     override func mouseDragged(with event: NSEvent) {
         onDrag(superview?.convert(event.locationInWindow, from: nil) ?? .zero)
