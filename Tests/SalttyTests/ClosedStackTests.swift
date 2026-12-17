@@ -4,7 +4,7 @@ import Testing
 @Test func reopensMostRecentFirst() {
     var stack = ClosedStack()
     let a = Closed.pane(.pane(cwd: "/a", command: nil))
-    let b = Closed.tab(TabSpec(name: "b", layout: .pane(cwd: "/b", command: nil)))
+    let b = Closed.tab(TabSpec(name: "b", layout: .pane(cwd: "/b", command: nil)), pinnedFile: nil)
     stack.push(a)
     stack.push(b)
     #expect(stack.pop() == b)

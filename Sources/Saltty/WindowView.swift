@@ -101,8 +101,10 @@ final class WindowView: NSView {
         NSObject.cancelPreviousPerformRequests(withTarget: self)
         endWorktrees()
         Self.clearHover()
+        for tab in tabs.reversed() { Self.closed.push(.tab(tab.spec, pinnedFile: tab.pinnedFile)) }
         for tab in tabs {
             tab.onChange = {}
+            tab.onClosed = { _ in }
             tab.panes.forEach { $0.close() }
             tab.removeFromSuperview()
         }
@@ -181,7 +183,10 @@ final class WindowView: NSView {
 
     private func reopenClosed() {
         switch Self.closed.pop() {
-        case .tab(let spec): addTab(spec: spec, nextToCurrent: true)
+        case .tab(let spec, let pinnedFile):
+            let tab = PaneContainerView(app: app, spec: spec)
+            tab.pinnedFile = pinnedFile
+            insert(tab, at: insertionIndex(current + 1, pinned: pinnedFile != nil, among: tabs.map { $0.pinnedFile != nil }))
         case .pane(let leaf): panes.reopen(leaf)
         case nil: break
         }

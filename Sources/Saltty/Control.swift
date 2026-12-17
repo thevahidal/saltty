@@ -127,7 +127,7 @@ extension WindowView {
             pane.title = args["title"]
             return .success
         case "close":
-            tab.close(pane, confirm: false)
+            tab.close(pane, confirm: false, record: false)
             return .success
         case "panes":
             return Response(ok: true, tab: tab.id, text: tab.describe(caller: caller(args)))

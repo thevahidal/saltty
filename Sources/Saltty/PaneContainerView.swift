@@ -242,15 +242,23 @@ final class PaneContainerView: NSView {
             history = []
             future = []
         } else if !gone.isEmpty {
-            let pruned = history.compactMap { gone.reduce($0 as SplitTree<NSView>?) { $0?.removing($1) } }
-            history = pruned.reduce(into: []) { kept, snapshot in
-                if !Self.same(snapshot, kept.last ?? tree) { kept.append(snapshot) }
-            }
-            future = future.compactMap { gone.reduce($0 as SplitTree<NSView>?) { $0?.removing($1) } }
+            history = compacted(history.compactMap { gone.reduce($0 as SplitTree<NSView>?) { $0?.removing($1) } })
+            future = compacted(future.compactMap { gone.reduce($0 as SplitTree<NSView>?) { $0?.removing($1) } })
         } else if !isDraggingDivider, !Self.same(old, tree) {
             history.append(old)
             future = []
         }
+    }
+
+    // Drops snapshots that match their neighbour toward the current layout.
+    private func compacted(_ list: [SplitTree<NSView>]) -> [SplitTree<NSView>] {
+        var kept: [SplitTree<NSView>] = []
+        var previous = tree
+        for snapshot in list.reversed() where !Self.same(snapshot, previous) {
+            kept.append(snapshot)
+            previous = snapshot
+        }
+        return kept.reversed()
     }
 
     private static func same(_ a: SplitTree<NSView>, _ b: SplitTree<NSView>) -> Bool {
@@ -579,7 +587,8 @@ final class PaneContainerView: NSView {
         closingSpec = nil
     }
 
-    func close(_ pane: NSView, confirm: Bool) {
+    // `record` is false for closes that aren't the user's, so Reopen skips them.
+    func close(_ pane: NSView, confirm: Bool, record: Bool = true) {
         guard tree.panes.contains(where: { $0 === pane }) else { return }
         if confirm {
             let alert = NSAlert()
@@ -600,12 +609,12 @@ final class PaneContainerView: NSView {
         if lastTerminal === pane { lastTerminal = nil }
         // The last terminal takes the tab with it, browser panes and all.
         guard let rest = tree.removing(pane), rest.panes.contains(where: { $0 is TerminalView }) else {
-            if !reported { onClosed(.tab(closed)) }
+            if record, !reported { onClosed(.tab(closed, pinnedFile: pinnedFile)) }
             reported = true
             onEmpty()
             return
         }
-        if closingSpec == nil { onClosed(.pane(leaf)) }
+        if record, closingSpec == nil { onClosed(.pane(leaf)) }
         tree = rest
         needsLayout = true
         if wasFocused { restoreFocus() }

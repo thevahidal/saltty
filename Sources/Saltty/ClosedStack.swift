@@ -1,7 +1,7 @@
 import Foundation
 
 enum Closed: Equatable {
-    case tab(TabSpec)
+    case tab(TabSpec, pinnedFile: String?)
     case pane(LayoutSpec)
 }
 
