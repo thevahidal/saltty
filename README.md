@@ -42,6 +42,8 @@ scripts/bundle.sh --install
 
 ## Keys
 
+Also on the website: [shortcuts and tricks](https://thevahidal.github.io/saltty/shortcuts.html).
+
 Hold ⌘ and type, or tap ⌘ alone and then type.
 
 | Key | Does |

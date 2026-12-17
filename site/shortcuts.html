@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shortcuts and tricks — saltty</title>
+<meta name="description" content="Every saltty key, and the tricks worth knowing.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Pixel&text=saltty&display=swap">
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-JYQVVSH5F8"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-JYQVVSH5F8');
+</script>
+<style>
+  /* Colors from Theme.swift and Resources/theme */
+  :root {
+    --window: #0c0c0d; --term: #0f0f11; --line: #1e1e21; --raised: #1a1a1d; --border: #2a2a2f;
+    --text: #f4f4f5; --muted: #a1a1aa; --faint: #82828a; --accent: #e5b567; --done: #7fb685;
+    --prefix: #c9b6e4; --red: #e39a9a; --blue: #9db8d9;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--window); color: var(--muted); font: 16px/1.6 Inter, -apple-system, system-ui, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+  a { color: var(--accent); }
+  h1, h2, h3 { color: var(--text); line-height: 1.2; }
+  h1 { font: 400 72px/1.1 "Geist Pixel", var(--mono); }
+  h2 { font-size: 24px; margin-bottom: 20px; }
+  h3 { font-size: 16px; margin-bottom: 6px; }
+  section { padding: 48px 0; border-top: 1px solid var(--line); }
+  code, kbd, pre { font-family: var(--mono); font-size: 13px; }
+  code, kbd { background: var(--raised); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; color: var(--text); white-space: nowrap; }
+
+  header { text-align: center; padding: 64px 0 40px; }
+  header img { width: 128px; height: 128px; }
+  .tagline { font-size: 22px; color: var(--accent); margin: 8px auto 12px; }
+  header p { max-width: 560px; margin-inline: auto; }
+  .actions { display: flex; gap: 12px; justify-content: center; margin-top: 24px; flex-wrap: wrap; }
+  .button { border: 1px solid var(--border); border-radius: 8px; padding: 9px 18px; color: var(--text); text-decoration: none; }
+  .button.primary { background: var(--accent); border-color: var(--accent); color: var(--window); font-weight: 600; }
+
+  .try { text-align: center; font-size: 15px; margin-bottom: 14px; }
+  .win { background: var(--term); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; font: 12px/1.7 var(--mono); outline: none; user-select: none; }
+  .win:focus { border-color: var(--accent); }
+  .win button, #reset { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  #reset { display: block; margin: 8px 0 56px auto; font-size: 13px; color: var(--faint); text-decoration: underline; }
+  .bar { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; background: var(--window); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+  .light { width: 10px; height: 10px; border-radius: 50%; background: var(--border); flex: none; }
+  .win .tab { padding: 2px 10px; border-radius: 6px; }
+  .win .tab.on { background: var(--raised); color: var(--text); }
+  .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .dot.running { background: var(--prefix); } .dot.waiting { background: var(--accent); } .dot.done { background: var(--done); }
+  .right { margin-left: auto; color: var(--faint); }
+  .body { position: relative; display: flex; height: 440px; }
+  .slot { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
+  .split { display: flex; flex: 1; gap: 1px; background: var(--line); min-width: 0; min-height: 0; }
+  .split.column { flex-direction: column; }
+  .pane { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--term); border-top: 1px solid transparent; }
+  .pane.on { border-top-color: var(--accent); }
+  .faded .pane { opacity: 0.35; }
+  .head { flex: none; height: 24px; line-height: 24px; padding: 0 10px; color: var(--faint); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+  .win pre { font-size: 12px; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .y { color: var(--accent); } .g { color: var(--done); } .p { color: var(--prefix); } .w { color: var(--text); }
+  .sel { background: #26262b; color: var(--text); }
+  .cursor { background: var(--muted); color: var(--window); }
+  .target { color: var(--text); text-decoration: underline; }
+  .win button.label { background: var(--accent); color: var(--window); font-weight: 700; padding: 0; line-height: inherit; }
+  .page { padding: 18px; font-family: Inter, system-ui, sans-serif; }
+  .page div { height: 8px; border-radius: 4px; background: var(--raised); margin-top: 10px; }
+  .page .cta { width: 120px; height: auto; background: var(--accent); color: var(--window); text-align: center; margin-top: 18px; padding: 2px; }
+  .whichkey { position: absolute; inset: auto 12px 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 20px; padding: 14px 18px; background: #151517; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 24px 32px #0009; }
+  .whichkey span { color: var(--text); }
+  .win .whichkey button { font-weight: 700; padding: 0 3px; }
+  .status { height: 28px; border-top: 1px solid var(--line); border-bottom: 0; font-size: 11px; }
+  .status .info { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .win .status button { border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; margin-left: 3px; }
+  .badge { background: var(--raised); color: var(--text); font-weight: 700; padding: 0 6px; border-radius: 4px; }
+  .badge.hot { background: var(--accent); color: var(--window); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .card { border: 1px solid var(--line); background: var(--term); border-radius: 10px; padding: 18px; font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:first-child { width: 40%; padding-right: 12px; }
+  pre.build { background: var(--term); border: 1px solid var(--line); border-radius: 10px; padding: 18px; color: var(--text); overflow-x: auto; margin: 16px 0; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 48px; text-align: center; font-size: 14px; color: var(--faint); }
+
+  @media (max-width: 640px) {
+    .status .info { display: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header style="padding-bottom: 24px">
+    <a href="./"><img src="icon.svg" alt="saltty" style="width: 64px; height: 64px"></a>
+    <h1 style="font-size: 48px">Shortcuts and tricks</h1>
+    <p><a href="./">Back to saltty</a> · <a href="https://github.com/thevahidal/saltty#keys">README</a></p>
+  </header>
+
+  <section>
+    <h2>Panes and tabs</h2>
+    <p style="margin-bottom: 12px">Hold <kbd>⌘</kbd> and type, or tap it and type. Tap and wait to see the keys.</p>
+    <table>
+      <tr><td><kbd>h j k l</kbd></td><td>move between panes</td></tr>
+      <tr><td><kbd>s</kbd> then <kbd>h j k l</kbd></td><td>split that way</td></tr>
+      <tr><td><kbd>g</kbd> then <kbd>1–9</kbd></td><td>go to pane N (numbers show once <kbd>g</kbd> is pressed)</td></tr>
+      <tr><td><kbd>w</kbd></td><td>close the pane</td></tr>
+      <tr><td><kbd>t</kbd></td><td>new tab</td></tr>
+      <tr><td><kbd>n</kbd></td><td>new window</td></tr>
+      <tr><td><kbd>1–9</kbd></td><td>go to tab N</td></tr>
+      <tr><td><kbd>,</kbd> (tap only)</td><td>rename the tab</td></tr>
+      <tr><td><kbd>r</kbd> (tap only) then <kbd>h j k l</kbd></td><td>move the pane's edge, repeat until <kbd>esc</kbd></td></tr>
+      <tr><td><kbd>e</kbd> (tap only) then <kbd>e g c r m</kbd></td><td>lay out: even, grid, columns, rows, main pane large</td></tr>
+      <tr><td><kbd>m</kbd> (tap only) then <kbd>h j k l</kbd></td><td>swap the pane with its neighbor</td></tr>
+      <tr><td><kbd>m</kbd> (tap only) then <kbd>1–9</kbd> or <kbd>n</kbd></td><td>send the pane to window N, or a new one</td></tr>
+      <tr><td><kbd>m</kbd> (tap only) then <kbd>⇧h ⇧l</kbd></td><td>move the tab left or right</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Finding things</h2>
+    <table>
+      <tr><td><kbd>[</kbd></td><td>copy mode</td></tr>
+      <tr><td><kbd>f</kbd> (tap only)</td><td>hints: label URLs, paths, <code>file:line</code> and git hashes</td></tr>
+      <tr><td><kbd>o</kbd> (tap only)</td><td>jump back to where you were</td></tr>
+      <tr><td><kbd>a</kbd> (tap only)</td><td>jump to the next agent waiting for you</td></tr>
+      <tr><td><kbd>d</kbd> (tap only)</td><td>worktrees: <kbd>j k</kbd> move, <kbd>⏎</kbd> open, <kbd>x</kbd> remove</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Copy mode</h2>
+    <p style="margin-bottom: 12px">Plain keys, no <kbd>⌘</kbd>, until you leave.</p>
+    <table>
+      <tr><td><kbd>h j k l</kbd>, <kbd>w b e</kbd>, <kbd>0 ^ $</kbd></td><td>move</td></tr>
+      <tr><td><kbd>gg</kbd> / <kbd>G</kbd></td><td>top / bottom of the scrollback</td></tr>
+      <tr><td><kbd>u</kbd> / <kbd>d</kbd></td><td>half a page up / down</td></tr>
+      <tr><td><kbd>v</kbd> / <kbd>V</kbd></td><td>select characters / lines</td></tr>
+      <tr><td><kbd>y</kbd></td><td>copy the selection and leave</td></tr>
+      <tr><td><kbd>/</kbd> then <kbd>enter</kbd></td><td>search (case-sensitive only with a capital letter)</td></tr>
+      <tr><td><kbd>n</kbd> / <kbd>N</kbd></td><td>next / previous match</td></tr>
+      <tr><td><kbd>esc</kbd></td><td>drop the selection, or leave</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Hints</h2>
+    <p style="margin-bottom: 12px">Tap <kbd>⌘</kbd>, <kbd>f</kbd>, then:</p>
+    <table>
+      <tr><td>a label</td><td>open it: pages, images, PDFs and Markdown in the browser pane, code in <code>$EDITOR</code>, folders in Finder; a git hash is copied</td></tr>
+      <tr><td><kbd>⇧</kbd> + label</td><td>copy it</td></tr>
+      <tr><td><kbd>esc</kbd></td><td>cancel</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Browser pane</h2>
+    <p style="margin-bottom: 12px">In a focused browser pane, <kbd>⌘</kbd> <kbd>h</kbd> and <kbd>l</kbd> walk its tabs first. <kbd>⌘</kbd> <kbd>r</kbd> reloads, <kbd>[</kbd> <kbd>]</kbd> go back and forward.</p>
+    <table>
+      <tr><td><kbd>b</kbd> then a key</td><td>drive the tab's browser pane from any pane: <kbd>r</kbd> reload, <kbd>h l</kbd> back and forward, <kbd>j k</kbd> tabs, <kbd>t</kbd> new tab, <kbd>w</kbd> close tab, <kbd>o</kbd> type an address</td></tr>
+      <tr><td><kbd>b</kbd> <kbd>p</kbd> then a key</td><td>paint tools: <kbd>s</kbd> pick, <kbd>d</kbd> draw, <kbd>b</kbd> box, <kbd>t</kbd> text, <kbd>a</kbd> crop, <kbd>c</kbd> color, <kbd>w</kbd> width, <kbd>u r</kbd> undo and redo, <kbd>x</kbd> clear, <kbd>⏎</kbd> add to chat, <kbd>h</kbd> hide</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Tricks</h2>
+    <div class="grid">
+      <div class="card"><h3>Drag things</h3>Drag a pane by its header: drop on the middle of another to swap, near an edge to put it on that side, on a tab to join it, on <code>+</code> for a new tab, outside every window for a new window. Its shell keeps running. <kbd>esc</kbd> cancels.</div>
+      <div class="card"><h3>Tabs follow the pointer</h3>Drag a tab off the bar to move it to another window or give it its own. <kbd>esc</kbd> puts it back.</div>
+      <div class="card"><h3>Neovim</h3><code>saltty nav on</code> makes <kbd>⌘</kbd> <kbd>h j k l</kbd> reach Neovim first, then carry on to the next pane at the edge. The repo is its own plugin.</div>
+      <div class="card"><h3>Agents</h3>Run <code>saltty setup</code> once. Agents get a skill, a dot on the tab shows who's working, done or waiting, and Claude Code teammates open as panes.</div>
+      <div class="card"><h3><code>open</code> shows it beside you</h3><code>open &lt;url&gt;</code> in a saltty shell opens the browser pane. <code>open -a Safari …</code> goes to macOS.</div>
+      <div class="card"><h3>Mark up a page</h3>In the browser pane, pick an element, draw or box the page, then <strong>Add to chat</strong>: a PNG and the element's details land in your agent's terminal.</div>
+      <div class="card"><h3>Tables</h3>CSV and TSV files open as a table: click a header to sort, type to filter, click a cell to edit, <kbd>⌘</kbd><kbd>⏎</kbd> saves.</div>
+      <div class="card"><h3>Two accounts</h3><code>profile = work ~/.claude-work</code> in the config keeps each profile's browser logins apart.</div>
+    </div>
+  </section>
+
+  <footer><a href="https://github.com/thevahidal/saltty">github.com/thevahidal/saltty</a></footer>
+</main>
+</body>
+</html>
