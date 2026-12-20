@@ -17,7 +17,12 @@ struct Mark {
 final class MarkupView: NSView, NSTextFieldDelegate {
     static let colors: [NSColor] = [NSColor(hex: 0xF26B4F), Theme.accent, Theme.selected, Theme.done, Theme.text]
     static let widths: [CGFloat] = [2, 4, 7]
-    var tool: MarkupTool? { didSet { commitText() } }
+    var tool: MarkupTool? {
+        didSet {
+            commitText()
+            window?.invalidateCursorRects(for: self)
+        }
+    }
     var color = MarkupView.colors[0]
     var width = MarkupView.widths[0]
     private(set) var marks: [Mark] = [] { didSet { needsDisplay = true; onChange() } }
@@ -45,6 +50,11 @@ final class MarkupView: NSView, NSTextFieldDelegate {
     required init?(coder: NSCoder) { fatalError("not supported") }
 
     override func scrollWheel(with event: NSEvent) { page?.scrollWheel(with: event) }
+
+    override func resetCursorRects() {
+        guard isDrawing else { return }
+        addCursorRect(bounds, cursor: tool == .text ? .iBeam : .crosshair)
+    }
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
