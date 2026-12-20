@@ -253,9 +253,9 @@ final class BrowserTabStrip: NSView {
         add.frame = NSRect(x: x + 2, y: 3, width: 22, height: bounds.height - 6)
     }
 
-    // Double-click on the empty part opens a tab.
+    // Double-click on the empty part opens a tab; a drag there moves the pane, like any header.
     override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 { onNew() }
+        if event.clickCount == 2 { onNew() } else { super.mouseDown(with: event) }
     }
 
     fileprivate func target(for item: BrowserTabItem) -> Int {
