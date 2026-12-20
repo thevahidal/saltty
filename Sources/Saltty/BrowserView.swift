@@ -3,7 +3,7 @@ import WebKit
 
 // One tab of a BrowserPane. The pane's header has the tabs, address bar and navigation.
 // Agents drive it with `saltty browser …` (see `perform`).
-final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
+final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var tabs: BrowserPane? { superview as? BrowserPane }
     private var paneID: Int { tabs?.id ?? 0 }
     let webView: FocusWebView
@@ -41,6 +41,8 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
             config.userContentController.addUserScript(
                 WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
+        // Without a Safari version token, Google sites call this an unsupported browser.
+        config.applicationNameForUserAgent = "Version/18.0 Safari/605.1.15"
         webView = FocusWebView(frame: .zero, configuration: config)
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         config.userContentController.add(ConsoleHandler(self), name: "saltty")
@@ -172,6 +174,30 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
         preview = nil
         failedURL = nil
         decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
+        let disposition = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")
+        let attachment = disposition?.lowercased().hasPrefix("attachment") == true
+        decisionHandler(attachment || !response.canShowMIMEType ? .download : .allow)
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+
+    // Saved to ~/Downloads, with " 2", " 3" … before the extension if the name is taken.
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping @MainActor (URL?) -> Void) {
+        let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let name = URL(filePath: suggestedFilename)
+        var target = folder.appending(path: suggestedFilename)
+        var n = 2
+        while FileManager.default.fileExists(atPath: target.path) {
+            let stem = name.deletingPathExtension().lastPathComponent
+            target = folder.appending(path: "\(stem) \(n)").appendingPathExtension(name.pathExtension)
+            n += 1
+        }
+        completionHandler(target)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
