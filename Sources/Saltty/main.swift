@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import GhosttyKit
 
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -52,6 +53,8 @@ let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.regular)
+// Child processes (Claude Code voice) inherit this app's mic permission.
+if bundled { AVCaptureDevice.requestAccess(for: .audio) { _ in } }
 if !bundled { app.applicationIconImage = NSImage(contentsOf: repo.appending(path: "assets/icon.png")) }
 
 GhosttyApp.shared = GhosttyApp(theme: theme.path)

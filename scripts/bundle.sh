@@ -36,6 +36,7 @@ cat >"$app/Contents/Info.plist" <<EOF
   <key>CFBundleVersion</key><string>$(git rev-list --count HEAD)</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Programs running in the terminal, such as Claude Code voice mode, use the microphone.</string>
   <!-- The browser pane loads plain http, such as *.localhost dev servers. -->
   <key>NSAppTransportSecurity</key>
   <dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
