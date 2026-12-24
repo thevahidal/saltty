@@ -44,6 +44,9 @@ final class PaneContainerView: NSView {
     private var reported = false
     // A pane is being dragged by its header.
     var onPaneDrag: (PaneHeaderView, PaneDrag) -> Void = { _, _ in }
+    var dragSource: NSView? {
+        didSet { if dragSource !== oldValue { needsLayout = true } }
+    }
     var showNumbers = false {
         didSet { if showNumbers != oldValue { needsLayout = true } }
     }
@@ -338,10 +341,34 @@ final class PaneContainerView: NSView {
                 ? target.zone.area(of: bounds)
                 : tree.frames(in: bounds, gap: gap).first { $0.0 === target.pane }.map { target.zone.area(of: $0.1) }
         }
-        dropHighlight.isHidden = frame == nil
-        guard let frame else { return }
-        dropHighlight.frame = frame
-        addSubview(dropHighlight)
+        guard let frame else { return dropHighlight.removeFromSuperview() }
+        if dropHighlight.superview == nil {
+            dropHighlight.frame = frame
+            addSubview(dropHighlight)
+        } else if frame != highlighted {
+            dropHighlight.animator().frame = frame
+        }
+        highlighted = frame
+    }
+
+    var paneLayers: [(view: NSView, frame: CGRect)] {
+        (tree.panes + headers).compactMap { view in view.layer.map { (view, $0.frame) } }
+    }
+
+    // Only the layers move: animating the frames would resize each terminal every step.
+    func settle(from old: [(view: NSView, frame: CGRect)]) {
+        layoutSubtreeIfNeeded()
+        for (view, from) in old where view.superview === self {
+            guard let layer = view.layer, layer.frame != from, !layer.frame.isEmpty else { continue }
+            let to = layer.frame, anchor = layer.position
+            let (x, y) = (from.width / to.width, from.height / to.height)
+            let shift = CATransform3DMakeTranslation(from.minX - anchor.x - x * (to.minX - anchor.x), from.minY - anchor.y - y * (to.minY - anchor.y), 0)
+            let animation = CABasicAnimation(keyPath: "transform")
+            animation.fromValue = NSValue(caTransform3D: CATransform3DScale(shift, x, y, 1))
+            animation.duration = 0.15
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(animation, forKey: "settle")
+        }
     }
 
     func drop(_ pane: NSView, on target: DropTarget) {
@@ -382,6 +409,7 @@ final class PaneContainerView: NSView {
         insert(pane, beside: target, direction, focus: false, even: true)
     }
 
+    private var highlighted = CGRect.zero
     private lazy var dropHighlight: NSView = {
         let view = PassThroughView()
         view.wantsLayer = true
@@ -407,7 +435,7 @@ final class PaneContainerView: NSView {
         if let terminal = focused as? TerminalView { lastTerminal = terminal }
         let alpha: CGFloat = faded ? 0.35 : 1
         for (i, pane) in tree.panes.enumerated() {
-            pane.alphaValue = alpha
+            pane.alphaValue = pane === dragSource ? 0.35 : alpha
             let header = headerView(for: pane)
             header.alphaValue = alpha
             header.update(index: i + 1, focused: pane === focused)
@@ -489,20 +517,6 @@ final class PaneContainerView: NSView {
         browser.page.owner = owner
         insert(browser, beside: target, split ?? .right, focus: false, even: true)
         return browser
-    }
-
-    // A browser tab let go off its strip: onto another browser pane of the same profile, else a pane of its own beside.
-    func dropTab(_ index: Int, of source: BrowserPane, atWindowPoint point: NSPoint) {
-        guard source.pages.count > 1, let page = source.detach(index) else { return }
-        let onto = tree.panes.lazy.compactMap { $0 as? BrowserPane }.first {
-            $0 !== source && $0.profile == source.profile && $0.convert($0.bounds, to: nil).contains(point)
-        }
-        if let onto {
-            onto.attach(page)
-            focus(onto)
-        } else {
-            insert(BrowserPane(page: page, profile: source.profile), beside: source, .right, focus: true, even: true)
-        }
     }
 
     static func id(of pane: NSView) -> Int? {

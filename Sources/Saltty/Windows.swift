@@ -2,6 +2,14 @@ import AppKit
 import GhosttyKit
 
 // Every window is a WindowView; they share one session file and one control socket.
+final class SalttyWindow: NSWindow {
+    // Refused here: a view that says no in becomeFirstResponder has already cost the last one its focus.
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        if (responder as? FocusWebView)?.mayTakeFocus == false { return false }
+        return super.makeFirstResponder(responder)
+    }
+}
+
 extension WindowView: NSWindowDelegate {
     private static var windows: [NSWindow] = []
     private static var saving = true
@@ -12,7 +20,7 @@ extension WindowView: NSWindowDelegate {
 
     // The window has no tabs yet; add some, then `present`.
     static func open(app: ghostty_app_t, frame: String? = nil, beside other: NSWindow? = nil) -> WindowView {
-        let window = NSWindow(
+        let window = SalttyWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
             styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,

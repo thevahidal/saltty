@@ -66,13 +66,14 @@ final class BrowserPane: NSView {
     // The tab for a window a page opened.
     func adopt(_ configuration: WKWebViewConfiguration) -> BrowserView { add(BrowserView(url: nil, profile: profile, configuration: configuration)) }
 
-    private func add(_ page: BrowserView) -> BrowserView {
+    private func add(_ page: BrowserView, at index: Int? = nil) -> BrowserView {
+        let index = min(index ?? pages.count, pages.count)
         page.frame = bounds
         page.autoresizingMask = [.width, .height]
         addSubview(page)
         page.showTools(showsTools)
-        pages.append(page)
-        select(pages.count - 1)
+        pages.insert(page, at: index)
+        select(index)
         return page
     }
 
@@ -113,7 +114,7 @@ final class BrowserPane: NSView {
         return taken
     }
 
-    func attach(_ page: BrowserView) { _ = add(page) }
+    func attach(_ page: BrowserView, at index: Int? = nil) { _ = add(page, at: index) }
 
     // ⌘h and ⌘l walk the tabs; false at either end, so the move goes on to the next pane.
     func step(_ direction: Direction) -> Bool {
@@ -198,13 +199,22 @@ final class BrowserTabStrip: NSView {
     var onClose: (Int) -> Void = { _ in }
     var onNew: () -> Void = {}
     var onMove: (Int, Int) -> Void = { _, _ in }
-    // Where in the window a tab was let go off the strip.
-    var onDrop: (Int, NSPoint) -> Void = { _, _ in }
-    private var titles: [String] = []
-    private var current = 0
+    // A tab dragged off the strip; `.cancelled` also when it comes back.
+    var onTear: (BrowserView, PaneDrag) -> Void = { _, _ in }
     private var tabs: [BrowserTabItem] = []
     private var tabWidth: CGFloat = 0
     private let add = BrowserTabStrip.button("plus")
+    private struct Press {
+        let tab: BrowserTabItem
+        // Where on the tab the pointer holds it.
+        let grab: CGFloat
+        var moved = false
+        var torn = false
+    }
+    private var press: Press?
+    // Room held open for a tab from elsewhere.
+    private var gap: Int?
+    private var gliding = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -226,31 +236,68 @@ final class BrowserTabStrip: NSView {
         return button
     }
 
-    // Rebuilds only on a change, so a click isn't lost to a page's progress updates.
-    func show(_ titles: [String], current: Int) {
-        guard titles != self.titles || current != self.current else { return }
-        self.titles = titles
-        self.current = current
-        tabs.forEach { $0.removeFromSuperview() }
-        tabs = titles.enumerated().map { index, text in
-            let item = BrowserTabItem(index: index, title: text, selected: index == current, strip: self)
-            addSubview(item)
-            return item
-        }
+    // Each tab keeps its view, so a title change doesn't end a drag.
+    func show(_ items: [(page: BrowserView, title: String)], current: Int) {
+        let old = tabs
+        tabs = items.map { item in old.first { $0.page === item.page } ?? makeTab(item.page) }
+        for tab in old where !tabs.contains(tab) { tab.removeFromSuperview() }
+        for (i, tab) in tabs.enumerated() { tab.set(title: items[i].title, selected: i == current) }
+        if let press, !tabs.contains(press.tab) { cancelDrag() }
         needsLayout = true
+    }
+
+    private func makeTab(_ page: BrowserView) -> BrowserTabItem {
+        let tab = BrowserTabItem(page: page, strip: self)
+        addSubview(tab)
+        return tab
     }
 
     override func layout() {
         super.layout()
-        tabWidth = min(170, max(0, bounds.width - 40) / CGFloat(max(tabs.count, 1)))
-        var x: CGFloat = 8
-        for (index, tab) in tabs.enumerated() {
+        let held = press.flatMap { $0.moved ? $0.tab : nil }
+        let others = tabs.filter { $0 !== held }
+        let inside = held != nil && press?.torn == false
+        let slots = others.count + (inside || gap != nil ? 1 : 0)
+        tabWidth = min(170, max(0, bounds.width - 40) / CGFloat(max(slots, 1)))
+        let size = NSSize(width: max(0, tabWidth - 2), height: bounds.height - 6)
+        held?.setFrameSize(size)
+        let hole = inside ? held.map { slot(at: $0.frame.midX, of: others.count) } : gap
+        for (i, tab) in others.enumerated() {
+            let slot = i + (hole.map { i >= $0 } == true ? 1 : 0)
             // Crowded tabs keep ✕ on the current one only.
-            tab.showsClose = tabWidth >= 60 || index == current
-            tab.frame = NSRect(x: x, y: 3, width: max(0, tabWidth - 2), height: bounds.height - 6)
-            x += tabWidth
+            tab.showsClose = tabWidth >= 60 || tab.selected
+            place(tab, NSRect(origin: NSPoint(x: 8 + CGFloat(slot) * tabWidth, y: 3), size: size))
         }
-        add.frame = NSRect(x: x + 2, y: 3, width: 22, height: bounds.height - 6)
+        place(add, NSRect(x: 8 + CGFloat(slots) * tabWidth + 2, y: 3, width: 22, height: bounds.height - 6))
+    }
+
+    private func place(_ view: NSView, _ frame: NSRect) {
+        if gliding, !view.frame.isEmpty { view.animator().frame = frame } else { view.frame = frame }
+    }
+
+    private func slot(at x: CGFloat, of count: Int) -> Int {
+        guard tabWidth > 0 else { return 0 }
+        return min(max(Int((x - 8) / tabWidth), 0), count)
+    }
+
+    private func glide() {
+        gliding = true
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        gliding = false
+    }
+
+    // Where a tab let go at this window point would go, or nil off the strip.
+    func index(at point: NSPoint) -> Int? {
+        guard window != nil, !isHiddenOrHasHiddenAncestor else { return nil }
+        let local = convert(point, from: nil)
+        return bounds.contains(local) ? slot(at: local.x, of: tabs.count) : nil
+    }
+
+    func openGap(at index: Int?) {
+        guard index != gap else { return }
+        gap = index
+        glide()
     }
 
     // Double-click on the empty part opens a tab; a drag there moves the pane, like any header.
@@ -258,33 +305,71 @@ final class BrowserTabStrip: NSView {
         if event.clickCount == 2 { onNew() } else { super.mouseDown(with: event) }
     }
 
-    fileprivate func target(for item: BrowserTabItem) -> Int {
-        guard tabWidth > 0 else { return item.index }
-        return min(max(Int((item.frame.midX - 8) / tabWidth), 0), tabs.count - 1)
+    fileprivate func pressed(_ tab: BrowserTabItem, with event: NSEvent) {
+        cancelDrag()
+        press = Press(tab: tab, grab: tab.convert(event.locationInWindow, from: nil).x)
     }
 
-    // After the mouse event ends: moving or dropping rebuilds the strip, this tab included.
-    fileprivate func released(_ item: BrowserTabItem, offStrip: Bool, at point: NSPoint) {
-        let (index, to) = (item.index, target(for: item))
-        DispatchQueue.main.async { [self] in
-            needsLayout = true
-            if offStrip { onDrop(index, point) } else if to != index { onMove(index, to) }
+    fileprivate func dragged(with event: NSEvent) {
+        guard var press, let window, let page = press.tab.page else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        // A click that wobbles isn't a drag.
+        guard press.moved || abs(point.x - press.grab - press.tab.frame.minX) > 4 || !bounds.contains(point) else { return }
+        if !press.moved { addSubview(press.tab, positioned: .above, relativeTo: nil) }
+        let wasTorn = press.torn
+        press.moved = true
+        press.torn = !bounds.insetBy(dx: -12, dy: -12).contains(point)
+        self.press = press
+        press.tab.alphaValue = press.torn ? 0 : 1
+        press.tab.frame.origin.x = min(max(point.x - press.grab, 0), max(0, bounds.width - press.tab.frame.width))
+        glide()
+        if press.torn {
+            onTear(page, .moved(window.convertPoint(toScreen: event.locationInWindow)))
+        } else if wasTorn {
+            onTear(page, .cancelled)
         }
     }
 
-    fileprivate func clicked(_ index: Int) { onSelect(index) }
-    fileprivate func closed(_ index: Int) { DispatchQueue.main.async { [self] in onClose(index) } }
+    fileprivate func released(with event: NSEvent) {
+        guard let press, let window, let index = tabs.firstIndex(of: press.tab) else { return }
+        self.press = nil
+        press.tab.alphaValue = 1
+        guard press.moved else { return onSelect(index) }
+        if press.torn, let page = press.tab.page {
+            onTear(page, .dropped(window.convertPoint(toScreen: event.locationInWindow)))
+        } else {
+            onMove(index, slot(at: press.tab.frame.midX, of: tabs.count - 1))
+        }
+        glide()
+    }
+
+    // False when there is no drag to cancel.
+    @discardableResult
+    func cancelDrag() -> Bool {
+        guard let press else { return false }
+        self.press = nil
+        press.tab.alphaValue = 1
+        guard press.moved else { return false }
+        if press.torn, let page = press.tab.page { onTear(page, .cancelled) }
+        glide()
+        return true
+    }
+
+    fileprivate func closed(_ tab: BrowserTabItem) {
+        DispatchQueue.main.async { [self] in
+            if let index = tabs.firstIndex(of: tab) { onClose(index) }
+        }
+    }
+
     @objc private func newTab() { onNew() }
 }
 
 private final class BrowserTabItem: NSView {
-    let index: Int
-    private let title: String
-    private let selected: Bool
+    private(set) weak var page: BrowserView?
+    private var title = ""
+    private(set) var selected = false
     private weak var strip: BrowserTabStrip?
     private let close = BrowserTabStrip.button("xmark")
-    private var grab: CGFloat?
-    private var moved = false
 
     var showsClose = true {
         didSet {
@@ -293,10 +378,9 @@ private final class BrowserTabItem: NSView {
         }
     }
 
-    init(index: Int, title: String, selected: Bool, strip: BrowserTabStrip) {
-        (self.index, self.title, self.selected, self.strip) = (index, title, selected, strip)
+    init(page: BrowserView, strip: BrowserTabStrip) {
+        (self.page, self.strip) = (page, strip)
         super.init(frame: .zero)
-        toolTip = title
         close.symbolConfiguration = .init(pointSize: 8, weight: .medium)
         close.target = self
         close.action = #selector(closeTab)
@@ -304,6 +388,13 @@ private final class BrowserTabItem: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
+
+    func set(title: String, selected: Bool) {
+        guard title != self.title || selected != self.selected else { return }
+        (self.title, self.selected) = (title, selected)
+        toolTip = title
+        needsDisplay = true
+    }
 
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -329,30 +420,10 @@ private final class BrowserTabItem: NSView {
         text.draw(in: NSRect(x: 8, y: (bounds.height - text.size().height) / 2, width: max(0, width), height: text.size().height))
     }
 
-    override func mouseDown(with event: NSEvent) {
-        grab = convert(event.locationInWindow, from: nil).x
-        moved = false
-    }
+    override func mouseDown(with event: NSEvent) { strip?.pressed(self, with: event) }
+    override func mouseDragged(with event: NSEvent) { strip?.dragged(with: event) }
+    override func mouseUp(with event: NSEvent) { strip?.released(with: event) }
 
-    override func mouseDragged(with event: NSEvent) {
-        guard let strip, let grab else { return }
-        let point = strip.convert(event.locationInWindow, from: nil)
-        if abs(point.x - grab - frame.minX) > 4 { moved = true }
-        guard moved else { return }
-        // Above the others while it follows the pointer.
-        strip.addSubview(self, positioned: .above, relativeTo: nil)
-        frame.origin.x = min(max(point.x - grab, 0), max(0, strip.bounds.width - frame.width))
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        defer { grab = nil }
-        guard let strip else { return }
-        guard moved else { return strip.clicked(index) }
-        let point = strip.convert(event.locationInWindow, from: nil)
-        let off = point.y < -12 || point.y > strip.bounds.height + 12 || point.x < -12 || point.x > strip.bounds.width + 12
-        strip.released(self, offStrip: off, at: event.locationInWindow)
-    }
-
-    override func otherMouseUp(with event: NSEvent) { strip?.closed(index) }
-    @objc private func closeTab() { strip?.closed(index) }
+    override func otherMouseUp(with event: NSEvent) { strip?.closed(self) }
+    @objc private func closeTab() { strip?.closed(self) }
 }

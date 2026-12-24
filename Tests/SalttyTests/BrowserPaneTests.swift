@@ -230,9 +230,9 @@ private final class FocusSink: NSView {
 }
 
 @Test @MainActor func fillingAFieldLeavesFocusWhereItWas() async throws {
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    let window = SalttyWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
     let field = FocusSink(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
-    let pane = BrowserPane(url: try page("form", "<input id=a>"))
+    let pane = BrowserPane(url: try page("form", "<input id=a autofocus>"))
     pane.frame = NSRect(x: 0, y: 40, width: 900, height: 500)
     window.contentView?.addSubview(field)
     window.contentView?.addSubview(pane)
@@ -242,7 +242,9 @@ private final class FocusSink: NSView {
     let response = await run(pane, ["action": "fill", "target": "#a", "text": "hi"])
     try await Task.sleep(for: .milliseconds(500))
     #expect(response.ok)
-    #expect(window.firstResponder !== pane.page.webView)
+    #expect(window.firstResponder === field)
+    #expect(await run(pane, ["action": "click", "target": "#a"]).ok)
+    #expect(window.firstResponder === field)
     pane.page.webView.takeFocus()
     #expect(window.firstResponder === pane.page.webView)
 }

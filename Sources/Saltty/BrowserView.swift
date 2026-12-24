@@ -553,8 +553,10 @@ final class FocusWebView: WKWebView {
         return ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5
     }
 
+    var mayTakeFocus: Bool { !isHiddenOrHasHiddenAncestor && (allowed || clicked) }
+
     override func becomeFirstResponder() -> Bool {
-        if isHiddenOrHasHiddenAncestor || !(allowed || clicked) { return false }
+        if !mayTakeFocus { return false }
         defer { superview?.superview?.superview?.needsLayout = true }
         return super.becomeFirstResponder()
     }

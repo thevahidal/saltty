@@ -10,6 +10,8 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     var onDrag: (PaneDrag) -> Void = { _ in }
     private var pressedAt: NSPoint?
     private var dragging = false
+    // The browser tab being dragged; nil drags the whole pane.
+    private(set) weak var draggedPage: BrowserView?
     private static let fullHeight: CGFloat = 24
     // A lone pane needs no header.
     static func height(paneCount: Int) -> CGFloat { paneCount > 1 ? fullHeight : 0 }
@@ -19,7 +21,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         return pane is BrowserPane && row > 0 ? row + BrowserTabStrip.height : row
     }
     let pane: NSView
-    private let strip = BrowserTabStrip(frame: .zero)
+    let strip = BrowserTabStrip(frame: .zero)
     // The tab the address bar belongs to.
     private weak var shownPage: BrowserView?
     private let number = NSTextField.mono("", color: Theme.faint)
@@ -77,9 +79,11 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         strip.onClose = { [weak self] in self?.tabs?.close($0) }
         strip.onNew = { [weak self] in self?.newTab() }
         strip.onMove = { [weak self] from, to in self?.tabs?.move(from, to: to) }
-        strip.onDrop = { [weak self] index, point in
-            guard let pane = self?.tabs else { return }
-            (pane.superview as? PaneContainerView)?.dropTab(index, of: pane, atWindowPoint: point)
+        strip.onTear = { [weak self] page, drag in
+            guard let self, let tabs else { return }
+            // A pane's only tab takes the pane with it.
+            draggedPage = tabs.pages.count > 1 ? page : nil
+            onDrag(drag)
         }
         tabs?.header = self
         let views: [NSView] = pane is BrowserPane
@@ -111,6 +115,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     override func mouseDown(with event: NSEvent) {
         // A dialog can eat the mouse up of an earlier drag.
         cancelDrag()
+        draggedPage = nil
         pressedAt = event.locationInWindow
     }
 
@@ -135,7 +140,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         pressedAt = nil
         dragging = false
         if was { onDrag(.cancelled) }
-        return was
+        return strip.cancelDrag() || was
     }
 
     // The pane, its tab or its window went away mid-drag.
@@ -158,7 +163,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
             branch.stringValue = branchName ?? ""
             branchIcon.isHidden = branchName == nil
         } else if let tabs, let browser {
-            strip.show(tabs.pages.map { $0.url?.absoluteString == "about:blank" ? "New tab" : $0.label }, current: tabs.current)
+            strip.show(tabs.pages.map { ($0, $0.url?.absoluteString == "about:blank" ? "New tab" : $0.label) }, current: tabs.current)
             back.isEnabled = browser.webView.canGoBack
             forward.isEnabled = browser.webView.canGoForward
             let loading = browser.webView.isLoading
