@@ -18,7 +18,7 @@ import Testing
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     }
     header.mouseDown(with: try mouse(.leftMouseDown, 10))
-    header.mouseDragged(with: try mouse(.leftMouseDragged, 40))
+    header.track(window.convertPoint(toScreen: NSPoint(x: 40, y: 10)), down: true)
     tab.removeFromSuperview()
     #expect(events == ["moved", "cancelled"])
 }

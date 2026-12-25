@@ -25,24 +25,25 @@ import Testing
         try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     }
+    let screen = { (x: CGFloat, y: CGFloat) in window.convertPoint(toScreen: NSPoint(x: x, y: y)) }
     first.mouseDown(with: try mouse(.leftMouseDown, 20, 112))
-    first.mouseDragged(with: try mouse(.leftMouseDragged, 370, 112))
+    strip.track(screen(370, 112), down: true)
     // A title change mid-drag keeps the dragged view.
     strip.show(pages.map { ($0, "new title") }, current: 0)
     #expect(first.superview === strip)
-    first.mouseUp(with: try mouse(.leftMouseUp, 370, 112))
+    strip.track(screen(370, 112), down: false)
     #expect(moves == [[0, 2]] && events.isEmpty)
 
     first.mouseDown(with: try mouse(.leftMouseDown, 20, 112))
-    first.mouseDragged(with: try mouse(.leftMouseDragged, 20, 20))
-    first.mouseUp(with: try mouse(.leftMouseUp, 20, 20))
+    strip.track(screen(20, 20), down: true)
+    strip.track(screen(20, 20), down: false)
     #expect(events == ["moved", "dropped"])
 
     events = []
     first.mouseDown(with: try mouse(.leftMouseDown, 20, 112))
-    first.mouseDragged(with: try mouse(.leftMouseDragged, 20, 20))
+    strip.track(screen(20, 20), down: true)
     #expect(strip.cancelDrag())
-    first.mouseUp(with: try mouse(.leftMouseUp, 20, 20))
+    strip.track(screen(20, 20), down: false)
     #expect(events == ["moved", "cancelled"])
 }
 

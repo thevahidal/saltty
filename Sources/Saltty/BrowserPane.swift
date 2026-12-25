@@ -210,8 +210,10 @@ final class BrowserTabStrip: NSView {
         let grab: CGFloat
         var moved = false
         var torn = false
+        var last: NSPoint?
     }
     private var press: Press?
+    private var tracking: Timer?
     // Room held open for a tab from elsewhere.
     private var gap: Int?
     private var gliding = false
@@ -308,35 +310,44 @@ final class BrowserTabStrip: NSView {
     fileprivate func pressed(_ tab: BrowserTabItem, with event: NSEvent) {
         cancelDrag()
         press = Press(tab: tab, grab: tab.convert(event.locationInWindow, from: nil).x)
+        tracking = pollPointer { [weak self] in self?.track($0, down: $1) }
     }
 
-    fileprivate func dragged(with event: NSEvent) {
-        guard var press, let window, let page = press.tab.page else { return }
-        let point = convert(event.locationInWindow, from: nil)
+    // Where the pointer is on screen, and whether the button is still held.
+    func track(_ point: NSPoint, down: Bool) {
+        if down { dragged(to: point) } else { released(at: point) }
+    }
+
+    private func dragged(to screen: NSPoint) {
+        guard var press, screen != press.last, let window, let page = press.tab.page else { return }
+        press.last = screen
+        self.press = press
+        let point = convert(window.convertPoint(fromScreen: screen), from: nil)
         // A click that wobbles isn't a drag.
         guard press.moved || abs(point.x - press.grab - press.tab.frame.minX) > 4 || !bounds.contains(point) else { return }
         if !press.moved { addSubview(press.tab, positioned: .above, relativeTo: nil) }
         let wasTorn = press.torn
         press.moved = true
-        press.torn = !bounds.insetBy(dx: -12, dy: -12).contains(point)
+        // Hidden once the drag has opened another tab.
+        press.torn = isHiddenOrHasHiddenAncestor || !bounds.insetBy(dx: -12, dy: -12).contains(point)
         self.press = press
         press.tab.alphaValue = press.torn ? 0 : 1
         press.tab.frame.origin.x = min(max(point.x - press.grab, 0), max(0, bounds.width - press.tab.frame.width))
         glide()
         if press.torn {
-            onTear(page, .moved(window.convertPoint(toScreen: event.locationInWindow)))
+            onTear(page, .moved(screen))
         } else if wasTorn {
             onTear(page, .cancelled)
         }
     }
 
-    fileprivate func released(with event: NSEvent) {
-        guard let press, let window, let index = tabs.firstIndex(of: press.tab) else { return }
-        self.press = nil
+    private func released(at screen: NSPoint) {
+        guard let press, let index = tabs.firstIndex(of: press.tab) else { return }
+        endPress()
         press.tab.alphaValue = 1
         guard press.moved else { return onSelect(index) }
         if press.torn, let page = press.tab.page {
-            onTear(page, .dropped(window.convertPoint(toScreen: event.locationInWindow)))
+            onTear(page, .dropped(screen))
         } else {
             onMove(index, slot(at: press.tab.frame.midX, of: tabs.count - 1))
         }
@@ -347,12 +358,17 @@ final class BrowserTabStrip: NSView {
     @discardableResult
     func cancelDrag() -> Bool {
         guard let press else { return false }
-        self.press = nil
+        endPress()
         press.tab.alphaValue = 1
         guard press.moved else { return false }
         if press.torn, let page = press.tab.page { onTear(page, .cancelled) }
         glide()
         return true
+    }
+
+    private func endPress() {
+        tracking?.invalidate()
+        (tracking, press) = (nil, nil)
     }
 
     fileprivate func closed(_ tab: BrowserTabItem) {
@@ -421,8 +437,6 @@ private final class BrowserTabItem: NSView {
     }
 
     override func mouseDown(with event: NSEvent) { strip?.pressed(self, with: event) }
-    override func mouseDragged(with event: NSEvent) { strip?.dragged(with: event) }
-    override func mouseUp(with event: NSEvent) { strip?.released(with: event) }
 
     override func otherMouseUp(with event: NSEvent) { strip?.closed(self) }
     @objc private func closeTab() { strip?.closed(self) }

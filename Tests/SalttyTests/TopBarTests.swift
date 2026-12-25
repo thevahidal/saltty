@@ -71,6 +71,22 @@ import Testing
     let (bar, window) = threeTabs()
     let second = try tab(2, of: bar)
     #expect(bar.spot(at: screen(second.frame.midX, in: window)) == .tab(1))
-    #expect(bar.spot(at: screen(550, in: window)) == .newTab)
+    #expect(bar.spot(at: screen(550, in: window)) == .newTab(3))
     #expect(bar.spot(at: screen(550, y: -50, in: window)) == nil)
+}
+
+@MainActor @Test func spotsDontMoveWithTheGapAndTheSpacesBetweenTabsMakeOne() throws {
+    let (bar, window) = threeTabs()
+    let first = try tab(1, of: bar).frame, second = try tab(2, of: bar).frame
+    #expect(bar.spot(at: screen(first.minX - 4, in: window)) == .newTab(0))
+    #expect(bar.spot(at: screen(first.maxX + 1, in: window)) == .newTab(1))
+    bar.mark(.newTab(1))
+    #expect(bar.spot(at: screen(second.midX, in: window)) == .tab(1))
+}
+
+@MainActor @Test func tabClosingUnderAMarkedGapIsSafe() {
+    let (bar, _) = threeTabs()
+    bar.mark(.newTab(3))
+    bar.show(tabs: [(1, "one", false, nil)], current: 0, branch: nil)
+    bar.layoutSubtreeIfNeeded()
 }

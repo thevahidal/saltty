@@ -7,25 +7,28 @@ final class DragPreview: NSView {
     static var windowNumber: Int { panel?.windowNumber ?? 0 }
 
     private let title: String
+    // What letting go would do.
+    private let action: String
     // Pane rectangles as fractions of the tab; empty draws just the title.
     private let panes: [CGRect]
 
-    private init(title: String, panes: [CGRect]) {
+    private init(title: String, action: String, panes: [CGRect]) {
         self.title = title
+        self.action = action
         self.panes = panes
-        super.init(frame: NSRect(origin: .zero, size: panes.isEmpty ? NSSize(width: 160, height: 28) : NSSize(width: 240, height: 168)))
+        super.init(frame: NSRect(origin: .zero, size: panes.isEmpty ? NSSize(width: 180, height: 44) : NSSize(width: 240, height: 184)))
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
     override var isFlipped: Bool { true }
 
-    static func show(_ title: String, panes: [CGRect] = [], at point: NSPoint) {
+    static func show(_ title: String, action: String, panes: [CGRect] = [], at point: NSPoint) {
         let panel = panel ?? makePanel()
         self.panel = panel
         let old = panel.contentView as? DragPreview
-        if old?.title != title || old?.panes != panes {
-            let view = DragPreview(title: title, panes: panes)
+        if old?.title != title || old?.action != action || old?.panes != panes {
+            let view = DragPreview(title: title, action: action, panes: panes)
             panel.setContentSize(view.frame.size)
             panel.contentView = view
         }
@@ -60,7 +63,10 @@ final class DragPreview: NSView {
         (title as NSString).draw(
             in: NSRect(x: 12, y: 6, width: bounds.width - 24, height: 17),
             withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: Theme.text])
-        let area = NSRect(x: 6, y: 28, width: bounds.width - 12, height: bounds.height - 34)
+        (action as NSString).draw(
+            in: NSRect(x: 12, y: 23, width: bounds.width - 24, height: 15),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: Theme.accent])
+        let area = NSRect(x: 6, y: 44, width: bounds.width - 12, height: bounds.height - 50)
         for pane in panes {
             let rect = NSRect(
                 x: area.minX + pane.minX * area.width, y: area.minY + pane.minY * area.height,
@@ -69,4 +75,13 @@ final class DragPreview: NSView {
             NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: 3, yRadius: 3).fill()
         }
     }
+}
+
+// Drags are polled: macOS drops their mouse events, as when the pressed view is hidden.
+@MainActor func pollPointer(_ track: @escaping @MainActor (NSPoint, Bool) -> Void) -> Timer {
+    let timer = Timer(timeInterval: 1 / 60, repeats: true) { _ in
+        MainActor.assumeIsolated { track(NSEvent.mouseLocation, NSEvent.pressedMouseButtons & 1 != 0) }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    return timer
 }

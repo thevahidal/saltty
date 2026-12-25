@@ -185,8 +185,12 @@ final class PaneContainerView: NSView {
         for (pane, slot) in tree.frames(in: bounds, gap: gap) {
             let header = PaneHeaderView.height(of: pane, paneCount: paneCount)
             let headerView = headerView(for: pane)
-            headerView.isHidden = header == 0
-            headerView.frame = NSRect(x: slot.minX, y: slot.minY, width: slot.width, height: header)
+            // A lone terminal has a grip to drag it by, over its top edge.
+            headerView.isGrip = header == 0 && pane is TerminalView
+            headerView.isHidden = header == 0 && !headerView.isGrip
+            headerView.frame = headerView.isGrip
+                ? NSRect(x: slot.midX - 30, y: slot.minY, width: 60, height: 14)
+                : NSRect(x: slot.minX, y: slot.minY, width: slot.width, height: header)
             pane.frame = NSRect(x: slot.minX, y: slot.minY + header, width: slot.width, height: max(0, slot.height - header))
         }
         copyMode?.frame = copyMode?.pane.frame ?? .zero
@@ -335,12 +339,42 @@ final class PaneContainerView: NSView {
         return (other, DropZone(at: local, in: frame, canSwap: tree.panes.contains { $0 === pane }))
     }
 
-    func highlight(_ target: DropTarget?) {
-        let frame = target.flatMap { target in
-            target.pane == nil
-                ? target.zone.area(of: bounds)
-                : tree.frames(in: bounds, gap: gap).first { $0.0 === target.pane }.map { target.zone.area(of: $0.1) }
+    // The tree after `moved`, from here or elsewhere, is dropped on `target`.
+    private func dropping(_ moved: SplitTree<NSView>, on target: DropTarget) -> SplitTree<NSView>? {
+        let panes = moved.panes
+        if panes.count == 1, tree.panes.contains(where: { $0 === panes[0] }) {
+            switch (target.pane, target.zone) {
+            case (let other?, .swap): return tree.swapping(panes[0], other)
+            case (let other?, .side(let direction)): return tree.moving(panes[0], direction, of: other, in: bounds, gap: gap)
+            case (nil, .side(let direction)): return tree.moving(panes[0], toEdge: direction)
+            case (nil, .swap): return nil
+            }
         }
+        guard case .side(let direction) = target.zone else { return nil }
+        return joining(moved, beside: target.pane, direction, even: true)
+    }
+
+    private func joining(_ new: SplitTree<NSView>, beside target: NSView?, _ direction: Direction, even: Bool) -> SplitTree<NSView> {
+        guard let target else { return tree.adding(new, direction) }
+        let joined = tree.splitting(target, direction, with: new)
+        // A whole tab's panes keep their own shape.
+        guard even, new.panes.count == 1 else { return joined }
+        return joined.evening(direction.axis, around: new.panes[0], in: bounds, gap: gap)
+    }
+
+    // Where what's dropped would end up.
+    func landing(of moved: SplitTree<NSView>, on target: DropTarget) -> CGRect? {
+        guard let new = dropping(moved, on: target) else { return nil }
+        let panes = moved.panes
+        let frames = new.frames(in: bounds, gap: gap).filter { frame in panes.contains { $0 === frame.0 } }.map(\.1)
+        return frames.dropFirst().reduce(frames.first) { $0?.union($1) }
+    }
+
+    func landing(of pane: NSView, on target: DropTarget) -> CGRect? { landing(of: .leaf(pane), on: target) }
+
+    func landing(of other: PaneContainerView, on target: DropTarget) -> CGRect? { landing(of: other.tree, on: target) }
+
+    func highlight(_ frame: CGRect?) {
         guard let frame else { return dropHighlight.removeFromSuperview() }
         if dropHighlight.superview == nil {
             dropHighlight.frame = frame
@@ -372,14 +406,23 @@ final class PaneContainerView: NSView {
     }
 
     func drop(_ pane: NSView, on target: DropTarget) {
-        guard tree.panes.contains(where: { $0 === pane }) else { return }
-        switch (target.pane, target.zone) {
-        case (let other?, .swap): arrange(tree.swapping(pane, other))
-        case (let other?, .side(let direction)): move(pane, direction, of: other)
-        case (nil, .side(let direction)): arrange(tree.moving(pane, toEdge: direction))
-        case (nil, .swap): return
-        }
+        guard tree.panes.contains(where: { $0 === pane }), let new = dropping(.leaf(pane), on: target) else { return }
+        arrange(new)
         focus(pane)
+    }
+
+    // Takes in another tab's panes, shells and all; the caller removes that tab.
+    func absorb(_ other: PaneContainerView, on target: DropTarget) {
+        guard let new = dropping(other.tree, on: target) else { return }
+        other.copyMode = nil
+        other.hintViews = []
+        for pane in other.tree.panes {
+            pane.removeFromSuperview()
+            pane.alphaValue = 1
+            addSubview(pane, positioned: .below, relativeTo: dividers.first)
+        }
+        arrange(new)
+        focus(other.tree.panes[0])
     }
 
     // Takes `pane` out without ending it. A tab left with no terminal gets a new one in its place.
@@ -558,12 +601,7 @@ final class PaneContainerView: NSView {
     }
 
     private func insert(_ pane: NSView, beside target: NSView?, _ direction: Direction, focus: Bool, even: Bool) {
-        if let target {
-            tree = tree.splitting(target, direction, with: pane)
-            if even { tree = tree.evening(direction.axis, around: pane, in: bounds, gap: gap) }
-        } else {
-            tree = tree.adding(pane, direction)
-        }
+        tree = joining(.leaf(pane), beside: target, direction, even: even)
         history = []
         future = []
         addSubview(pane, positioned: .below, relativeTo: dividers.first)

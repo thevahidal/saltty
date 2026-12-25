@@ -88,25 +88,25 @@ indirect enum SplitTree<Pane: AnyObject> {
 
     // The new pane goes on the `direction` side of the target.
     func splitting(_ target: Pane, _ direction: Direction, with new: Pane) -> SplitTree {
+        splitting(target, direction, with: .leaf(new))
+    }
+
+    func splitting(_ target: Pane, _ direction: Direction, with new: SplitTree) -> SplitTree {
         switch self {
         case .leaf(let pane):
-            guard pane === target else { return self }
-            switch direction {
-            case .left: return .split(.horizontal, 0.5, .leaf(new), .leaf(pane))
-            case .right: return .split(.horizontal, 0.5, .leaf(pane), .leaf(new))
-            case .up: return .split(.vertical, 0.5, .leaf(new), .leaf(pane))
-            case .down: return .split(.vertical, 0.5, .leaf(pane), .leaf(new))
-            }
+            return pane === target ? adding(new, direction) : self
         case .split(let axis, let ratio, let a, let b):
             return .split(axis, ratio, a.splitting(target, direction, with: new), b.splitting(target, direction, with: new))
         }
     }
 
     // The new pane takes the `direction` half of the whole layout.
-    func adding(_ new: Pane, _ direction: Direction) -> SplitTree {
+    func adding(_ new: Pane, _ direction: Direction) -> SplitTree { adding(.leaf(new), direction) }
+
+    func adding(_ new: SplitTree, _ direction: Direction) -> SplitTree {
         direction.isForward
-            ? .split(direction.axis, 0.5, self, .leaf(new))
-            : .split(direction.axis, 0.5, .leaf(new), self)
+            ? .split(direction.axis, 0.5, self, new)
+            : .split(direction.axis, 0.5, new, self)
     }
 
     func removing(_ target: Pane) -> SplitTree? {

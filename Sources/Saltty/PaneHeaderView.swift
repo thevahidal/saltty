@@ -8,8 +8,11 @@ enum PaneDrag {
 // The row above a pane. A terminal shows where it is; a browser has navigation and an address bar.
 final class PaneHeaderView: NSView, NSTextFieldDelegate {
     var onDrag: (PaneDrag) -> Void = { _ in }
+    // In screen points.
     private var pressedAt: NSPoint?
     private var dragging = false
+    private var last: NSPoint?
+    private var tracking: Timer?
     // The browser tab being dragged; nil drags the whole pane.
     private(set) weak var draggedPage: BrowserView?
     private static let fullHeight: CGFloat = 24
@@ -37,6 +40,17 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     private let toolsToggle = PaneHeaderView.button("pencil.and.outline")
     private let progress = NSView()
     private let focusLine = NSView()
+    // Only a small handle that shows under the pointer.
+    var isGrip = false {
+        didSet {
+            guard isGrip != oldValue else { return }
+            layer?.backgroundColor = (isGrip ? .clear : Theme.panel).cgColor
+            subviews.forEach { $0.alphaValue = isGrip ? 0 : 1 }
+            hovered = false
+            needsLayout = true
+        }
+    }
+    private var hovered = false { didSet { needsDisplay = true } }
     private var tabs: BrowserPane? { pane as? BrowserPane }
     private var browser: BrowserView? { tabs?.page }
 
@@ -109,36 +123,58 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     // The labels would otherwise keep the mouse from the header.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
+        if isGrip { return hit == nil ? nil : self }
         return [number, dot, name, cwd, branchIcon, branch].contains { $0 === hit } ? self : hit
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard isGrip, hovered else { return }
+        Theme.raisedBorder.setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 10, dy: 4), xRadius: 3, yRadius: 3).fill()
     }
 
     override func mouseDown(with event: NSEvent) {
         // A dialog can eat the mouse up of an earlier drag.
         cancelDrag()
         draggedPage = nil
-        pressedAt = event.locationInWindow
+        pressedAt = window?.convertPoint(toScreen: event.locationInWindow)
+        tracking = pollPointer { [weak self] in self?.track($0, down: $1) }
     }
 
-    override func mouseDragged(with event: NSEvent) {
-        let point = event.locationInWindow
+    // Where the pointer is on screen, and whether the button is still held.
+    func track(_ point: NSPoint, down: Bool) {
+        guard let pressedAt else { return }
+        guard down else {
+            let was = dragging
+            endPress()
+            if was { onDrag(.dropped(point)) }
+            return
+        }
         // A click that wobbles isn't a drag.
-        guard let window, let pressedAt, dragging || hypot(point.x - pressedAt.x, point.y - pressedAt.y) > 4 else { return }
-        dragging = true
-        onDrag(.moved(window.convertPoint(toScreen: point)))
+        guard point != last, dragging || hypot(point.x - pressedAt.x, point.y - pressedAt.y) > 4 else { return }
+        (dragging, last) = (true, point)
+        onDrag(.moved(point))
     }
 
-    override func mouseUp(with event: NSEvent) {
-        if dragging, let window { onDrag(.dropped(window.convertPoint(toScreen: event.locationInWindow))) }
-        pressedAt = nil
-        dragging = false
+    private func endPress() {
+        tracking?.invalidate()
+        (tracking, pressedAt, last, dragging) = (nil, nil, nil, false)
     }
 
     // False when there is no drag to cancel.
     @discardableResult
     func cancelDrag() -> Bool {
         let was = dragging
-        pressedAt = nil
-        dragging = false
+        endPress()
         if was { onDrag(.cancelled) }
         return strip.cancelDrag() || was
     }
