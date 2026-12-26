@@ -191,7 +191,8 @@ final class PaneContainerView: NSView {
     // The terminal that names this tab and gives its folder.
     var mainPane: TerminalView { lastTerminal ?? panes[0] }
     // Where notes for an agent go.
-    var agentPane: TerminalView { panes.first { $0.status != nil || $0.agentSession != nil } ?? mainPane }
+    var agentPane: TerminalView { panes.first(where: \.hasAgent) ?? mainPane }
+    var hasAgent: Bool { panes.contains(where: \.hasAgent) }
 
     func restoreFocus() {
         focus(lastFocused ?? mainPane)

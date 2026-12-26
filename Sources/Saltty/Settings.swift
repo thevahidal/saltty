@@ -27,6 +27,8 @@ struct Settings {
     // Where non-addresses typed in the address bar go; `%s` is the text. nil does nothing.
     var searchEngine: String? = "https://duckduckgo.com/?q=%s"
     var profiles: [(name: String, claudeDir: String)] = []
+    // What a new task runs, with the task as its argument.
+    var agent = "claude"
     // Rewind keeps up to `rewindLimit` snapshots per tab.
     var rewind = true
     var rewindLimit = 50
@@ -97,6 +99,8 @@ struct Settings {
                 } else {
                     print("saltty config: browser-new-tab must be true or false, not \(parts[1])")
                 }
+            case "agent":
+                settings.agent = parts[1]
             case "browser-profile":
                 settings.browserProfile = parts[1]
             case "profile":

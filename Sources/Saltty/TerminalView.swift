@@ -13,6 +13,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     }
     // Claude's session in this pane, for `claude --resume` after a restart.
     var agentSession: String?
+    var hasAgent: Bool { status != nil || agentSession != nil }
     // ⌘h/j/k/l go to the program, which calls `saltty focus` at its own edge.
     var takesNavKeys = false
 
@@ -144,10 +145,10 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     }
 
     // Every row of the screen, scrollback included, one string per row.
-    func readScreen() -> [String] {
+    func readScreen(visibleOnly: Bool = false) -> [String] {
         guard let surface else { return [] }
         let corner = { (coord: ghostty_point_coord_e) in
-            ghostty_point_s(tag: GHOSTTY_POINT_SCREEN, coord: coord, x: 0, y: 0)
+            ghostty_point_s(tag: visibleOnly ? GHOSTTY_POINT_VIEWPORT : GHOSTTY_POINT_SCREEN, coord: coord, x: 0, y: 0)
         }
         let all = ghostty_selection_s(
             top_left: corner(GHOSTTY_POINT_COORD_TOP_LEFT),
@@ -423,6 +424,14 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
             key.text = ptr
             _ = ghostty_surface_key(surface, key)
         }
+    }
+
+    // Typed and sent. A lone digit picks from a question's list, which needs no ⏎.
+    func answer(_ text: String) {
+        if status == .waiting, text.count == 1, text.first?.isNumber == true { return sendText(text) }
+        paste(text)
+        // Agents take a ⏎ right after a paste as part of it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.sendText("\r") } }
     }
 
     // As a bracketed paste, so newlines don't submit an agent's prompt.

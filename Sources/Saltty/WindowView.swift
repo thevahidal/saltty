@@ -21,6 +21,8 @@ final class WindowView: NSView {
     private var picker: WorktreePicker?
     private var rewind: RewindView?
     private weak var rewindReturn: NSView?
+    var mission: MissionControl?
+    var palette: PalettePanel?
     private var quitHint: NSView?
     // The tab last pressed in the bar: the one a drag carries, even if the current one changes under it.
     private weak var pressed: PaneContainerView?
@@ -112,6 +114,7 @@ final class WindowView: NSView {
         observers = []
         NSObject.cancelPreviousPerformRequests(withTarget: self)
         endWorktrees()
+        mission?.stop()
         Self.clearHover()
         for tab in tabs.reversed() { Self.closed.push(.tab(tab.spec, pinnedFile: tab.pinnedFile)) }
         for tab in tabs {
@@ -141,6 +144,11 @@ final class WindowView: NSView {
         let height = whichKey.preferredHeight
         whichKey.frame = NSRect(x: area.midX - width / 2, y: area.maxY - 16 - height, width: width, height: height)
         rewind?.frame = area
+        mission?.frame = area
+        if let palette {
+            let width = min(620, area.width - 32)
+            palette.frame = NSRect(x: area.midX - width / 2, y: area.minY + area.height * 0.16, width: width, height: palette.preferredHeight)
+        }
         if let picker {
             let height = picker.preferredHeight
             picker.frame = NSRect(x: area.midX - width / 2, y: area.maxY - 16 - height, width: width, height: height)
@@ -221,6 +229,8 @@ final class WindowView: NSView {
         if hintMode != nil { endHints() }
         endWorktrees()
         endRewind()
+        endPalette()
+        endMission()
         if tabs.indices.contains(current), current != index { previous = tabs[current] }
         current = index
         for (i, tab) in tabs.enumerated() {
@@ -257,6 +267,8 @@ final class WindowView: NSView {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         let wasCurrent = index == current
         endRewind()
+        endMission()
+        endPalette()
         tabs.remove(at: index)
         if index < current || current == tabs.count { current = max(current - 1, 0) }
         // Last: this cancels a drag from the tab, which can switch tabs.
@@ -489,6 +501,7 @@ final class WindowView: NSView {
         switch event.type {
         case .leftMouseDown, .rightMouseDown:
             leader.otherInput()
+            if let palette, !palette.frame.contains(convert(event.locationInWindow, from: nil)) { endPalette() }
         case .flagsChanged:
             leader.modifiersChanged(cmdOnly: mods == .command, cmd: mods.contains(.command), at: event.timestamp)
             refreshWaiting()
@@ -502,6 +515,23 @@ final class WindowView: NSView {
             }
             if let picker, leader.waiting == .none, !mods.contains(.command) {
                 worktreeKey(picker, event.shortcutCharacters(event.characters))
+                refreshWaiting()
+                swallowed.insert(event.keyCode)
+                return nil
+            }
+            if let palette, mods == .command, let offset = ["j": 1, "k": -1][event.shortcutCharacters(event.charactersIgnoringModifiers)] {
+                palette.step(offset)
+                leader.otherInput()
+                swallowed.insert(event.keyCode)
+                return nil
+            }
+            // An answer being typed goes to its field.
+            if let mission, !mission.isTyping, leader.waiting == .none, !mods.contains(.command) {
+                switch mission.key(event.shortcutCharacters(event.characters)) {
+                case .stay: break
+                case .close: leaveMission(to: panes)
+                case .open(let tab): leaveMission(to: tab)
+                }
                 refreshWaiting()
                 swallowed.insert(event.keyCode)
                 return nil
@@ -572,7 +602,7 @@ final class WindowView: NSView {
 
     private static let digitKeys: [UInt16: String] = [18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9"]
 
-    private func run(_ action: LeaderAction) {
+    func run(_ action: LeaderAction) {
         // A key can close or move what's being dragged, or put up a dialog.
         _ = bar.cancelDrag()
         draggedHeader?.cancelDrag()
@@ -581,6 +611,8 @@ final class WindowView: NSView {
         if hintMode != nil { endHints() }
         endWorktrees()
         endRewind()
+        endPalette()
+        if action != .mission { endMission() }
         switch action {
         case .focus(let direction):
             if let pane = panes.focused, pane.takesNavKeys { pane.sendNavKey(direction) }
@@ -632,6 +664,9 @@ final class WindowView: NSView {
         case .hints: startHints()
         case .worktrees: startWorktrees()
         case .review: startReview()
+        case .mission: if mission == nil { startMission() } else { leaveMission(to: panes) }
+        case .palette: startPalette()
+        case .task: startTask()
         case .rewind: startRewind()
         case .browser(let command):
             let browser = panes.focusedPane as? BrowserPane ?? panes.allPanes.lazy.compactMap { $0 as? BrowserPane }.first
@@ -644,7 +679,7 @@ final class WindowView: NSView {
 
     private var mode: String? {
         switch leader.waiting {
-        case .none: rewind != nil ? "REWIND" : picker != nil ? "TREE" : hintMode != nil ? "HINT" : panes.copyMode == nil ? nil : "COPY"
+        case .none: mission != nil ? "ALL TABS" : rewind != nil ? "REWIND" : picker != nil ? "TREE" : hintMode != nil ? "HINT" : panes.copyMode == nil ? nil : "COPY"
         case .leader: "LEADER"
         case .split: "SPLIT"
         case .resize: "RESIZE"
@@ -734,6 +769,15 @@ final class WindowView: NSView {
                 addTab(spec: TabSpec(name: nil, layout: .pane(cwd: row.worktree.path, command: nil)))
             }
         case .remove(let row): removeWorktree(row, picker: picker)
+        case .merge(let row): mergeWorktree(row, picker: picker)
+        }
+    }
+
+    private func mergeWorktree(_ row: WorktreeRow, picker: WorktreePicker) {
+        guard let main = picker.rows.first(where: \.worktree.isMain)?.worktree else { return }
+        if row.worktree.isMain { return picker.message = "pick the worktree to merge" }
+        ask("Merge \(row.worktree.branch ?? "(detached)") into \(main.branch ?? "(detached)")?", in: main.path, button: "Merge", picker: picker) {
+            Saltty.mergeWorktree(row.worktree, into: main) ?? "merged"
         }
     }
 
@@ -741,22 +785,30 @@ final class WindowView: NSView {
         guard let main = picker.rows.first(where: \.worktree.isMain)?.worktree else { return }
         if row.worktree.isMain { return picker.message = "the main worktree stays" }
         if !row.tabs.isEmpty { return picker.message = "close its tab first" }
+        let note = row.worktree.dirty ? "\nIt has uncommitted changes, so git will refuse." : ""
+        ask("Remove worktree \(row.worktree.branch ?? "(detached)")?", in: main.path, note: row.worktree.path + note, button: "Remove", picker: picker) {
+            Saltty.removeWorktree(row.worktree, from: main)
+        }
+    }
+
+    // `work` runs off the main thread and returns a message for the list.
+    private func ask(_ question: String, in repo: String, note: String = "", button: String, picker: WorktreePicker, work: @escaping @Sendable () -> String?) {
         // After the key event finishes, so the modal alert doesn't run inside the monitor.
         DispatchQueue.main.async { [weak self, weak picker] in
             let alert = NSAlert()
-            alert.messageText = "Remove worktree \(row.worktree.branch ?? "(detached)")?"
-            alert.informativeText = row.worktree.path + (row.worktree.dirty ? "\nIt has uncommitted changes, so git will refuse." : "")
-            alert.addButton(withTitle: "Remove")
+            alert.messageText = question
+            alert.informativeText = note
+            alert.addButton(withTitle: button)
             alert.addButton(withTitle: "Cancel")
             let confirmed = alert.runModal() == .alertFirstButtonReturn
             if self?.tabs.isEmpty == false { self?.panes.restoreFocus() }
             guard confirmed else { return }
             DispatchQueue.global().async {
-                let error = Saltty.removeWorktree(row.worktree, from: main)
+                let message = work()
                 DispatchQueue.main.async {
                     guard let self, let picker, self.picker === picker else { return }
-                    picker.message = error
-                    self.reloadWorktrees(in: main.path)
+                    picker.message = message
+                    self.reloadWorktrees(in: repo)
                 }
             }
         }

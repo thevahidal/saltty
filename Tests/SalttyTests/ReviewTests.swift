@@ -3,7 +3,7 @@ import Testing
 import WebKit
 @testable import Saltty
 
-private struct Repo {
+struct Repo {
     let path: String
 
     // With settings that change what git prints, as some people have.

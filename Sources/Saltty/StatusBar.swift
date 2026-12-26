@@ -33,8 +33,15 @@ final class StatusBar: NSView {
     private let treeHints: [(KeyCap, NSTextField)] = [
         (KeyCap("j k"), .mono("move")),
         (KeyCap("⏎"), .mono("open")),
+        (KeyCap("m"), .mono("merge")),
         (KeyCap("x"), .mono("remove")),
         (KeyCap("esc"), .mono("close")),
+    ]
+    private let missionHints: [(KeyCap, NSTextField)] = [
+        (KeyCap("h j k l"), .mono("move")),
+        (KeyCap("⏎"), .mono("open")),
+        (KeyCap("i"), .mono("answer")),
+        (KeyCap("esc"), .mono("back")),
     ]
     // The key hints on show for the current mode.
     private var shown: [(KeyCap, NSTextField)] = []
@@ -49,7 +56,7 @@ final class StatusBar: NSView {
         addSubview(badge)
         addSubview(info)
         addSubview(waiting)
-        for (cap, text) in hints + copyHints + hintHints + treeHints + rewindHints {
+        for (cap, text) in hints + copyHints + hintHints + treeHints + rewindHints + missionHints {
             addSubview(cap)
             addSubview(text)
         }
@@ -73,6 +80,7 @@ final class StatusBar: NSView {
         case "HINT": hintHints
         case "TREE": treeHints
         case "REWIND": rewindHints
+        case "ALL TABS": missionHints
         default: []
         }
         badgeLabel.stringValue = mode ?? "TERM"
@@ -82,7 +90,7 @@ final class StatusBar: NSView {
         info.stringValue = detail ?? "\(tab) · \(panes) \(panes == 1 ? "pane" : "panes")" + place
         info.textColor = detail == nil ? Theme.muted : Theme.text
         waiting.isHidden = mode == nil || !shown.isEmpty
-        for (cap, text) in hints + copyHints + hintHints + treeHints + rewindHints {
+        for (cap, text) in hints + copyHints + hintHints + treeHints + rewindHints + missionHints {
             let hidden = !shown.contains { $0.0 === cap }
             cap.isHidden = hidden
             text.isHidden = hidden

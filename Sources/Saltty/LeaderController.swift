@@ -1,6 +1,6 @@
 import Foundation
 
-enum LeaderAction {
+enum LeaderAction: Equatable {
     case focus(Direction)
     case split(Direction)
     case resize(Direction)
@@ -26,6 +26,11 @@ enum LeaderAction {
     case jumpBack
     case worktrees
     case review
+    // Every tab as a live card.
+    case mission
+    case palette
+    // A worktree, tab and agent for one task.
+    case task
     case rewind
     case browser(BrowserCommand)
 }
@@ -171,7 +176,9 @@ struct LeaderController {
         case "[": return .perform(.copyMode)
         case "n": return .perform(.newWindow)
         // Tap only: held keys stay off macOS shortcuts we don't replace on purpose.
-        case "p" where !held: return .perform(.pinTab)
+        case "p": return .perform(held ? .palette : .pinTab)
+        case " " where !held: return .perform(.mission)
+        case "c" where !held: return .perform(.task)
         case "," where !held: return .perform(.renameTab)
         case "a" where !held: return .perform(.nextWaiting)
         case "o" where !held: return .perform(.jumpBack)
@@ -202,6 +209,9 @@ struct LeaderController {
             Hint(key: "o", action: "back"),
             Hint(key: "d", action: "worktrees"),
             Hint(key: "v", action: "review changes"),
+            Hint(key: "space", action: "mission control"),
+            Hint(key: "c", action: "new agent task"),
+            Hint(key: "⌘p", action: "find anything"),
             Hint(key: "u", action: "rewind"),
             Hint(key: "s", action: "+split"),
             Hint(key: "r", action: "+resize pane"),

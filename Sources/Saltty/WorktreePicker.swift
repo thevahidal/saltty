@@ -8,7 +8,7 @@ struct WorktreeRow {
 
 // A list of the repo's worktrees; the window feeds it rows and acts on what it returns.
 final class WorktreePicker: NSView {
-    enum Result { case stay, close, open(WorktreeRow), remove(WorktreeRow) }
+    enum Result { case stay, close, open(WorktreeRow), remove(WorktreeRow), merge(WorktreeRow) }
 
     private(set) var rows: [WorktreeRow] = []
     private var selected = 0
@@ -45,6 +45,7 @@ final class WorktreePicker: NSView {
         case "k": selected = max(selected - 1, 0)
         case "\r": return row.map(Result.open) ?? .stay
         case "x": return row.map(Result.remove) ?? .stay
+        case "m": return row.map(Result.merge) ?? .stay
         case "\u{1b}": return .close
         default:
             if let n = Int(key), rows.indices.contains(n - 1) { return .open(rows[n - 1]) }
