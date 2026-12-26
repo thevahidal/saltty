@@ -32,6 +32,21 @@ extension NSColor {
     }
 }
 
+extension CALayer {
+    // A status dot breathes while an agent works.
+    func pulse(_ on: Bool) {
+        guard on, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return removeAnimation(forKey: "pulse") }
+        guard animation(forKey: "pulse") == nil else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        (fade.fromValue, fade.toValue) = (1, 0.35)
+        fade.duration = 0.9
+        fade.autoreverses = true
+        fade.repeatCount = .infinity
+        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        add(fade, forKey: "pulse")
+    }
+}
+
 extension NSTextField {
     static func mono(_ text: String, size: CGFloat = 11, color: NSColor = Theme.muted, weight: NSFont.Weight = .regular) -> NSTextField {
         let label = NSTextField(labelWithString: text)

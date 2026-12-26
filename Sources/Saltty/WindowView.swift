@@ -1201,22 +1201,6 @@ final class TabView: NSView {
         layer?.borderColor = (current ? edge : .clear).cgColor
     }
 
-    // The dot breathes while an agent works.
-    private func pulse(_ on: Bool) {
-        guard on, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            dot.layer?.removeAnimation(forKey: "pulse")
-            return
-        }
-        guard dot.layer?.animation(forKey: "pulse") == nil else { return }
-        let fade = CABasicAnimation(keyPath: "opacity")
-        (fade.fromValue, fade.toValue) = (1, 0.35)
-        fade.duration = 0.9
-        fade.autoreverses = true
-        fade.repeatCount = .infinity
-        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        dot.layer?.add(fade, forKey: "pulse")
-    }
-
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 { return onDoubleClick() }
         onClick()
@@ -1234,7 +1218,7 @@ final class TabView: NSView {
         number.textColor = current ? Theme.accent : Theme.faint
         self.current = current
         restyle()
-        pulse(status == .running)
+        dot.layer?.pulse(status == .running)
         needsLayout = true
     }
 

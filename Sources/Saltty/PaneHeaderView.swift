@@ -15,7 +15,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     private var tracking: Timer?
     // The browser tab being dragged; nil drags the whole pane.
     private(set) weak var draggedPage: BrowserView?
-    private static let fullHeight: CGFloat = 24
+    private static let fullHeight: CGFloat = 30
     // A lone pane needs no header.
     static func height(paneCount: Int) -> CGFloat { paneCount > 1 ? fullHeight : 0 }
     // A browser also has its tabs.
@@ -37,21 +37,32 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     private let forward = PaneHeaderView.button("chevron.right")
     private let reload = PaneHeaderView.button("arrow.clockwise")
     private let address = NSTextField()
+    // The rounded box around the address.
+    private let addressBox = NSView()
+    private let split = PaneHeaderView.button("rectangle.split.2x1")
+    private let close = PaneHeaderView.button("xmark")
     private let suggestions = SuggestionList()
     private let toolsToggle = PaneHeaderView.button("pencil.and.outline")
     private let progress = NSView()
-    private let focusLine = NSView()
+    // Fades out along the top of the focused pane.
+    private let focusLine = CAGradientLayer()
     // Only a small handle that shows under the pointer.
     var isGrip = false {
         didSet {
             guard isGrip != oldValue else { return }
             layer?.backgroundColor = (isGrip ? .clear : Theme.panel).cgColor
             subviews.forEach { $0.alphaValue = isGrip ? 0 : 1 }
+            focusLine.opacity = isGrip ? 0 : 1
             hovered = false
             needsLayout = true
         }
     }
-    private var hovered = false { didSet { needsDisplay = true } }
+    private var hovered = false {
+        didSet {
+            needsDisplay = true
+            for tool in [split, close] { tool.animator().alphaValue = hovered && !isGrip ? 1 : 0 }
+        }
+    }
     private var tabs: BrowserPane? { pane as? BrowserPane }
     private var browser: BrowserView? { tabs?.page }
 
@@ -62,18 +73,21 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         layer?.backgroundColor = Theme.panel.cgColor
         dot.wantsLayer = true
         dot.layer?.cornerRadius = 3
+        number.wantsLayer = true
+        number.layer?.cornerRadius = 4
+        number.alignment = .center
         branchIcon.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)
         branchIcon.contentTintColor = Theme.faint
         for label in [name, cwd, branch] { label.lineBreakMode = .byTruncatingTail }
         cwd.lineBreakMode = .byTruncatingMiddle
         address.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         address.textColor = Theme.text
-        address.drawsBackground = true
-        address.backgroundColor = Theme.raised
+        address.drawsBackground = false
         address.isBordered = false
         address.focusRingType = .none
-        address.wantsLayer = true
-        address.layer?.cornerRadius = 4
+        addressBox.wantsLayer = true
+        addressBox.layer?.backgroundColor = Theme.raised.cgColor
+        addressBox.layer?.cornerRadius = 7
         address.lineBreakMode = .byTruncatingTail
         address.cell?.usesSingleLineMode = true
         address.delegate = self
@@ -86,10 +100,22 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         toolsToggle.target = self
         toolsToggle.action = #selector(toggleTools)
         toolsToggle.toolTip = "Paint tools"
-        for view in [progress, focusLine] {
-            view.wantsLayer = true
-            view.layer?.backgroundColor = Theme.accent.cgColor
+        split.target = self
+        split.action = #selector(splitPane)
+        split.toolTip = "Split right (⌘⇧l)"
+        close.target = self
+        close.action = #selector(closePane)
+        close.toolTip = "Close pane"
+        for tool in [split, close] {
+            tool.symbolConfiguration = .init(pointSize: 10, weight: .medium)
+            tool.alphaValue = 0
         }
+        progress.wantsLayer = true
+        progress.layer?.backgroundColor = Theme.accent.cgColor
+        focusLine.colors = [Theme.accent.cgColor, Theme.accent.withAlphaComponent(0).cgColor]
+        focusLine.startPoint = CGPoint(x: 0, y: 0.5)
+        focusLine.endPoint = CGPoint(x: 0.7, y: 0.5)
+        focusLine.zPosition = 1
         strip.onSelect = { [weak self] in self?.tabs?.select($0) }
         strip.onClose = { [weak self] in self?.tabs?.close($0) }
         strip.onNew = { [weak self] in self?.newTab() }
@@ -103,9 +129,10 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         tabs?.header = self
         suggestions.onPick = { [weak self] in self?.go(to: $0.url) }
         let views: [NSView] = pane is BrowserPane
-            ? [strip, number, back, forward, reload, address, toolsToggle]
+            ? [strip, number, back, forward, reload, addressBox, address, toolsToggle]
             : [number, dot, name, cwd, branchIcon, branch]
-        (views + [progress, focusLine]).forEach(addSubview)
+        (views + [split, close, progress]).forEach(addSubview)
+        layer?.addSublayer(focusLine)
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
@@ -126,6 +153,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         if isGrip { return hit == nil ? nil : self }
+        if hit === split || hit === close { return hovered ? hit : self }
         return [number, dot, name, cwd, branchIcon, branch].contains { $0 === hit } ? self : hit
     }
 
@@ -193,10 +221,18 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     func update(index: Int, focused: Bool) {
         let color = focused ? Theme.text : Theme.faint
         number.stringValue = "\(index)"
-        number.textColor = color
+        number.textColor = focused ? Theme.window : Theme.muted
+        number.font = .monospacedSystemFont(ofSize: 11, weight: focused ? .bold : .regular)
+        number.layer?.backgroundColor = (focused ? Theme.accent : Theme.raisedBorder).cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         focusLine.isHidden = !focused
+        CATransaction.commit()
+        if !isGrip { layer?.backgroundColor = (focused ? Theme.raised : Theme.panel).cgColor }
+        addressBox.layer?.backgroundColor = (focused ? Theme.raisedBorder : Theme.raised).cgColor
         if let terminal = pane as? TerminalView {
             dot.layer?.backgroundColor = (terminal.status?.color ?? Theme.underline).cgColor
+            dot.layer?.pulse(terminal.status == .running)
             name.stringValue = terminal.title ?? terminal.processName ?? ""
             name.textColor = color
             cwd.stringValue = terminal.pwd.map(abbreviatingHome) ?? ""
@@ -227,26 +263,33 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
 
     override func layout() {
         super.layout()
-        focusLine.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 1)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        focusLine.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 2)
+        CATransaction.commit()
         // The row below a browser's tabs.
         let top = browser == nil ? 0 : BrowserTabStrip.height
         let h = bounds.height - top
         strip.frame = NSRect(x: 0, y: 0, width: bounds.width, height: top)
-        place(number, x: 10)
-        number.frame.origin.y = top + (h - number.frame.height) / 2
+        number.sizeToFit()
+        number.frame = NSRect(x: 9, y: top + (h - number.frame.height) / 2, width: max(18, number.frame.width + 6), height: number.frame.height)
+        close.frame = NSRect(x: bounds.width - 27, y: top + (h - 20) / 2, width: 20, height: 20)
+        split.frame = close.frame.offsetBy(dx: -22, dy: 0)
         var x = number.frame.maxX + 8
         if browser != nil {
             for button in [back, forward, reload] {
-                button.frame = NSRect(x: x, y: top + 2, width: 20, height: h - 4)
+                button.frame = NSRect(x: x, y: top + 5, width: 20, height: h - 10)
                 x += 22
             }
-            toolsToggle.frame = NSRect(x: bounds.width - 28, y: top + 2, width: 20, height: h - 4)
-            address.frame = NSRect(x: x + 4, y: top + 3, width: max(0, toolsToggle.frame.minX - x - 10), height: h - 6)
+            toolsToggle.frame = split.frame.offsetBy(dx: -24, dy: 0)
+            addressBox.frame = NSRect(x: x + 4, y: top + 4, width: max(0, toolsToggle.frame.minX - x - 10), height: h - 8)
+            let line = address.intrinsicContentSize.height
+            address.frame = NSRect(x: addressBox.frame.minX + 8, y: addressBox.frame.midY - line / 2, width: max(0, addressBox.frame.width - 16), height: line)
             placeSuggestions()
         } else {
             dot.frame = NSRect(x: x, y: (h - 6) / 2, width: 6, height: 6)
             x = dot.frame.maxX + 8
-            var right = bounds.width - 10
+            var right = split.frame.minX - 6
             if !branch.stringValue.isEmpty {
                 let width = min(branch.intrinsicContentSize.width, bounds.width / 4)
                 branch.frame = NSRect(x: right - width, y: (h - branch.frame.height) / 2, width: width, height: branch.frame.height)
@@ -258,11 +301,6 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
             x = name.frame.maxX + 10
             cwd.frame = NSRect(x: x, y: (h - cwd.frame.height) / 2, width: max(0, right - x), height: cwd.frame.height)
         }
-    }
-
-    private func place(_ label: NSTextField, x: CGFloat) {
-        label.sizeToFit()
-        label.frame.origin = CGPoint(x: x, y: (bounds.height - label.frame.height) / 2)
     }
 
     private var shownAddress: String {
@@ -282,6 +320,22 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         window?.makeFirstResponder(address)
     }
 
+    // Both act on the focused pane, as their keys do.
+    @objc private func splitPane() {
+        guard let container = superview as? PaneContainerView else { return }
+        container.focus(pane)
+        container.split(.right)
+    }
+
+    // After the click finishes, as this can put up a dialog and removes this view.
+    @objc private func closePane() {
+        DispatchQueue.main.async { [self] in
+            guard let container = superview as? PaneContainerView else { return }
+            container.focus(pane)
+            container.closeFocused()
+        }
+    }
+
     @objc private func toggleTools() { tabs?.showsTools.toggle() }
     @objc private func goBack() { browser?.webView.goBack() }
     @objc private func goForward() { browser?.webView.goForward() }
@@ -298,7 +352,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
 
     private func placeSuggestions() {
         guard let superview, suggestions.superview === superview else { return }
-        let field = superview.convert(address.frame, from: self)
+        let field = superview.convert(addressBox.frame, from: self)
         suggestions.frame = NSRect(x: field.minX, y: field.maxY + 4, width: field.width, height: suggestions.height)
     }
 

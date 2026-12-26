@@ -429,7 +429,7 @@ private final class BrowserTabItem: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         if selected {
-            Theme.raised.setFill()
+            Theme.raisedBorder.setFill()
             NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
         }
         let style = NSMutableParagraphStyle()

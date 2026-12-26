@@ -137,3 +137,18 @@ import WebKit
     window.endSheet(try #require(window.attachedSheet), returnCode: .alertFirstButtonReturn)
     try await until { try await js(pane, "return document.title") == "true" }
 }
+
+@Test @MainActor func headerToolsTakeClicksOnlyUnderThePointer() async throws {
+    let (pane, window) = try await show("one")
+    let header = PaneHeaderView(pane: pane)
+    header.frame = NSRect(x: 0, y: 0, width: 600, height: 56)
+    window.contentView?.addSubview(header)
+    header.layoutSubtreeIfNeeded()
+    let close = NSPoint(x: 583, y: header.isFlipped ? 41 : 15)
+    let hit = { header.hitTest(window.contentView!.convert(close, from: header)) }
+    #expect(hit() === header)
+    let move = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+    header.mouseEntered(with: move)
+    #expect((hit() as? NSButton)?.toolTip == "Close pane")
+}
