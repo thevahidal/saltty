@@ -200,9 +200,9 @@ final class WindowView: NSView {
             guard let self, let tab else { return }
             self.dragPane(header, in: tab, drag)
         }
-        addSubview(tab, positioned: .below, relativeTo: bar)
+        addSubview(tab, positioned: .below, relativeTo: mission ?? bar)
         tabs.insert(tab, at: index)
-        show(index)
+        show(index, under: true)
     }
 
     private static var closed = ClosedStack()
@@ -229,13 +229,17 @@ final class WindowView: NSView {
         }
     }
 
-    func show(_ index: Int) {
+    // `under` what's being typed in the palette or mission control, so the rest of it doesn't go to a terminal.
+    func show(_ index: Int, under: Bool = false) {
         guard tabs.indices.contains(index) else { return }
+        let typing = under && (palette != nil || mission != nil)
         if hintMode != nil { endHints() }
         endWorktrees()
         endRewind()
-        endPalette()
-        endMission()
+        if !typing {
+            endPalette()
+            endMission()
+        }
         if tabs.indices.contains(current), current != index { previous = tabs[current] }
         current = index
         for (i, tab) in tabs.enumerated() {
@@ -247,7 +251,7 @@ final class WindowView: NSView {
         }
         needsLayout = true
         layoutSubtreeIfNeeded()
-        panes.restoreFocus()
+        if !typing { panes.restoreFocus() }
         refreshBar()
     }
 
@@ -272,16 +276,17 @@ final class WindowView: NSView {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         let wasCurrent = index == current
         endRewind()
-        endMission()
-        endPalette()
+        Self.all.forEach { $0.mission?.drop(tab) }
         tabs.remove(at: index)
         if index < current || current == tabs.count { current = max(current - 1, 0) }
         // Last: this cancels a drag from the tab, which can switch tabs.
         tab.removeFromSuperview()
         if tabs.isEmpty {
+            endMission()
+            endPalette()
             Self.lastTabClosed(in: self)
         } else if wasCurrent {
-            show(min(index, tabs.count - 1))
+            show(min(index, tabs.count - 1), under: true)
         } else {
             refreshBar()
         }
@@ -464,9 +469,8 @@ final class WindowView: NSView {
             tab.pinnedFile = nil
         } else {
             // Keeps an existing command; otherwise the running program, unless it's a shell.
-            let shells = ["zsh", "bash", "fish", "sh", "dash", "nu", "login"]
             for pane in tab.panes where pane.command == nil {
-                pane.command = pane.processName.flatMap { shells.contains($0) ? nil : $0 }
+                pane.command = pane.processName.flatMap { TerminalView.shells.contains($0) ? nil : $0 }
             }
             let file = name(of: tab).replacingOccurrences(of: "/", with: "-")
             TabStore.pin(tab.spec, file: file)

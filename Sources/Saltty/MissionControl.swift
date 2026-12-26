@@ -4,11 +4,13 @@ import AppKit
 final class MissionControl: NSView, NSTextFieldDelegate {
     enum Result { case stay, close, open(PaneContainerView) }
 
-    private let cards: [MissionCard]
+    private var cards: [MissionCard]
     private let field = NSTextField()
     private var selected: Int
     private var columns = 1
     private var timer: Timer?
+    // Who the answer being typed is for, even if another agent asks meanwhile.
+    private weak var asking: TerminalView?
     // Fires when a card is clicked.
     var onOpen: (PaneContainerView) -> Void = { _ in }
     var isTyping: Bool { !field.isHidden }
@@ -27,7 +29,6 @@ final class MissionControl: NSView, NSTextFieldDelegate {
         field.backgroundColor = Theme.raised
         field.isBordered = false
         field.focusRingType = .none
-        field.placeholderString = "answer the agent, ⏎ to send"
         field.cell?.usesSingleLineMode = true
         field.delegate = self
         field.isHidden = true
@@ -136,7 +137,9 @@ final class MissionControl: NSView, NSTextFieldDelegate {
 
     // Only where an agent is: elsewhere the text would run as a command.
     private func answer() {
-        guard cards[selected].tab.hasAgent else { return NSSound.beep() }
+        guard let pane = cards[selected].tab.askingPane else { return NSSound.beep() }
+        asking = pane
+        field.placeholderString = "answer the agent, ⏎ to send"
         field.stringValue = ""
         field.isHidden = false
         window?.makeFirstResponder(field)
@@ -144,11 +147,27 @@ final class MissionControl: NSView, NSTextFieldDelegate {
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         guard [#selector(insertNewline(_:)), #selector(cancelOperation(_:))].contains(selector) else { return false }
-        let text = field.stringValue, pane = cards[selected].tab.agentPane
-        field.isHidden = true
+        let text = field.stringValue
+        if selector == #selector(insertNewline(_:)), !text.isEmpty, asking?.answer(text) != true {
+            NSSound.beep()
+            field.placeholderString = asking?.hasAgent == true ? "it wants a number from the list" : "the agent is gone"
+            field.stringValue = ""
+            return true
+        }
         window?.makeFirstResponder(self)
-        if selector == #selector(insertNewline(_:)), !text.isEmpty { pane.answer(text) }
         return true
+    }
+
+    // However it ends, a click elsewhere too, so the keys work again.
+    func controlTextDidEndEditing(_ notification: Notification) { field.isHidden = true }
+
+    // Its tab closed.
+    func drop(_ tab: PaneContainerView) {
+        guard let i = cards.firstIndex(where: { $0.tab === tab }) else { return }
+        if i == selected, isTyping { window?.makeFirstResponder(self) }
+        cards.remove(at: i).removeFromSuperview()
+        if i < selected || selected == cards.count { selected = max(0, selected - 1) }
+        needsLayout = true
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -216,7 +235,7 @@ final class MissionCard: NSView {
         for (pane, layer) in tiles where pane is TerminalView { layer.contents = pane.layer?.contents }
         CATransaction.commit()
         if ticks % 5 == 0 {
-            let lines = tab.status == .waiting ? tab.agentPane.readScreen(visibleOnly: true).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty } : []
+            let lines = (tab.status == .waiting ? tab.askingPane?.readScreen(visibleOnly: true) ?? [] : []).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
             question.stringValue = lines.suffix(7).joined(separator: "\n")
             question.isHidden = lines.isEmpty
             restyle()

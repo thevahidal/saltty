@@ -24,7 +24,9 @@ enum BrowserScripts {
       if (location.protocol === 'saltty-review:') return;
       const letters = 'asdfjklghweruio';
       let hints = null, typed = '', behind = false, off = false, g = false;
-      const editing = el => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !/^(button|checkbox|radio|submit|reset|range|color|file|image)$/.test(el.type));
+      // A closed shadow root hides what has focus in it, so the page keeps its keys.
+      const sealed = el => el !== document.body && !el.shadowRoot && (el.tagName.includes('-') || el.tabIndex < 0 && !el.hasAttribute('tabindex'));
+      const editing = el => el && (sealed(el) || el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !/^(button|checkbox|radio|submit|reset|range|color|file|image)$/.test(el.type));
       const focused = () => { let el = document.activeElement; while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement; return el; };
       // What scrolls: the page, or the biggest scrolling part of an app that fills the window.
       const scroller = () => {

@@ -13,7 +13,8 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     }
     // Claude's session in this pane, for `claude --resume` after a restart.
     var agentSession: String?
-    var hasAgent: Bool { status != nil || agentSession != nil }
+    // Not one that died without a word: what's typed there would run as a command.
+    var hasAgent: Bool { (status != nil || agentSession != nil) && !isAtShell }
     // ⌘h/j/k/l go to the program, which calls `saltty focus` at its own edge.
     var takesNavKeys = false
 
@@ -96,6 +97,10 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         return String(decoding: name.prefix(Int(length)), as: UTF8.self)
     }
 
+    // No program is running, so what's typed is a command.
+    var isAtShell: Bool { processName.map(Self.shells.contains) ?? false }
+    static let shells: Set = ["zsh", "bash", "fish", "sh", "dash", "nu", "login"]
+
     func close() {
         if let surface { ghostty_surface_free(surface) }
         surface = nil
@@ -104,10 +109,20 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     // MARK: Copy mode
 
     // Total rows, first visible row and visible rows. Zero until libghostty first reports it.
-    var scrollbar = ghostty_action_scrollbar_s() { didSet { failureMarks?.needsDisplay = true } }
+    var scrollbar = ghostty_action_scrollbar_s() {
+        didSet {
+            // Cleared or rewrapped, so rows have moved.
+            if scrollbar.total < oldValue.total || columns != commandColumns { findCommands() }
+            failureMarks?.needsDisplay = true
+        }
+    }
     var commands: [CommandBlock] = []
-    // The row the shell's prompt is waiting on.
-    var promptRow: Int?
+    // The running command, as it was when ⏎ was pressed.
+    var entered: CommandBlock?
+    // How wide the rows were when the commands were last found.
+    var commandColumns = 0
+    var isFinding = false
+    var lastEntry = Date.distantPast
     weak var failureMarks: NSView?
 
     struct Grid {
@@ -309,6 +324,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     override func keyDown(with event: NSEvent) {
         guard let surface else { return }
+        if event.keyCode == 36 || event.keyCode == 76 { commandEntered() }
 
         // Lets config such as macos-option-as-alt change which mods make text.
         let wanted = eventModifierFlags(ghostty_surface_key_translation_mods(surface, ghosttyMods(event.modifierFlags)))
@@ -422,6 +438,7 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
 
     func sendText(_ text: String) {
         guard let surface else { return }
+        if text.hasSuffix("\r") { commandEntered() }
         var key = ghostty_input_key_s()
         key.action = GHOSTTY_ACTION_PRESS
         text.withCString { ptr in
@@ -430,12 +447,37 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
         }
     }
 
-    // Typed and sent. A lone digit picks from a question's list, which needs no ⏎.
-    func answer(_ text: String) {
-        if status == .waiting, text.count == 1, text.first?.isNumber == true { return sendText(text) }
+    // Typed and sent. False when the agent wants a pick from a list and this isn't a number: ⏎ would take the marked choice.
+    func answer(_ text: String) -> Bool {
+        guard hasAgent else { return false }
+        let isDigit = text.count == 1 && text.first?.isNumber == true
+        let choosing = Self.showsChoices(readScreen(visibleOnly: true))
+        // Lists take a digit without ⏎.
+        if isDigit, choosing || status == .waiting {
+            sendText(text)
+            return true
+        }
+        guard !choosing else { return false }
         paste(text)
-        // Agents take a ⏎ right after a paste as part of it.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.sendText("\r") } }
+        submit(text, tries: 10)
+        return true
+    }
+
+    static func showsChoices(_ lines: [String]) -> Bool {
+        lines.contains { $0.range(of: #"[❯›●]\s*\d+[.)]\s"#, options: .regularExpression) != nil }
+    }
+
+    // ⏎ only once the text is in the agent's prompt. A question that ignored it would take ⏎ as a yes.
+    private func submit(_ text: String, tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.hasAgent else { return NSSound.beep() }
+                let start = String(text.prefix(12)).trimmingCharacters(in: .whitespaces)
+                if self.readScreen(visibleOnly: true).contains(where: { $0.contains(start) }) { self.sendText("\r") }
+                else if tries > 0 { self.submit(text, tries: tries - 1) }
+                else { NSSound.beep() }
+            }
+        }
     }
 
     // As a bracketed paste, so newlines don't submit an agent's prompt.

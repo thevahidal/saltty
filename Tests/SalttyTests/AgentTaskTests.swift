@@ -43,3 +43,37 @@ import Testing
     repo.git("config", "saltty.dev", "npm run dev")
     #expect(AgentTask.devCommand(in: repo.path) == "npm run dev")
 }
+
+@Test func longTasksGoThroughAFile() throws {
+    #expect(AgentTask.command("claude", "it's") == "claude " + shellQuote("it's"))
+    let text = String(repeating: "it's $HOME \"x\" `y` ", count: 200) + "end"
+    let command = AgentTask.command("printf %s", text)
+    #expect(command.utf8.count < 700)
+    let process = Process(), out = Pipe()
+    process.executableURL = URL(filePath: "/bin/zsh")
+    process.arguments = ["-fc", command]
+    process.standardOutput = out
+    try process.run()
+    #expect(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == text)
+}
+
+@Test func mergeLeavesAMergeInProgressAlone() throws {
+    let repo = try Repo(commit: ["a": "1\n"])
+    let task = try AgentTask.start("Fix it", in: repo.path)
+    try Data("2\n".utf8).write(to: URL(filePath: task + "/a"))
+    _ = runGit(["commit", "-qam", "two"], in: task)
+    try repo.write("a", "3\n")
+    repo.git("commit", "-qam", "three")
+    repo.git("merge", "fix-it")
+    repo.git("checkout", "--ours", "a")
+    repo.git("add", "a")
+    let trees = try #require(listWorktrees(in: repo.path))
+    #expect(mergeWorktree(try #require(trees.last), into: trees[0])?.contains("another merge") == true)
+    #expect(repo.git("rev-parse", "-q", "--verify", "MERGE_HEAD") != "")
+}
+
+@Test @MainActor func choicesAreSeenOnlyWhenOneIsMarked() {
+    #expect(TerminalView.showsChoices(["Do you want to?", " ❯ 1. Yes", "   2. No"]))
+    #expect(TerminalView.showsChoices(["│ › 2) No"]))
+    #expect(!TerminalView.showsChoices(["1. first", "❯ fix 2. things"]))
+}

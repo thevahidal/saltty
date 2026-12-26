@@ -195,7 +195,6 @@ final class GhosttyApp {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     view.pwd = pwd
-                    view.promptComing()
                     (view.superview as? PaneContainerView)?.onChange()
                 }
             }

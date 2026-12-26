@@ -15,7 +15,7 @@ final class CopyModeView: NSView {
             lines: lines, height: grid.rows, top: top,
             row: visible ? cursorRow : top + grid.rows - 1,
             col: visible ? grid.cursorCol : 0,
-            commands: pane.commands, prompt: pane.promptRow
+            commands: pane.commands, prompt: pane.nextPrompt
         )
         self.pane = pane
         super.init(frame: pane.frame)

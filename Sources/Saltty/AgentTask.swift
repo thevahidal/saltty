@@ -35,6 +35,14 @@ enum AgentTask {
         try? (old + (old.isEmpty || old.hasSuffix("\n") ? "" : "\n") + pattern + "\n").write(toFile: path, atomically: true, encoding: .utf8)
     }
 
+    // A shell that's still starting cuts a typed line at 1024 bytes, so a long task goes through a file.
+    static func command(_ agent: String, _ text: String) -> String {
+        let line = "\(agent) \(shellQuote(text))"
+        let file = FileManager.default.temporaryDirectory.appending(path: "saltty-task-\(UUID().uuidString)")
+        guard line.utf8.count > 700, (try? Data(text.utf8).write(to: file)) != nil else { return line }
+        return "\(agent) \"$(cat \(shellQuote(file.path)); rm \(shellQuote(file.path)))\""
+    }
+
     // What to run beside the agent, such as a dev server: `git config saltty.dev "npm run dev"`.
     static func devCommand(in dir: String) -> String? {
         git(["config", "saltty.dev"], in: dir)?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
@@ -46,7 +54,12 @@ func mergeWorktree(_ worktree: Worktree, into main: Worktree) -> String? {
     guard let branch = worktree.branch, let target = main.branch else { return "both need a branch" }
     if git(["status", "--porcelain"], in: worktree.path)?.isEmpty != true { return "commit its changes first" }
     if git(["status", "--porcelain", "--untracked-files=no"], in: main.path)?.isEmpty != true { return "\(target) has uncommitted changes" }
-    if runGit(["merge", "--no-edit", branch], in: main.path).ok { return nil }
+    let merging = { git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], in: main.path) != nil }
+    if merging() { return "\(target) is in the middle of another merge" }
+    let result = runGit(["merge", "--no-edit", branch], in: main.path)
+    if result.ok { return nil }
+    // It never began, say because a new file is in the way.
+    guard merging() else { return result.error.split(separator: "\n").first.map(String.init) ?? "git failed" }
     _ = runGit(["merge", "--abort"], in: main.path)
     return "it conflicts with \(target), so nothing was merged"
 }
@@ -77,7 +90,7 @@ extension WindowView {
                         alert.runModal()
                         self.panes.restoreFocus()
                     case .success(let path):
-                        self.addTab(spec: TabSpec(name: text.count > 32 ? text.prefix(31) + "…" : text, layout: .pane(cwd: path, command: "\(agent) \(shellQuote(text))")), nextToCurrent: true)
+                        self.addTab(spec: TabSpec(name: text.count > 32 ? text.prefix(31) + "…" : text, layout: .pane(cwd: path, command: AgentTask.command(agent, text))), nextToCurrent: true)
                         let pane = self.panes.mainPane
                         // Saved with the tab, it would start the task over on every launch.
                         pane.command = nil

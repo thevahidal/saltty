@@ -193,6 +193,8 @@ final class PaneContainerView: NSView {
     // Where notes for an agent go.
     var agentPane: TerminalView { panes.first(where: \.hasAgent) ?? mainPane }
     var hasAgent: Bool { panes.contains(where: \.hasAgent) }
+    // The one an answer is for.
+    var askingPane: TerminalView? { panes.first { $0.hasAgent && $0.status == .waiting } ?? panes.first(where: \.hasAgent) }
 
     func restoreFocus() {
         focus(lastFocused ?? mainPane)
