@@ -198,3 +198,12 @@ import Testing
     leader.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
     guard case .perform(.hints) = leader.key("f", cmdOnly: false) else { Issue.record("f should be hints"); return }
 }
+
+@Test func vOpensTheReviewOnlyAfterATap() {
+    var held = LeaderController()
+    guard case .pass = held.key("v", cmdOnly: true) else { Issue.record("held ⌘v is paste"); return }
+    var tapped = LeaderController()
+    tapped.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
+    tapped.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
+    guard case .perform(.review) = tapped.key("v", cmdOnly: false) else { Issue.record("v did not open the review"); return }
+}

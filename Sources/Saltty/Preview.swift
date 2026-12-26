@@ -50,15 +50,19 @@ struct Preview {
         data = new
     }
 
-    // Scripts in the file's content can't run: only the one with this nonce does.
     private func page(_ body: String, script: String = "") -> String {
+        Self.page(file.lastPathComponent, token: token, style: Self.style, body: body, script: script)
+    }
+
+    // Scripts in the file's content can't run: only the one with this nonce does.
+    static func page(_ title: String, token: String, style: String, body: String, script: String) -> String {
         """
         <!doctype html>
         <meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https:; \
         style-src 'unsafe-inline'; script-src 'nonce-\(token)'">
-        <title>\(Markdown.escape(file.lastPathComponent))</title>
-        <style>\(Self.style)</style>
+        <title>\(Markdown.escape(title))</title>
+        <style>\(style)</style>
         \(body)
         <script nonce="\(token)">\(script)</script>
         """

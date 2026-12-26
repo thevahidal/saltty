@@ -64,26 +64,27 @@ func staleBranches(refs: String, merged: String, main: String?) -> Set<String> {
 }
 
 func removeWorktree(_ worktree: Worktree, from main: Worktree) -> String? {
-    let result = run(["worktree", "remove", worktree.path], in: main.path)
+    let result = runGit(["worktree", "remove", worktree.path], in: main.path)
     return result.ok ? nil : result.error.split(separator: "\n").first.map(String.init) ?? "git failed"
 }
 
-private func git(_ arguments: [String], in dir: String) -> String? {
-    let result = run(arguments, in: dir)
-    return result.ok ? result.output : nil
+func git(_ arguments: [String], in dir: String) -> String? {
+    let result = runGit(arguments, in: dir)
+    return result.ok ? String(decoding: result.output, as: UTF8.self) : nil
 }
 
-private func run(_ arguments: [String], in dir: String) -> (ok: Bool, output: String, error: String) {
+func runGit(_ arguments: [String], in dir: String, environment: [String: String] = [:]) -> (ok: Bool, output: Data, error: String) {
     let process = Process()
     process.executableURL = URL(filePath: "/usr/bin/git")
     process.arguments = ["-C", dir] + arguments
+    process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
     let out = Pipe()
     let err = Pipe()
     process.standardOutput = out
     process.standardError = err
-    do { try process.run() } catch { return (false, "", "\(error)") }
+    do { try process.run() } catch { return (false, Data(), "\(error)") }
     let output = out.fileHandleForReading.readDataToEndOfFile()
     let error = err.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
-    return (process.terminationStatus == 0, String(decoding: output, as: UTF8.self), String(decoding: error, as: UTF8.self))
+    return (process.terminationStatus == 0, output, String(decoding: error, as: UTF8.self))
 }

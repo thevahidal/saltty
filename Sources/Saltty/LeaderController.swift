@@ -25,6 +25,7 @@ enum LeaderAction {
     case nextWaiting
     case jumpBack
     case worktrees
+    case review
     case rewind
     case browser(BrowserCommand)
 }
@@ -176,6 +177,7 @@ struct LeaderController {
         case "o" where !held: return .perform(.jumpBack)
         case "f" where !held: return .perform(.hints)
         case "d" where !held: return .perform(.worktrees)
+        case "v" where !held: return .perform(.review)
         case "u" where !held: return .perform(.rewind)
         default: return nil
         }
@@ -199,6 +201,7 @@ struct LeaderController {
             Hint(key: "a", action: "next waiting agent"),
             Hint(key: "o", action: "back"),
             Hint(key: "d", action: "worktrees"),
+            Hint(key: "v", action: "review changes"),
             Hint(key: "u", action: "rewind"),
             Hint(key: "s", action: "+split"),
             Hint(key: "r", action: "+resize pane"),

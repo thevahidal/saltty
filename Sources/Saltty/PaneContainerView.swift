@@ -190,6 +190,8 @@ final class PaneContainerView: NSView {
 
     // The terminal that names this tab and gives its folder.
     var mainPane: TerminalView { lastTerminal ?? panes[0] }
+    // Where notes for an agent go.
+    var agentPane: TerminalView { panes.first { $0.status != nil || $0.agentSession != nil } ?? mainPane }
 
     func restoreFocus() {
         focus(lastFocused ?? mainPane)
@@ -679,6 +681,18 @@ final class PaneContainerView: NSView {
         browser.page.owner = owner
         insert(browser, beside: target, split ?? .right, focus: false, even: true)
         return browser
+    }
+
+    // The one already open, else a new browser tab; never takes focus.
+    @discardableResult
+    func openReview(_ url: URL, beside target: NSView, split: Direction? = nil) -> BrowserPane {
+        let browsers = tree.panes.compactMap { $0 as? BrowserPane }
+        for browser in browsers {
+            guard let index = browser.pages.firstIndex(where: { $0.url == url }) else { continue }
+            browser.select(index)
+            return browser
+        }
+        return openBrowser(url, beside: target, split: split, in: browsers.first, new: true, profile: browsers.first?.profile)
     }
 
     static func id(of pane: NSView) -> Int? {

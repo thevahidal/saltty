@@ -631,6 +631,7 @@ final class WindowView: NSView {
         case .copyMode: panes.copyMode = panes.focused.flatMap(CopyModeView.init)
         case .hints: startHints()
         case .worktrees: startWorktrees()
+        case .review: startReview()
         case .rewind: startRewind()
         case .browser(let command):
             let browser = panes.focusedPane as? BrowserPane ?? panes.allPanes.lazy.compactMap { $0 as? BrowserPane }.first
@@ -686,6 +687,13 @@ final class WindowView: NSView {
     }
 
     // MARK: Worktrees
+
+    private func startReview() {
+        let pane = panes.focused ?? panes.mainPane
+        guard let url = pane.pwd.flatMap(Review.url(for:)) else { return NSSound.beep() }
+        let hasBrowser = panes.allPanes.contains { $0 is BrowserPane }
+        panes.focus(panes.openReview(url, beside: pane, split: hasBrowser ? nil : .right))
+    }
 
     private func startWorktrees() {
         guard let dir = (panes.focused ?? panes.mainPane).pwd else { return }

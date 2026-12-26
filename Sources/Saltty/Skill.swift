@@ -50,6 +50,7 @@ enum Skill {
 
         ## Other commands
 
+        - `saltty review` shows the user everything uncommitted in this repo, to keep, undo or comment on part by part. Run it when you finish a change they'll want to look over. It updates by itself as you edit. Their notes arrive in your prompt as `On <file>:<line>: …`; parts they undid are gone from the files, so don't put them back.
         - `saltty notify "<title>" "<body>"` shows a notification when the user isn't looking at your pane.
         - `saltty split auto -- <command>` opens a terminal pane running a command (or left, right, up, down of you); it prints the new pane's id.
         - `saltty send-keys --pane N --enter "<text>"` types into another pane.

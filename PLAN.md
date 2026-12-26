@@ -125,6 +125,12 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - Stale tag (remote branch gone, or merged into main and moved on) and `x` to remove one with a confirm. Refuses the main worktree, one with a tab open, and a dirty one. ✓
 - Git runs off the main thread for the list, but `saltty worktrees` still runs it on the main thread.
 
+## Review ✓
+
+- Tap ⌘, `v`, or `saltty review`: everything uncommitted, part by part, updating as the agent edits. ✓
+- `y` keep, `x` undo (patch saved first, refused if the part changed), `c` a note into the agent's prompt, `u` take back. ✓
+- Binary files and submodules can't be undone here.
+
 ## Previews
 
 Panes that show what agents make, next to them. Each is a pane kind like the browser pane, opened by `saltty` commands and by `open`.

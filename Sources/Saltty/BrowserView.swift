@@ -22,6 +22,9 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     // The CSV or Markdown file on screen, and the one being loaded.
     private var preview: Preview?
     private var rendering: URL?
+    // The repo under review, when that's the page.
+    // The paint toolbar would cover its keys.
+    private var review: Review? { didSet { bar.isHidden = review != nil || tabs?.showsTools == false } }
     // A preview reached by back or forward, to render afresh.
     private var stale: Preview?
     // What was asked for; WebKit has no address after a load that failed.
@@ -134,8 +137,12 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     func load(_ url: URL) {
         requested = url
         preview = Preview(url)
+        review = Review(url)
         if let preview {
             render(preview, newEntry: true)
+        } else if let review {
+            rendering = url
+            webView.loadSimulatedRequest(URLRequest(url: url), responseHTML: review.html)
         } else if url.isFileURL {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
@@ -187,6 +194,12 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
             rendering = nil
             return decisionHandler(.allow)
         }
+        // Only saltty opens a review, not a page.
+        if url.scheme == Review.scheme {
+            decisionHandler(.cancel)
+            if [.backForward, .reload].contains(action.navigationType) { load(url) }
+            return
+        }
         // An anchor on the same page.
         if url.fragment != nil, url.path == preview?.file.path { return decisionHandler(.allow) }
         if let next = Preview(url) {
@@ -200,6 +213,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
             return load(next.file)
         }
         preview = nil
+        review = nil
         failedURL = nil
         decisionHandler(.allow)
     }
@@ -257,7 +271,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let next = stale else {
-            if failedURL == nil, let url = webView.url { History.of(tabs?.profile).add(url, title: webView.title ?? "") }
+            if failedURL == nil, let url = webView.url, url.scheme != Review.scheme { History.of(tabs?.profile).add(url, title: webView.title ?? "") }
             return
         }
         stale = nil
@@ -294,6 +308,60 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         }
     }
 
+    // From the review page. Git runs off the main thread.
+    fileprivate func review(_ message: WKScriptMessage, reply: @escaping @MainActor (String) -> Void) -> Bool {
+        guard let review else { return false }
+        guard let body = message.body as? [String: Any], message.frameInfo.isMainFrame, body["token"] as? String == review.token else {
+            reply(#"{"error":"not allowed"}"#)
+            return true
+        }
+        let id = body["id"] as? String ?? ""
+        let send = { @MainActor (fields: [String: String]) in reply(String(decoding: (try? JSONEncoder().encode(fields)) ?? Data(), as: UTF8.self)) }
+        let attempt = { (work: @escaping @Sendable () throws -> [String: String]) in
+            Review.queue.async {
+                var fields: [String: String]
+                do { fields = try work() } catch { fields = ["error": (error as? Review.Failure)?.reason ?? error.localizedDescription] }
+                let result = fields
+                DispatchQueue.main.async { MainActor.assumeIsolated { send(result) } }
+            }
+        }
+        switch body["do"] as? String {
+        case "list":
+            Review.queue.async {
+                let parts = review.hunks()
+                DispatchQueue.main.async { MainActor.assumeIsolated { reply(self.listing(parts, of: review)) } }
+            }
+        case "undo":
+            attempt { ["patch": try review.undo(id)] }
+        case "takeBack":
+            let patch = body["patch"] as? String ?? ""
+            attempt {
+                try review.takeBack(patch)
+                return [:]
+            }
+        case "keep":
+            Review.kept[review.repo, default: []].insert(id)
+            send([:])
+        case "unkeep":
+            Review.kept[review.repo]?.remove(id)
+            send([:])
+        case "note":
+            // Not sent: ⏎ could answer a question the agent is asking.
+            (superview?.superview as? PaneContainerView)?.agentPane.paste((body["text"] as? String ?? "") + " ")
+            send([:])
+        default:
+            send(["error": "unknown request"])
+        }
+        return true
+    }
+
+    private func listing(_ parts: [Review.Hunk]?, of review: Review) -> String {
+        struct Listing: Encodable { let parts: [Review.Hunk]?, kept: [String], agent: String?, error: String? }
+        let agent = (superview?.superview as? PaneContainerView)?.agentPane.status?.rawValue
+        let listing = Listing(parts: parts, kept: Review.kept[review.repo]?.sorted() ?? [], agent: agent, error: parts == nil ? "git can't read this folder" : nil)
+        return String(decoding: (try? JSONEncoder().encode(listing)) ?? Data(), as: UTF8.self)
+    }
+
     var label: String {
         let title = webView.title ?? ""
         return title.isEmpty ? webView.url?.host() ?? "browser" : title
@@ -303,7 +371,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
 
     // Only local pages may open local files.
     private func mayOpen(_ url: URL, from action: WKNavigationAction) -> Bool {
-        !url.isFileURL || action.sourceFrame.securityOrigin.protocol == "file"
+        url.scheme != Review.scheme && (!url.isFileURL || action.sourceFrame.securityOrigin.protocol == "file")
     }
 
     // A window a page opens becomes a tab.
@@ -475,7 +543,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
 
     // Hiding the toolbar drops what it was doing.
     func showTools(_ shown: Bool) {
-        bar.isHidden = !shown
+        bar.isHidden = !shown || review != nil
         if !shown { resetAnnotate() }
     }
 
@@ -697,7 +765,10 @@ private final class SaveHandler: NSObject, WKScriptMessageHandlerWithReply {
         _ controller: WKUserContentController, didReceive message: WKScriptMessage,
         replyHandler: @escaping @MainActor (Any?, String?) -> Void
     ) {
-        MainActor.assumeIsolated { replyHandler(nil, browser.map { $0.save(message) } ?? "pane closed") }
+        MainActor.assumeIsolated {
+            guard browser?.review(message, reply: { replyHandler($0, nil) }) != true else { return }
+            replyHandler(nil, browser.map { $0.save(message) } ?? "pane closed")
+        }
     }
 }
 

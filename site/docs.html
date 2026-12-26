@@ -116,7 +116,20 @@
       <tr><td><code>saltty move down --pane N --to M</code></td><td>rearrange panes</td></tr>
       <tr><td><code>saltty even</code>, <code>saltty grid</code></td><td>even them all out, or rearrange into a near-square grid</td></tr>
       <tr><td><code>saltty close</code></td><td>a finished teammate closes its own pane</td></tr>
+      <tr><td><code>saltty review</code></td><td>show everything uncommitted in the repo, to keep, undo or comment on part by part</td></tr>
       <tr><td><code>saltty worktrees</code></td><td>list the repo's worktrees: branch, clean or dirty, open tab and agent status</td></tr>
+    </table>
+  </section>
+
+  <section id="review">
+    <h2>Review</h2>
+    <p style="margin-bottom: 12px"><kbd>⌘</kbd> <kbd>v</kbd> (tap), or an agent running <code>saltty review</code>, shows everything uncommitted in the repo and keeps up as the agent edits.</p>
+    <table>
+      <tr><td><kbd>j k</kbd></td><td>next, previous part</td></tr>
+      <tr><td><kbd>y</kbd></td><td>keep: folds it away. It comes back if the agent changes it. Nothing is staged or committed.</td></tr>
+      <tr><td><kbd>x</kbd></td><td>undo: takes the part out of the file, unless it changed since you saw it. The patch is saved in <code>~/.config/saltty/undone</code> first.</td></tr>
+      <tr><td><kbd>c</kbd></td><td>write a note; <kbd>⏎</kbd> adds it to the agent's prompt, where you send it when you're ready</td></tr>
+      <tr><td><kbd>u</kbd></td><td>take back a keep or an undo</td></tr>
     </table>
   </section>
 

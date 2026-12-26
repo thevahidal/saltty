@@ -49,9 +49,17 @@ extension WindowView {
     }
 
     func handleControl(_ request: Request, reply: @escaping @Sendable (Response) -> Void) {
-        guard request.cmd == "browser" else { return reply(handleControl(request)) }
+        guard ["browser", "review"].contains(request.cmd) else { return reply(handleControl(request)) }
         guard let id = request.pane, let (tab, target) = anyPane(id: id) else { return reply(.failure("no pane given")) }
         let args = request.args
+        if request.cmd == "review" {
+            guard let url = Review.url(for: args["cwd"] ?? "") else { return reply(.failure("not in a git repository")) }
+            let hasBrowser = tab.allPanes.contains { $0 is BrowserPane }
+            let spot = hasBrowser ? nil : self.spot("auto", for: target, in: tab)
+            let browser = tab.openReview(url, beside: spot?.pane ?? target, split: spot?.direction)
+            if spot?.crowded == true { tab.apply(.grid) }
+            return reply(Response(ok: true, pane: browser.id, text: "%\(browser.id) reviewing \(url.path)"))
+        }
         if args["action"] == "open" {
             guard let url = args["url"].flatMap(URL.init(string:)) else { return reply(.failure("not a URL")) }
             // The tab's first browser pane is placed like `--split auto`.
