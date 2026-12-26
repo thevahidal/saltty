@@ -18,6 +18,90 @@ enum BrowserScripts {
     })();
     """#
 
+    // Vim's keys for any page: scroll, and letters on links. `i` gives the page its own keys back until esc.
+    static let vimKeys = #"""
+    (() => {
+      if (location.protocol === 'saltty-review:') return;
+      const letters = 'asdfjklghweruio';
+      let hints = null, typed = '', behind = false, off = false, g = false;
+      const editing = el => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !/^(button|checkbox|radio|submit|reset|range|color|file|image)$/.test(el.type));
+      const focused = () => { let el = document.activeElement; while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement; return el; };
+      // What scrolls: the page, or the biggest scrolling part of an app that fills the window.
+      const scroller = () => {
+        const page = document.scrollingElement;
+        if (page && page.scrollHeight > innerHeight + 1) return page;
+        for (let el = document.elementFromPoint(innerWidth / 2, innerHeight / 2); el; el = el.parentElement)
+          if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
+        return page;
+      };
+      const scroll = by => scroller()?.scrollBy({ top: by, behavior: Math.abs(by) > 100 ? 'smooth' : 'instant' });
+      const end = () => { hints?.box.remove(); hints = null; typed = ''; };
+
+      function start() {
+        const found = [...document.querySelectorAll('a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[contenteditable=true],[onclick]')].filter(el => {
+          const r = el.getBoundingClientRect();
+          return r.width > 2 && r.height > 2 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth && !el.disabled && getComputedStyle(el).visibility !== 'hidden';
+        }).slice(0, letters.length ** 2);
+        if (!found.length) return;
+        const box = document.createElement('div');
+        box.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none';
+        const root = box.attachShadow({ mode: 'closed' });
+        const labels = found.map((el, i) => {
+          const r = el.getBoundingClientRect(), label = document.createElement('span');
+          label.textContent = found.length <= letters.length ? letters[i] : letters[Math.floor(i / letters.length)] + letters[i % letters.length];
+          label.style.cssText = `position:fixed;left:${Math.max(0, r.left - 4)}px;top:${Math.max(0, r.top - 4)}px;background:#E5B567;color:#0C0C0D;font:bold 11px ui-monospace,monospace;padding:1px 4px;border-radius:4px;box-shadow:0 2px 6px #0008`;
+          root.append(label);
+          return { el, label, text: label.textContent };
+        });
+        document.documentElement.append(box);
+        hints = { box, labels };
+      }
+
+      function pick(el) {
+        end();
+        if (editing(el)) return el.focus();
+        el.focus({ preventScroll: true });
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, metaKey: behind }));
+      }
+
+      addEventListener('keydown', e => {
+        // An agent's `browser press` is for the page.
+        if (!e.isTrusted || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+        const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+        if (hints) {
+          take();
+          if (e.key.length > 1) { if (e.key !== 'Shift') end(); return; }
+          const next = typed + e.key.toLowerCase(), left = hints.labels.filter(h => h.text.startsWith(next));
+          if (!left.length) return;
+          typed = next;
+          if (left.length === 1 && left[0].text === typed) return pick(left[0].el);
+          for (const h of hints.labels) h.label.style.display = left.includes(h) ? '' : 'none';
+          return;
+        }
+        if (e.key === 'Escape') { if (off) { off = false; take(); } else if (editing(focused())) focused().blur(); return; }
+        if (off || editing(focused())) return;
+        const first = g;
+        g = false;
+        switch (e.key) {
+          case 'j': scroll(70); break;
+          case 'k': scroll(-70); break;
+          case 'd': scroll(innerHeight / 2); break;
+          case 'u': scroll(-innerHeight / 2); break;
+          case 'g': if (first) scroll(-1e9); else g = true; break;
+          case 'G': scroll(1e9); break;
+          case 'H': history.back(); break;
+          case 'L': history.forward(); break;
+          case 'f': case 'F': behind = e.key === 'F'; start(); break;
+          case 'i': off = true; break;
+          default: return;
+        }
+        take();
+      }, true);
+      addEventListener('scroll', end, true);
+      addEventListener('pagehide', end);
+    })();
+    """#
+
     // The page as text: headings, visible text, and interactive elements with refs (`[e3] button "Sign in"`).
     static let snapshot = #"""
     const interactive = 'a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=tab],[role=menuitem],[role=switch],[contenteditable=true]';

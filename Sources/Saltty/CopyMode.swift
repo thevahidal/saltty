@@ -3,7 +3,7 @@ import Foundation
 // A cursor over a snapshot of a pane's text, moved with Vim keys.
 // Rows count from the top of the scrollback; `top` is the first visible row.
 struct CopyMode {
-    enum Result { case stay, exit, yank(String) }
+    enum Result { case stay, exit, yank(String), send(String) }
     struct Pos: Comparable {
         var row: Int, col: Int
         static func < (a: Pos, b: Pos) -> Bool { (a.row, a.col) < (b.row, b.col) }
@@ -23,9 +23,14 @@ struct CopyMode {
     private(set) var typing: String?
     private(set) var query = ""
     private(set) var matches: [Pos] = []
+    private let commands: [CommandBlock]
+    // The prompt after the last command.
+    private let prompt: Int
 
-    init(lines: [String], height: Int, top: Int, row: Int, col: Int) {
+    init(lines: [String], height: Int, top: Int, row: Int, col: Int, commands: [CommandBlock] = [], prompt: Int? = nil) {
         text = lines.isEmpty ? [""] : lines
+        self.commands = CommandBlocks.locate(commands, in: text)
+        self.prompt = min(prompt ?? text.count, text.count)
         self.lines = text.map { Array($0) }
         self.height = max(1, height)
         self.top = top
@@ -84,6 +89,16 @@ struct CopyMode {
             guard let text = yank() else { break }
             anchor = nil
             return .yank(text)
+        case "J": if let next = commands.first(where: { $0.row > row }) { goTo(next.row) }
+        case "K": if let last = commands.last(where: { $0.row < row }) { goTo(last.row) }
+        case "o":
+            guard let output, !output.isEmpty else { break }
+            anchor = Pos(row: output.lowerBound, col: 0)
+            lineSelect = true
+            row = output.upperBound - 1
+        case "a":
+            guard let text = yank() ?? commandText else { break }
+            return .send(text)
         case "/": typing = ""
         case "n": jump(forward: true)
         case "N": jump(forward: false)
@@ -98,6 +113,29 @@ struct CopyMode {
         col = min(max(col, 0), max(lines[row].count - 1, 0))
         top = min(max(top, row - height + 1), row)
         top = min(max(top, 0), max(lines.count - height, 0))
+    }
+
+    // MARK: Commands
+
+    // The command the cursor is on or in the output of.
+    private var command: Int? { commands.lastIndex { $0.row <= row } }
+
+    private var output: Range<Int>? {
+        guard let i = command else { return nil }
+        let next = i + 1 < commands.count ? commands[i + 1].row : prompt
+        guard next > commands[i].row else { return nil }
+        return CommandBlocks.output(of: commands[i].row, next: next) { text[$0] }
+    }
+
+    private var commandText: String? {
+        guard let i = command, let output else { return nil }
+        return text[commands[i].row..<output.upperBound].joined(separator: "\n")
+    }
+
+    // Near the top, so its output shows.
+    private mutating func goTo(_ row: Int) {
+        (self.row, col) = (row, 0)
+        top = row - 2
     }
 
     // MARK: Yank

@@ -6,6 +6,7 @@ final class RewindView: NSView {
 
     private let snapshots: [Snapshot]
     private var cursor: RewindCursor
+    private var scrubbing = false
     private let timelineHeight: CGFloat = 72
     private let lineHeight: CGFloat = 14
 
@@ -24,6 +25,20 @@ final class RewindView: NSView {
     override var acceptsFirstResponder: Bool { true }
 
     override func keyDown(with event: NSEvent) {}
+
+    var onStep: () -> Void = {}
+
+    override func mouseDown(with event: NSEvent) {
+        scrubbing = convert(event.locationInWindow, from: nil).y > bounds.height - timelineHeight
+        mouseDragged(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard scrubbing else { return }
+        cursor.scrub(to: (convert(event.locationInWindow, from: nil).x - 40) / max(bounds.width - 80, 1))
+        needsDisplay = true
+        onStep()
+    }
 
     var status: String { rewindLabel(snapshots[cursor.index], index: cursor.index, count: cursor.count) }
 

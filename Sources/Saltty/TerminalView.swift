@@ -104,7 +104,11 @@ final class TerminalView: NSView, @preconcurrency NSTextInputClient {
     // MARK: Copy mode
 
     // Total rows, first visible row and visible rows. Zero until libghostty first reports it.
-    var scrollbar = ghostty_action_scrollbar_s()
+    var scrollbar = ghostty_action_scrollbar_s() { didSet { failureMarks?.needsDisplay = true } }
+    var commands: [CommandBlock] = []
+    // The row the shell's prompt is waiting on.
+    var promptRow: Int?
+    weak var failureMarks: NSView?
 
     struct Grid {
         let origin: CGPoint

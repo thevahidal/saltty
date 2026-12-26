@@ -130,9 +130,12 @@
       <tr><td><kbd>f</kbd> (tap only)</td><td>hints: label URLs, paths, <code>file:line</code> and git hashes</td></tr>
       <tr><td><kbd>o</kbd> (tap only)</td><td>jump back to where you were</td></tr>
       <tr><td><kbd>a</kbd> (tap only)</td><td>jump to the next agent waiting for you</td></tr>
-      <tr><td><kbd>d</kbd> (tap only)</td><td>worktrees: <kbd>j k</kbd> move, <kbd>⏎</kbd> open, <kbd>x</kbd> remove</td></tr>
+      <tr><td><kbd>d</kbd> (tap only)</td><td>worktrees: <kbd>j k</kbd> move, <kbd>⏎</kbd> open, <kbd>m</kbd> merge, <kbd>x</kbd> remove</td></tr>
+      <tr><td><kbd>⌘</kbd><kbd>p</kbd> (held)</td><td>find any tab, pane, command, folder or visited page; <kbd>⌘j ⌘k</kbd> or arrows move</td></tr>
+      <tr><td><kbd>space</kbd> (tap only)</td><td>mission control: <kbd>h j k l</kbd> move, <kbd>⏎</kbd> open, <kbd>i</kbd> answer an agent, <kbd>esc</kbd> back</td></tr>
+      <tr><td><kbd>c</kbd> (tap only)</td><td>new agent task in a worktree of its own</td></tr>
       <tr><td><kbd>v</kbd> (tap only)</td><td>review what's uncommitted: <kbd>j k</kbd> move, <kbd>y</kbd> keep, <kbd>x</kbd> undo, <kbd>c</kbd> note to agent, <kbd>u</kbd> take back</td></tr>
-      <tr><td><kbd>u</kbd> (tap only)</td><td>rewind: <kbd>h l</kbd> step, <kbd>b</kbd> branch, <kbd>esc</kbd> back to live</td></tr>
+      <tr><td><kbd>u</kbd> (tap only)</td><td>rewind: <kbd>h l</kbd> step, or drag along the timeline, <kbd>b</kbd> branch, <kbd>esc</kbd> back to live</td></tr>
     </table>
   </section>
 
@@ -145,6 +148,9 @@
       <tr><td><kbd>u</kbd> / <kbd>d</kbd></td><td>half a page up / down</td></tr>
       <tr><td><kbd>v</kbd> / <kbd>V</kbd></td><td>select characters / lines</td></tr>
       <tr><td><kbd>y</kbd></td><td>copy the selection and leave</td></tr>
+      <tr><td><kbd>⇧j</kbd> / <kbd>⇧k</kbd></td><td>next / previous command (failed ones have a red edge)</td></tr>
+      <tr><td><kbd>o</kbd></td><td>select what the command printed</td></tr>
+      <tr><td><kbd>a</kbd></td><td>put the selection, or the command and its output, in the agent's prompt</td></tr>
       <tr><td><kbd>/</kbd> then <kbd>enter</kbd></td><td>search (case-sensitive only with a capital letter)</td></tr>
       <tr><td><kbd>n</kbd> / <kbd>N</kbd></td><td>next / previous match</td></tr>
       <tr><td><kbd>esc</kbd></td><td>drop the selection, or leave</td></tr>
@@ -158,6 +164,7 @@
       <tr><td>a label</td><td>open it: pages, images, PDFs and Markdown in the browser pane, code in <code>$EDITOR</code>, folders in Finder; a git hash is copied</td></tr>
       <tr><td><kbd>⇧</kbd> + label</td><td>copy it</td></tr>
       <tr><td><kbd>esc</kbd></td><td>cancel</td></tr>
+      <tr><td>hold the label's last key</td><td>peek at the file or page until you let go</td></tr>
     </table>
   </section>
 
@@ -167,6 +174,10 @@
     <table>
       <tr><td><kbd>b</kbd> then a key</td><td>drive the tab's browser pane from any pane: <kbd>r</kbd> reload, <kbd>h l</kbd> back and forward, <kbd>j k</kbd> tabs, <kbd>t</kbd> new tab, <kbd>w</kbd> close tab, <kbd>o</kbd> type an address, <kbd>f</kbd> find, <kbd>+ - 0</kbd> zoom</td></tr>
       <tr><td><kbd>b</kbd> <kbd>p</kbd> then a key</td><td>paint tools: <kbd>s</kbd> pick, <kbd>d</kbd> draw, <kbd>b</kbd> box, <kbd>t</kbd> text, <kbd>a</kbd> crop, <kbd>c</kbd> color, <kbd>w</kbd> width, <kbd>u r</kbd> undo and redo, <kbd>x</kbd> clear, <kbd>⏎</kbd> add to chat, <kbd>h</kbd> hide</td></tr>
+      <tr><td><kbd>j k</kbd>, <kbd>d u</kbd>, <kbd>gg G</kbd></td><td>scroll the page</td></tr>
+      <tr><td><kbd>f</kbd> / <kbd>⇧f</kbd></td><td>letters on links and fields: open, or open in a tab behind</td></tr>
+      <tr><td><kbd>⇧h ⇧l</kbd></td><td>back, forward</td></tr>
+      <tr><td><kbd>i</kbd></td><td>give the page its own keys, until <kbd>esc</kbd></td></tr>
     </table>
   </section>
 

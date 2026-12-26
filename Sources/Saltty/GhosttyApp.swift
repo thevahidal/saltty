@@ -195,6 +195,7 @@ final class GhosttyApp {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     view.pwd = pwd
+                    view.promptComing()
                     (view.superview as? PaneContainerView)?.onChange()
                 }
             }
@@ -203,10 +204,11 @@ final class GhosttyApp {
         case GHOSTTY_ACTION_COMMAND_FINISHED:
             guard target.tag == GHOSTTY_TARGET_SURFACE,
                   let userdata = ghostty_surface_userdata(target.target.surface) else { return false }
-            let view = Self.view(userdata)
+            let view = Self.view(userdata), exitCode = Int(action.action.command_finished.exit_code)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     view.takesNavKeys = false
+                    view.commandFinished(exitCode: exitCode)
                     WindowView.scheduleSave(reason: "command")
                 }
             }

@@ -23,6 +23,8 @@ final class WindowView: NSView {
     private weak var rewindReturn: NSView?
     var mission: MissionControl?
     var palette: PalettePanel?
+    var held: HeldHint?
+    var peek: PeekView?
     private var quitHint: NSView?
     // The tab last pressed in the bar: the one a drag carries, even if the current one changes under it.
     private weak var pressed: PaneContainerView?
@@ -78,6 +80,8 @@ final class WindowView: NSView {
     private func resetLeader() {
         leader.reset()
         refreshWaiting()
+        // Its key up goes to another window.
+        _ = letGo()
         // Only the key window's terminal shows a focused cursor.
         if let window, let surface = (window.firstResponder as? TerminalView)?.surface {
             ghostty_surface_set_focus(surface, window.isKeyWindow)
@@ -145,6 +149,7 @@ final class WindowView: NSView {
         whichKey.frame = NSRect(x: area.midX - width / 2, y: area.maxY - 16 - height, width: width, height: height)
         rewind?.frame = area
         mission?.frame = area
+        peek?.frame = area.insetBy(dx: area.width * 0.12, dy: area.height * 0.08)
         if let palette {
             let width = min(620, area.width - 32)
             palette.frame = NSRect(x: area.midX - width / 2, y: area.minY + area.height * 0.16, width: width, height: palette.preferredHeight)
@@ -506,6 +511,7 @@ final class WindowView: NSView {
             leader.modifiersChanged(cmdOnly: mods == .command, cmd: mods.contains(.command), at: event.timestamp)
             refreshWaiting()
         case .keyUp:
+            if let hint = letGo(event.keyCode) { open(hint.target, from: hint.pane) }
             return swallowed.remove(event.keyCode) == nil ? event : nil
         case .keyDown:
             // esc puts a dragged tab or pane back.
@@ -513,6 +519,8 @@ final class WindowView: NSView {
                 swallowed.insert(event.keyCode)
                 return nil
             }
+            // Auto-repeats of the key held for a peek.
+            if held != nil, event.isARepeat { return nil }
             if let picker, leader.waiting == .none, !mods.contains(.command) {
                 worktreeKey(picker, event.shortcutCharacters(event.characters))
                 refreshWaiting()
@@ -538,7 +546,7 @@ final class WindowView: NSView {
             }
             // So do hints.
             if hintMode != nil, leader.waiting == .none, !mods.contains(.command) {
-                hintKey(event.shortcutCharacters(event.characters))
+                hintKey(event.shortcutCharacters(event.characters), code: event.keyCode)
                 refreshWaiting()
                 swallowed.insert(event.keyCode)
                 return nil
@@ -706,6 +714,7 @@ final class WindowView: NSView {
     private func startRewind() {
         Recorder.record([panes], reason: "rewind")
         guard let view = RewindView(snapshots: Recorder.snapshots(of: panes)) else { return }
+        view.onStep = { [weak self] in self?.refreshStatus() }
         addSubview(view, positioned: .below, relativeTo: bar)
         rewind = view
         rewindReturn = panes.focusedPane
@@ -829,7 +838,7 @@ final class WindowView: NSView {
         for tab in tabs { tab.hintViews = [] }
     }
 
-    private func hintKey(_ key: String) {
+    private func hintKey(_ key: String, code: UInt16) {
         // A pane closing takes the hints with it.
         guard var mode = hintMode, !panes.hintViews.isEmpty else { return endHints() }
         let result = mode.key(key)
@@ -843,11 +852,18 @@ final class WindowView: NSView {
             if copy || target.kind == .hash {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(target.text, forType: .string)
-            } else if target.kind == .url, let url = URL(string: target.text) {
-                show(url, from: pane)
-            } else if case .path(let line) = target.kind {
-                open(target.text, line: line, from: pane)
+            } else {
+                hold(target, from: pane, key: code)
             }
+        }
+    }
+
+    private func open(_ target: Target, from pane: TerminalView) {
+        guard pane.superview === panes else { return }
+        if target.kind == .url, let url = URL(string: target.text) {
+            show(url, from: pane)
+        } else if case .path(let line) = target.kind {
+            open(target.text, line: line, from: pane)
         }
     }
 

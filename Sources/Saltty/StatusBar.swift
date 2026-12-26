@@ -14,17 +14,21 @@ final class StatusBar: NSView {
     private let copyHints: [(KeyCap, NSTextField)] = [
         (KeyCap("v"), .mono("select")),
         (KeyCap("y"), .mono("yank")),
+        (KeyCap("⇧j ⇧k"), .mono("commands")),
+        (KeyCap("o"), .mono("output")),
+        (KeyCap("a"), .mono("to agent")),
         (KeyCap("/"), .mono("search")),
         (KeyCap("n"), .mono("next")),
         (KeyCap("esc"), .mono("exit")),
     ]
     private let hintHints: [(KeyCap, NSTextField)] = [
         (KeyCap("label"), .mono("open")),
+        (KeyCap("hold label"), .mono("peek")),
         (KeyCap("⇧ label"), .mono("copy")),
         (KeyCap("esc"), .mono("cancel")),
     ]
     private let rewindHints: [(KeyCap, NSTextField)] = [
-        (KeyCap("h l"), .mono("step")),
+        (KeyCap("h l"), .mono("step, or drag")),
         (KeyCap("H L"), .mono("jump 10")),
         (KeyCap("0 $"), .mono("first / last")),
         (KeyCap("b"), .mono("branch")),

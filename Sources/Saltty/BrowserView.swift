@@ -20,7 +20,8 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     // The page the marks belong to.
     private var markedPage: String?
     // The CSV or Markdown file on screen, and the one being loaded.
-    private var preview: Preview?
+    private var preview: Preview? { didSet { watch() } }
+    private var watching = false
     private var rendering: URL?
     // The repo under review, when that's the page.
     // The paint toolbar would cover its keys.
@@ -52,6 +53,11 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         for source in [BrowserScripts.console, BrowserScripts.input, BrowserScripts.network, BrowserScripts.scrolled] {
             config.userContentController.addUserScript(
                 WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        // In a world of its own, so the page can't see or change it.
+        if Settings.load().browserVimKeys {
+            config.userContentController.addUserScript(
+                WKUserScript(source: BrowserScripts.vimKeys, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .world(name: "saltty-keys")))
         }
         // Without a Safari version token, Google sites call this an unsupported browser.
         config.applicationNameForUserAgent = "Version/18.0 Safari/605.1.15"
@@ -147,6 +153,30 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
             webView.load(URLRequest(url: url))
+        }
+    }
+
+    // Shows what an agent writes to the file as it does.
+    private func watch() {
+        guard preview != nil, !watching else { return }
+        watching = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.watching = false
+                self?.showChanges()
+                self?.watch()
+            }
+        }
+    }
+
+    private func showChanges() {
+        guard !isHiddenOrHasHiddenAncestor, !webView.isLoading, let fresh = preview?.changedOnDisk() else { return }
+        webView.callAsyncJavaScript("return window.salttyUpdate?.(content) ?? false", arguments: ["content": fresh.content], in: nil, in: .page) { [weak self] result in
+            MainActor.assumeIsolated {
+                // Refused while there are unsaved edits, so saving still says the file changed.
+                guard let self, case .success(let shown) = result, shown as? Bool == true, self.preview?.token == fresh.token else { return }
+                self.preview = fresh
+            }
         }
     }
 

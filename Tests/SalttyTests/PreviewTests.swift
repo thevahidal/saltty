@@ -83,3 +83,40 @@ private func temporary(_ name: String, _ text: String) throws -> URL {
     #expect(try await eval(browser, "return document.querySelectorAll('tbody tr').length") == "3")
 
 }
+
+@MainActor @Test func previewsLightUpWhatChangesOnDisk() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "saltty-live-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let file = folder.appending(path: "a.csv"), notes = folder.appending(path: "b.md")
+    func check(_ browser: BrowserView, _ wanted: String) async throws {
+        let marked = "return [...document.querySelectorAll('.fresh')].map(e => e.textContent).join()"
+        var got = ""
+        for _ in 0..<60 {
+            got = try await eval(browser, marked)
+            if got == wanted { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(got == wanted)
+    }
+    try Data("n,v\na,1\nb,2\n".utf8).write(to: file)
+    let browser = BrowserView(url: file)
+    try await settle(browser)
+    try Data("n,v\na,1\nb,3\n".utf8).write(to: file)
+    try await check(browser, "3")
+    // A row put in the middle, then a column.
+    try Data("n,v\nz,9\na,1\nb,3\n".utf8).write(to: file)
+    try await check(browser, "z,9")
+    try Data("n,w,v\nz,x,9\na,y,1\nb,q,3\n".utf8).write(to: file)
+    try await check(browser, "w,x,y,q")
+    // Unsaved edits win.
+    _ = try await eval(browser, "const td = document.querySelector('td'); td.textContent = 'mine'; td.dispatchEvent(new Event('input')); return ''")
+    try Data("n\nother\n".utf8).write(to: file)
+    try await Task.sleep(for: .milliseconds(900))
+    #expect(try await eval(browser, "return document.querySelector('td').textContent") == "mine")
+
+    try Data("# T\n\none\n\n- a\n- b\n".utf8).write(to: notes)
+    let page = BrowserView(url: notes)
+    try await settle(page)
+    try Data("# T\n\ntwo\n\n- a\n- c\n".utf8).write(to: notes)
+    try await check(page, "two,c")
+}

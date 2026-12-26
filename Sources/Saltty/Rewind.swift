@@ -12,6 +12,8 @@ struct RewindCursor {
 
     mutating func step(_ delta: Int) { index = min(max(index + delta, 0), count - 1) }
     mutating func first() { index = 0 }
+    // The moment nearest a place on the timeline, from 0 to 1.
+    mutating func scrub(to place: Double) { index = Int((min(max(place, 0), 1) * Double(count - 1)).rounded()) }
     mutating func last() { index = max(0, count - 1) }
 }
 

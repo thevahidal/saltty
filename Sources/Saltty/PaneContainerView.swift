@@ -607,6 +607,11 @@ final class PaneContainerView: NSView {
                 add(numberBadge(i + 1, at: pane.frame.origin), above: pane)
             }
         }
+        for pane in panes where pane !== dragSource && pane.commands.contains(where: { $0.exitCode > 0 }) {
+            let marks = FailureMarks(pane: pane)
+            pane.failureMarks = marks
+            add(marks, above: pane)
+        }
         updateGlow(on: focused)
     }
 
@@ -830,7 +835,7 @@ final class PaneContainerView: NSView {
 }
 
 // Lets clicks through to the pane underneath.
-private final class PassThroughView: NSView {
+class PassThroughView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 

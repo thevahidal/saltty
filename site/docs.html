@@ -133,6 +133,13 @@
     </table>
   </section>
 
+  <section id="tasks">
+    <h2>Many agents at once</h2>
+    <p style="margin-bottom: 12px"><strong>Mission control</strong> (<kbd>⌘</kbd> then <kbd>space</kbd>) shows every tab of every window as a live card, waiting agents first with what they're asking. <kbd>i</kbd> answers one without opening it: <kbd>⏎</kbd> sends, and a single digit picks from a question's list at once.</p>
+    <p style="margin-bottom: 12px"><strong>New task</strong> (<kbd>⌘</kbd> then <kbd>c</kbd>): type what the agent should do. saltty branches off what the main worktree has checked out, in <code>.claude/worktrees/</code>, and starts the agent there in a new tab. That folder is added to the repo's <code>.git/info/exclude</code>. To run something beside the agent, set it once per repo: <code>git config saltty.dev "npm run dev"</code>.</p>
+    <p>When it's done, look it over with <kbd>⌘</kbd> <kbd>v</kbd>, then in the worktree list <kbd>m</kbd> merges its branch into the main worktree's. It refuses if either side has uncommitted changes, and undoes the merge if it conflicts.</p>
+  </section>
+
   <section id="worktrees">
     <h2>Worktrees</h2>
     <p>The list (<kbd>⌘</kbd> <kbd>d</kbd>) tags a worktree <code>stale</code> when its remote branch is gone, or its branch is merged into main and has moved on from it. <kbd>x</kbd> removes one after a confirm, never the main worktree, one with a tab open, or one git refuses (uncommitted changes). A branch fast-forwarded into main looks like a fresh one, so it isn't tagged.</p>
@@ -163,7 +170,7 @@
     <h2><code>open</code> and <code>$BROWSER</code></h2>
     <p style="margin-bottom: 12px"><code>open &lt;url&gt;</code> in a saltty shell opens it in the browser pane: saltty's own <code>open</code> comes first on PATH (after <code>saltty setup</code>). Web addresses and local HTML, PDF, image, video, audio, JSON, text, Markdown and CSV/TSV files go to the pane; anything else, or any flag like <code>open -a Safari …</code>, goes to macOS <code>open</code>. So agents that open a page by habit, like Claude Code checking a dev server, show it beside them without being told. Turn it off with <code>open-in-pane = false</code>.</p>
     <p style="margin-bottom: 12px"><code>$BROWSER</code> in saltty panes points at it as well, so tools that honour it (<code>python -m webbrowser</code>, <code>gh browse</code>, many dev servers) open there too. A sign-in started through <code>open</code> or <code>$BROWSER</code> in a saltty shell opens in the pane, without your normal browser's cookies; use <code>open -a Safari &lt;url&gt;</code> (or <code>open-in-pane = false</code>) when you need them.</p>
-    <p>CSV and TSV files open as a table: click a header to sort, type to filter, click a cell to edit, then <strong>Save</strong> or <kbd>⌘</kbd><kbd>⏎</kbd>. The first row is the header. Saving keeps the delimiter and line endings but drops quotes a field doesn't need, and refuses if the file changed on disk since it was shown. Reloading or closing the pane drops unsaved edits. Markdown files open rendered; raw HTML in them shows as text. Files over 2 MB or not UTF-8 aren't rendered.</p>
+    <p>CSV and TSV files open as a table: click a header to sort, type to filter, click a cell to edit, then <strong>Save</strong> or <kbd>⌘</kbd><kbd>⏎</kbd>. The first row is the header. Saving keeps the delimiter and line endings but drops quotes a field doesn't need, and refuses if the file changed on disk since it was shown. Reloading or closing the pane drops unsaved edits. When something else changes the file, the table or page follows and what changed lights up, unless you have unsaved edits. Markdown files open rendered; raw HTML in them shows as text. Files over 2 MB or not UTF-8 aren't rendered.</p>
   </section>
 
   <section id="neovim">
@@ -190,6 +197,8 @@ pane-edge = stop    # what h/j/k/l do at the edge: stop (default), wrap, or spli
 open-in-pane = true # `open &lt;url&gt;` in saltty shells uses the browser pane (default), or false for your browser
 browser-tabs-as-panes = true         # ⌘h/⌘l walk a browser pane's tabs first (default); false moves between panes only
 browser-new-tab = true             # ⌘t in a browser pane opens a browser tab (default); false opens a saltty tab
+browser-vim-keys = true            # j k d u gg G scroll pages and f labels links (default); false leaves pages alone
+agent = claude                     # what a new task runs, with the task as its argument
 search-engine = https://duckduckgo.com/?q=%s  # for text that is not an address; off to do nothing
 browser-profile = personal             # logins for browser panes; unset shares one
 profile = work ~/.claude-work          # panes opened from a shell with this CLAUDE_CONFIG_DIR use "work"</pre>

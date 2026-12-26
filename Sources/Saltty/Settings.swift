@@ -22,6 +22,8 @@ struct Settings {
     var browserTabsAsPanes = true
     // ⌘t in a browser pane opens a browser tab; false opens a saltty tab.
     var browserNewTab = true
+    // j k d u f in pages.
+    var browserVimKeys = true
     // Browser logins are kept apart per profile; `browserProfile` is the one when no `profile` line matches.
     var browserProfile: String?
     // Where non-addresses typed in the address bar go; `%s` is the text. nil does nothing.
@@ -101,6 +103,12 @@ struct Settings {
                 }
             case "agent":
                 settings.agent = parts[1]
+            case "browser-vim-keys":
+                if let value = Bool(parts[1]) {
+                    settings.browserVimKeys = value
+                } else {
+                    print("saltty config: browser-vim-keys must be true or false, not \(parts[1])")
+                }
             case "browser-profile":
                 settings.browserProfile = parts[1]
             case "profile":

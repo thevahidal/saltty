@@ -14,7 +14,8 @@ final class CopyModeView: NSView {
         mode = CopyMode(
             lines: lines, height: grid.rows, top: top,
             row: visible ? cursorRow : top + grid.rows - 1,
-            col: visible ? grid.cursorCol : 0
+            col: visible ? grid.cursorCol : 0,
+            commands: pane.commands, prompt: pane.promptRow
         )
         self.pane = pane
         super.init(frame: pane.frame)
@@ -36,6 +37,15 @@ final class CopyModeView: NSView {
         case .yank(let text):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
+            return false
+        case .send(let text):
+            guard let tab = superview as? PaneContainerView, tab.hasAgent, tab.agentPane !== pane else {
+                NSSound.beep()
+                break
+            }
+            // Not submitted: you may want to say something about it first.
+            tab.agentPane.paste(text + "\n")
+            tab.focus(tab.agentPane)
             return false
         case .stay: break
         }

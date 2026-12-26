@@ -131,6 +131,14 @@ Chrome colors are in `Sources/Saltty/Theme.swift`. Terminal colors are defaults 
 - `y` keep, `x` undo (patch saved first, refused if the part changed), `c` a note into the agent's prompt, `u` take back. ✓
 - Binary files and submodules can't be undone here.
 
+## Many agents at once ✓
+
+- Mission control: tap ⌘, space. Every tab as a live card, waiting agents first, `i` answers from the card. ✓
+- One task, one key: tap ⌘, `c`. Worktree, branch, tab, agent and `git config saltty.dev`; `m` in the worktree list merges. ✓
+- `⌘p` finds tabs, panes, commands, folders and pages. ✓
+- Command blocks in copy mode: `⇧j ⇧k`, `o`, `a`; red edge on failed ones. No folding: libghostty can't hide rows. ✓
+- Peek by holding a hint, a timeline to drag in rewind, Vim keys in pages, previews that light up as files change. ✓
+
 ## Previews
 
 Panes that show what agents make, next to them. Each is a pane kind like the browser pane, opened by `saltty` commands and by `open`.
