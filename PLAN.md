@@ -141,7 +141,7 @@ Cover most of what the Claude desktop app gives an agent session, with saltty pa
 ## Later
 
 - Project switcher (`⌘P`) with saved layouts and worktree-per-task.
-- Keyboard navigation in browser panes, Vimium-style: hint labels on links (like hint mode), `j k` scroll, `H L` back and forward, `o` open a URL, `/` find. Also an address bar.
+- Keyboard navigation in browser panes, Vimium-style: hint labels on links (like hint mode), `j k` scroll, `H L` back and forward. Find (`⌘f`), the address bar and its key (`⌘o`) are done.
 - Relayout panes: preset layouts are on tap ⌘, `e` ✓. Next, the tmux shim can honour Claude's `select-layout` and `resize-pane`.
 - `ctrl+hjkl` across Neovim and saltty splits.
 - An optional top bar on each pane, similar to the tab bar.

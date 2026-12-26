@@ -43,6 +43,7 @@ enum Skill {
         - `saltty browser console [--grep regex]` prints console messages and page errors since the last call; with `--grep` it takes only the matching lines.
         - `saltty browser network [--grep regex]` prints fetch and XHR requests (method, url, status, time) since the last call.
         - `saltty browser screenshot [file.png]` saves a PNG and prints its path; read the file to see the page.
+        - An alert, confirm or file picker your command opens is dismissed (confirm answers Cancel) and logged to `console`. To accept one, first run `saltty browser eval 'window.confirm = () => true'`.
         - `saltty browser url` prints the current address.
 
         Add `--pane N` to act on a particular browser pane. To check your work in a web app: open it, snapshot, click and fill through the flow, then read `console` for errors and take a screenshot.

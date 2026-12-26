@@ -30,7 +30,9 @@ enum LeaderAction {
 }
 
 enum BrowserCommand: Equatable {
-    case reload, back, forward, newTab, closeTab, address
+    case reload, back, forward, newTab, closeTab, address, find
+    // 1 in, -1 out, 0 back to normal.
+    case zoom(Int)
     // -1 or 1, wrapping around.
     case stepTab(Int)
     case showTools, hideTools, tool(MarkupTool), color, width, undo, redo, clear, send
@@ -111,8 +113,8 @@ struct LeaderController {
             if key.lowercased() == "u" { return .perform(shift ? .redoLayout : .undoLayout) }
             return Self.layout(key).map { .perform(.layout($0)) } ?? .eat
         case .browser:
-            // h/j/k/l repeat.
-            if let command = Self.browserStep(key) { return .perform(.browser(command)) }
+            // h/j/k/l and zoom repeat.
+            if let command = Self.browserStep(key) ?? Self.zoom(key) { return .perform(.browser(command)) }
             waiting = key == "p" ? .paint : .none
             return Self.browser(key).map { .perform(.browser($0)) } ?? .eat
         case .paint:
@@ -130,6 +132,8 @@ struct LeaderController {
         case .none:
             // ⌘⇧ + h/j/k/l splits directly, like ⌘S then h/j/k/l.
             if cmdShift, key.lowercased() == "t" { return .perform(.reopenClosed) }
+            // ⌘+ is ⌘⇧= on most layouts.
+            if cmdShift, inBrowser, let zoom = Self.zoom(key) { return .perform(.browser(zoom)) }
             if cmdShift { return Self.direction(key.lowercased()).map { .perform(.split($0)) } ?? .pass }
             guard cmdOnly else { return .pass }
             return command(key, held: true) ?? .pass
@@ -142,6 +146,11 @@ struct LeaderController {
         if inBrowser {
             switch key {
             case "r" where held: return .perform(.browser(.reload))
+            // Tapped f is still hints, and tapped o still jumps back.
+            case "f" where held: return .perform(.browser(.find))
+            case "o" where held: return .perform(.browser(.address))
+            case "=", "+", "-", "0":
+                if held, let zoom = Self.zoom(key) { return .perform(.browser(zoom)) }
             case "[": return .perform(.browser(.back))
             case "]": return .perform(.browser(.forward))
             case "w": return .perform(.browser(.closeTab))
@@ -235,6 +244,8 @@ struct LeaderController {
             Hint(key: "t", action: "new tab"),
             Hint(key: "w", action: "close tab"),
             Hint(key: "o", action: "open address"),
+            Hint(key: "f", action: "find in page"),
+            Hint(key: "+ - 0", action: "zoom"),
             Hint(key: "p", action: "+paint"),
         ]
         case .paint: [
@@ -264,12 +275,22 @@ struct LeaderController {
         }
     }
 
+    private static func zoom(_ key: String) -> BrowserCommand? {
+        switch key {
+        case "+", "=": .zoom(1)
+        case "-": .zoom(-1)
+        case "0": .zoom(0)
+        default: nil
+        }
+    }
+
     private static func browser(_ key: String) -> BrowserCommand? {
         switch key {
         case "r": .reload
         case "t": .newTab
         case "w": .closeTab
         case "o": .address
+        case "f": .find
         case "p": .showTools
         default: nil
         }

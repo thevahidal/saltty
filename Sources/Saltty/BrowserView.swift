@@ -28,6 +28,15 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     private var requested: URL?
     // The address whose load failed, while the error page shows.
     private var failedURL: URL?
+    private let findBar = FindBar()
+    private let notice = DownloadNotice()
+    private var downloads: [WKDownload: URL] = [:]
+    // Agent commands still running; nobody may be there to answer a dialog they open.
+    private var commands: Set<UUID> = []
+    private var dialog: NSWindow?
+    // Dialogs this page has shown, and whether the user has had enough of them.
+    private var dialogs = 0
+    private var muted = false
 
     // `url` is nil for a window a page opened; WebKit then loads it, with `config` linking the two.
     init(url: URL?, profile: String? = nil, configuration config: WKWebViewConfiguration = WKWebViewConfiguration()) {
@@ -43,8 +52,12 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         }
         // Without a Safari version token, Google sites call this an unsupported browser.
         config.applicationNameForUserAgent = "Version/18.0 Safari/605.1.15"
-        webView = FocusWebView(frame: .zero, configuration: config)
-        super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+        // Adds Inspect Element to the page's menu.
+        config.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        webView = FocusWebView(frame: NSRect(x: 0, y: 0, width: 900, height: 600), configuration: config)
+        super.init(frame: webView.frame)
+        // Not set in `layout`: a docked inspector takes part of the page's space.
+        webView.autoresizingMask = [.width, .height]
         config.userContentController.add(ConsoleHandler(self), name: "saltty")
         config.userContentController.addScriptMessageHandler(SaveHandler(self), contentWorld: .page, name: "salttySave")
         webView.navigationDelegate = self
@@ -55,6 +68,10 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         addSubview(webView)
         addSubview(markup)
         addSubview(bar)
+        addSubview(notice)
+        addSubview(findBar)
+        findBar.onFind = { [weak self] in self?.find($0, backwards: $1, typing: $2) }
+        findBar.onClose = { [weak self] in self?.closeFind() }
         bar.shadow = NSShadow()
         bar.layer?.shadowColor = NSColor.black.cgColor
         bar.layer?.shadowOpacity = 0.5
@@ -73,7 +90,13 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         }
         // Title and address show in the pane header and are saved with the tab.
         observers = [
-            webView.observe(\.title) { [weak self] _, _ in MainActor.assumeIsolated { self?.changed() } },
+            webView.observe(\.title) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if !self.webView.isLoading, self.failedURL == nil, let url = self.webView.url { History.of(self.tabs?.profile).rename(url, to: self.webView.title ?? "") }
+                    self.changed()
+                }
+            },
             webView.observe(\.url) { [weak self] _, _ in
                 MainActor.assumeIsolated {
                     self?.leftPage()
@@ -154,6 +177,11 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
 
     // Links, reload and back to a CSV or Markdown file render it again instead of showing its source.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        if action.navigationType == .linkActivated, action.modifierFlags.contains(.command), let url = action.request.url {
+            decisionHandler(.cancel)
+            if mayOpen(url, from: action) { tabs?.open(url, behind: true) }
+            return
+        }
         guard action.targetFrame?.isMainFrame == true, let url = action.request.url else { return decisionHandler(.allow) }
         if url == rendering {
             rendering = nil
@@ -197,7 +225,19 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
             target = folder.appending(path: "\(stem) \(n)").appendingPathExtension(name.pathExtension)
             n += 1
         }
+        downloads[download] = target
+        notice.show("Downloading \(target.lastPathComponent)…", done: false)
         completionHandler(target)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = downloads.removeValue(forKey: download) else { return }
+        notice.show("Saved \(file.lastPathComponent) to Downloads", file: file, done: true)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        let name = downloads.removeValue(forKey: download)?.lastPathComponent ?? "file"
+        notice.show("Couldn't download \(name): \(error.localizedDescription)", done: true)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
@@ -216,7 +256,10 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard let next = stale else { return }
+        guard let next = stale else {
+            if failedURL == nil, let url = webView.url { History.of(tabs?.profile).add(url, title: webView.title ?? "") }
+            return
+        }
         stale = nil
         render(next, newEntry: false)
     }
@@ -224,6 +267,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     // A new document, even at the same address: what was marked or picked is gone.
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         resetAnnotate()
+        (dialogs, muted) = (0, false)
         // The new page reports its own scroll only once it has loaded.
         scrolled(to: .zero)
     }
@@ -257,25 +301,30 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
 
     private func changed() { tabs?.changed() }
 
-    // A window a page opens becomes a tab. Only local pages may open local files.
+    // Only local pages may open local files.
+    private func mayOpen(_ url: URL, from action: WKNavigationAction) -> Bool {
+        !url.isFileURL || action.sourceFrame.securityOrigin.protocol == "file"
+    }
+
+    // A window a page opens becomes a tab.
     func webView(
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
         for action: WKNavigationAction, windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         if let url = action.request.url, url.isFileURL {
-            if action.sourceFrame.securityOrigin.protocol == "file" { tabs?.open(url) }
+            if mayOpen(url, from: action) { tabs?.open(url) }
             return nil
         }
         return tabs?.adopt(configuration).webView
     }
 
     func webViewDidClose(_ webView: WKWebView) {
-        if let tabs, let index = tabs.pages.firstIndex(of: self) { tabs.close(index) }
+        if let tabs, let index = tabs.pages.firstIndex(of: self) { tabs.close(index, record: false) }
     }
 
     // Marks are kept in page coordinates, so they scroll with it.
     fileprivate func scrolled(to point: NSPoint) {
-        markup.setBoundsOrigin(point)
+        markup.setBoundsOrigin(NSPoint(x: point.x * webView.pageZoom, y: point.y * webView.pageZoom))
         markup.needsDisplay = true
     }
 
@@ -309,6 +358,112 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         }
     }
 
+    // MARK: Find and zoom
+
+    func showFind() {
+        findBar.edit()
+        needsLayout = true
+    }
+
+    private func closeFind() {
+        findBar.isHidden = true
+        needsLayout = true
+        webView.takeFocus()
+    }
+
+    private func find(_ text: String, backwards: Bool, typing: Bool) {
+        // WebKit searches on from the selection, so a longer word must start again at the match it has.
+        if typing { webView.evaluateJavaScript("getSelection().rangeCount && getSelection().collapseToStart()") }
+        guard !text.isEmpty else { return findBar.found = true }
+        let options = WKFindConfiguration()
+        options.backwards = backwards
+        webView.find(text, configuration: options) { [weak self] result in
+            MainActor.assumeIsolated {
+                if let self, self.findBar.text == text { self.findBar.found = result.matchFound }
+            }
+        }
+    }
+
+    private static let zooms: [CGFloat] = [0.5, 0.75, 0.85, 1, 1.15, 1.25, 1.5, 1.75, 2, 2.5, 3]
+
+    func zoom(_ step: Int) {
+        let index = (Self.zooms.firstIndex(of: webView.pageZoom) ?? 3) + step
+        guard Self.zooms.indices.contains(index) else { return }
+        // Marks don't grow with the page.
+        resetAnnotate()
+        webView.pageZoom = step == 0 ? 1 : Self.zooms[index]
+        webView.evaluateJavaScript("[scrollX, scrollY]") { [weak self] value, _ in
+            if let at = value as? [Double] { self?.scrolled(to: NSPoint(x: at[0], y: at[1])) }
+        }
+    }
+
+    // MARK: Dialogs
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping @MainActor () -> Void) {
+        ask("alert", message, frame, cancel: false) { _ in completionHandler() }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping @MainActor (Bool) -> Void) {
+        ask("confirm", message, frame, then: completionHandler)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping @MainActor (String?) -> Void) {
+        let field = NSTextField(string: defaultText ?? "")
+        field.frame.size = NSSize(width: 230, height: 24)
+        ask("prompt", prompt, frame, field: field) { completionHandler($0 ? field.stringValue : nil) }
+    }
+
+    private func ask(_ kind: String, _ message: String, _ frame: WKFrameInfo, cancel: Bool = true, field: NSTextField? = nil,
+                     then: @escaping @MainActor (Bool) -> Void) {
+        guard let window = windowForDialog(kind, message), !muted else { return then(false) }
+        let alert = NSAlert()
+        let host = frame.securityOrigin.host
+        alert.messageText = host.isEmpty ? "This page says" : "\(host) says"
+        alert.informativeText = String(message.prefix(1000))
+        alert.addButton(withTitle: "OK")
+        if cancel { alert.addButton(withTitle: "Cancel") }
+        alert.accessoryView = field
+        if field != nil { alert.window.initialFirstResponder = field }
+        alert.showsSuppressionButton = dialogs > 0
+        alert.suppressionButton?.title = "Don't let this page ask again"
+        dialogs += 1
+        dialog = alert.window
+        alert.beginSheetModal(for: window) { [weak self] answer in
+            self?.dialog = nil
+            if alert.suppressionButton?.state == .on { self?.muted = true }
+            then(answer == .alertFirstButtonReturn)
+        }
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping @MainActor ([URL]?) -> Void) {
+        guard let window = windowForDialog("file picker", "") else { return completionHandler(nil) }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        dialog = panel
+        panel.beginSheetModal(for: window) { [weak self] answer in
+            self?.dialog = nil
+            completionHandler(answer == .OK ? panel.urls : nil)
+        }
+    }
+
+    // Nil, and logged, when an agent's command opened it, the page is out of sight or the window already has a dialog.
+    private func windowForDialog(_ kind: String, _ message: String) -> NSWindow? {
+        if commands.isEmpty, !isHiddenOrHasHiddenAncestor, let window, window.attachedSheet == nil { return window }
+        logged("dialog", "\(kind) dismissed: \(message)")
+        return nil
+    }
+
+    // WebKit throws if a dialog is never answered, so one can't outlive its page.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow !== window, let dialog { dialog.sheetParent?.endSheet(dialog, returnCode: .cancel) }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     // MARK: Annotate
 
     private func use(_ tool: MarkupTool?) {
@@ -337,12 +492,16 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
 
     override func layout() {
         super.layout()
-        webView.frame = bounds
-        markup.frame = bounds
+        let page = webView.frame
+        markup.frame = page
+        findBar.frame.origin = NSPoint(x: max(4, page.maxX - findBar.frame.width - 12), y: page.maxY - findBar.frame.height - 8)
+        let width = min(notice.size.width, bounds.width - 24)
+        let top = findBar.isHidden ? page.maxY : findBar.frame.minY
+        notice.frame = NSRect(x: page.maxX - width - 12, y: top - notice.size.height - 8, width: width, height: notice.size.height)
         bar.maxWidth = bounds.width - 8
         let size = bar.fittingSize
         // Floats over the foot of the page.
-        bar.frame = NSRect(x: max(4, (bounds.width - size.width) / 2), y: 10, width: size.width, height: size.height)
+        bar.frame = NSRect(x: max(4, (bounds.width - size.width) / 2), y: page.minY + 10, width: size.width, height: size.height)
     }
 
     // Waits for a click on the page, then waits for the next one while the pick tool stays on.
@@ -389,8 +548,22 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
 
     // MARK: Automation
 
+    // Returns what to call when the command is done. A script may never finish, so it counts for `limit` seconds at most.
+    func beginCommand(limit: Double = 15) -> @MainActor () -> Void {
+        let id = UUID()
+        commands.insert(id)
+        let end: @MainActor () -> Void = { [weak self] in _ = self?.commands.remove(id) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + limit) { MainActor.assumeIsolated { end() } }
+        return end
+    }
+
     // `args["action"]`: url, back, forward, snapshot, click, fill, drag, hover, press, scroll, eval, screenshot, console, network.
     func perform(_ args: [String: String], reply: @escaping @Sendable (Response) -> Void) {
+        let end = beginCommand()
+        let reply = { @Sendable (response: Response) in
+            MainActor.assumeIsolated { end() }
+            reply(response)
+        }
         let text = { (text: String) in reply(Response(ok: true, pane: self.paneID, text: text)) }
         let fail = { (message: String) in reply(.failure(message)) }
         switch args["action"] ?? "" {
@@ -448,6 +621,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         _ done: @escaping @MainActor (String) -> Void, _ fail: @escaping @MainActor (String) -> Void
     ) {
         whenLoaded {
+            guard self.dialog == nil else { return fail("the page is showing a dialog; the user has to answer it first") }
             self.webView.callAsyncJavaScript(body, arguments: arguments, in: nil, in: .page) { result in
                 MainActor.assumeIsolated {
                     switch result {
@@ -564,6 +738,12 @@ final class FocusWebView: WKWebView {
     override func resignFirstResponder() -> Bool {
         defer { superview?.superview?.superview?.needsLayout = true }
         return super.resignFirstResponder()
+    }
+
+    // A docked inspector resizes the page.
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        superview?.needsLayout = true
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

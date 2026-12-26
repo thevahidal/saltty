@@ -37,9 +37,9 @@ final class BrowserPane: NSView {
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
-    // A new tab, shown at once.
+    // A new tab, shown at once, or next to the current one and `behind` it.
     @discardableResult
-    func open(_ url: URL) -> BrowserView { add(BrowserView(url: url, profile: profile)) }
+    func open(_ url: URL, behind: Bool = false) -> BrowserView { add(BrowserView(url: url, profile: profile), at: behind ? current + 1 : nil, behind: behind) }
 
     // An open tab with the URL is reloaded; else `owner`'s tab takes it, or a blank one if there is no owner, else a new tab.
     // `replace` always loads into the current tab, and `new` skips `owner`'s.
@@ -66,14 +66,15 @@ final class BrowserPane: NSView {
     // The tab for a window a page opened.
     func adopt(_ configuration: WKWebViewConfiguration) -> BrowserView { add(BrowserView(url: nil, profile: profile, configuration: configuration)) }
 
-    private func add(_ page: BrowserView, at index: Int? = nil) -> BrowserView {
+    private func add(_ page: BrowserView, at index: Int? = nil, behind: Bool = false) -> BrowserView {
         let index = min(index ?? pages.count, pages.count)
         page.frame = bounds
         page.autoresizingMask = [.width, .height]
         addSubview(page)
         page.showTools(showsTools)
+        let shown = current
         pages.insert(page, at: index)
-        select(index)
+        select(behind ? shown : index)
         return page
     }
 
@@ -125,15 +126,19 @@ final class BrowserPane: NSView {
         return true
     }
 
-    // Closing the last tab closes the pane.
-    func close(_ index: Int) {
+    // Closing the last tab closes the pane. `record` is false for closes that aren't the user's, so Reopen skips them.
+    func close(_ index: Int, record: Bool = true) {
         guard pages.indices.contains(index) else { return }
         guard pages.count > 1 else {
             (superview as? PaneContainerView)?.close(self, confirm: false)
             return
         }
         let focused = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
-        pages.remove(at: index).removeFromSuperview()
+        let closed = pages.remove(at: index)
+        closed.removeFromSuperview()
+        if record, let url = closed.url, url.absoluteString != "about:blank" {
+            (superview as? PaneContainerView)?.onClosed(.browserTab(url, pane: id, profile: profile))
+        }
         select(current > index ? current - 1 : min(current, pages.count - 1))
         if focused { page.webView.takeFocus() }
     }
@@ -146,6 +151,8 @@ final class BrowserPane: NSView {
         case .newTab: header?.newTab()
         case .closeTab: close(current)
         case .address: header?.editAddress()
+        case .find: page.showFind()
+        case .zoom(let step): page.zoom(step)
         case .stepTab(let step): select((current + step + pages.count) % pages.count)
         case .showTools: showsTools = true
         case .hideTools: showsTools = false
@@ -176,7 +183,7 @@ final class BrowserPane: NSView {
             if action == "switch" {
                 select(index)
             } else if pages.count > 1 {
-                close(index)
+                close(index, record: false)
             } else {
                 // Reply first: this removes the pane.
                 reply(Response(ok: true, pane: id, text: "closed the browser pane"))

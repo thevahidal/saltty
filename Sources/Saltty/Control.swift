@@ -70,7 +70,11 @@ extension WindowView {
                 replace: args["replace"] != nil, owner: caller, new: args["new"] != nil, profile: profile)
             if spot?.crowded == true { tab.apply(.grid) }
             let page = browser.page
-            return page.whenLoaded { reply(Response(ok: true, pane: browser.id, text: "%\(browser.id) \(page.url?.absoluteString ?? url.absoluteString)")) }
+            let end = page.beginCommand()
+            return page.whenLoaded {
+                end()
+                reply(Response(ok: true, pane: browser.id, text: "%\(browser.id) \(page.url?.absoluteString ?? url.absoluteString)"))
+            }
         }
         guard let browser = target as? BrowserPane ?? tab.allPanes.lazy.compactMap({ $0 as? BrowserPane }).first else {
             return reply(.failure("no browser pane in this tab; run `saltty browser open <url>` first"))

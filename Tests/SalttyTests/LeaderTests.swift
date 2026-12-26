@@ -161,7 +161,8 @@ import Testing
     guard case .pass = leader.key("r", cmdOnly: true) else { Issue.record("⌘r should pass"); return }
     leader.hasBrowser = true
     leader.inBrowser = true
-    for (key, command) in [("r", BrowserCommand.reload), ("[", .back), ("]", .forward), ("w", .closeTab)] {
+    for (key, command) in [("r", BrowserCommand.reload), ("[", .back), ("]", .forward), ("w", .closeTab),
+                           ("f", .find), ("o", .address), ("=", .zoom(1)), ("-", .zoom(-1)), ("0", .zoom(0))] {
         guard case .perform(.browser(let got)) = leader.key(key, cmdOnly: true) else { Issue.record("⌘\(key) did nothing"); return }
         #expect(got == command)
     }
@@ -184,4 +185,16 @@ import Testing
 @Test func cmdShiftTReopensTheLastClosed() {
     var leader = LeaderController()
     guard case .perform(.reopenClosed) = leader.key("T", cmdOnly: false, cmdShift: true) else { Issue.record("⌘⇧T did nothing"); return }
+}
+
+@Test func cmdPlusZoomsOnlyInABrowserPane() {
+    var leader = LeaderController()
+    guard case .pass = leader.key("+", cmdOnly: false, cmdShift: true) else { Issue.record("⌘+ should pass"); return }
+    guard case .pass = leader.key("f", cmdOnly: true) else { Issue.record("⌘f should pass"); return }
+    leader.inBrowser = true
+    guard case .perform(.browser(.zoom(1))) = leader.key("+", cmdOnly: false, cmdShift: true) else { Issue.record("⌘+ did nothing"); return }
+    // Tapped f is still hints.
+    leader.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
+    leader.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
+    guard case .perform(.hints) = leader.key("f", cmdOnly: false) else { Issue.record("f should be hints"); return }
 }

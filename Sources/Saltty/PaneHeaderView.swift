@@ -37,6 +37,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     private let forward = PaneHeaderView.button("chevron.right")
     private let reload = PaneHeaderView.button("arrow.clockwise")
     private let address = NSTextField()
+    private let suggestions = SuggestionList()
     private let toolsToggle = PaneHeaderView.button("pencil.and.outline")
     private let progress = NSView()
     private let focusLine = NSView()
@@ -100,6 +101,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
             onDrag(drag)
         }
         tabs?.header = self
+        suggestions.onPick = { [weak self] in self?.go(to: $0.url) }
         let views: [NSView] = pane is BrowserPane
             ? [strip, number, back, forward, reload, address, toolsToggle]
             : [number, dot, name, cwd, branchIcon, branch]
@@ -181,7 +183,10 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
 
     // The pane, its tab or its window went away mid-drag.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow !== window { cancelDrag() }
+        if newWindow !== window {
+            cancelDrag()
+            suggestions.removeFromSuperview()
+        }
         super.viewWillMove(toWindow: newWindow)
     }
 
@@ -207,7 +212,8 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
             // Another tab: what was typed was for the old one.
             if browser !== shownPage, address.currentEditor() != nil {
                 address.abortEditing()
-                window?.makeFirstResponder(browser.webView)
+                suggestions.visits = []
+                browser.webView.takeFocus()
             }
             shownPage = browser
             toolsToggle.contentTintColor = tabs.showsTools ? Theme.selected : Theme.muted
@@ -236,6 +242,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
             }
             toolsToggle.frame = NSRect(x: bounds.width - 28, y: top + 2, width: 20, height: h - 4)
             address.frame = NSRect(x: x + 4, y: top + 3, width: max(0, toolsToggle.frame.minX - x - 10), height: h - 6)
+            placeSuggestions()
         } else {
             dot.frame = NSRect(x: x, y: (h - 6) / 2, width: 6, height: 6)
             x = dot.frame.maxX + 8
@@ -280,17 +287,44 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     @objc private func goForward() { browser?.webView.goForward() }
     @objc private func reloadOrStop() { browser?.reloadOrStop() }
 
-    // Enter goes there, Esc puts the old address back; both hand focus to the page.
+    func controlTextDidChange(_ notification: Notification) {
+        suggestions.visits = History.of(tabs?.profile).matches(address.stringValue)
+        // Over the page, so it can't be inside this row.
+        superview?.addSubview(suggestions)
+        placeSuggestions()
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) { suggestions.visits = [] }
+
+    private func placeSuggestions() {
+        guard let superview, suggestions.superview === superview else { return }
+        let field = superview.convert(address.frame, from: self)
+        suggestions.frame = NSRect(x: field.minX, y: field.maxY + 4, width: field.width, height: suggestions.height)
+    }
+
+    private func go(to text: String) {
+        guard let browser else { return }
+        browser.go(text)
+        browser.webView.takeFocus()
+    }
+
+    // Enter goes there, Esc puts the old address back; both hand focus to the page. Arrows and Tab walk the suggestions.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         guard let browser else { return false }
         if selector == #selector(insertNewline(_:)) {
-            browser.go(address.stringValue)
+            browser.go(suggestions.picked?.url ?? address.stringValue)
         } else if selector == #selector(cancelOperation(_:)) {
             address.stringValue = shownAddress
+        } else if !suggestions.visits.isEmpty, [#selector(moveDown(_:)), #selector(insertTab(_:))].contains(selector) {
+            suggestions.step(1)
+            return true
+        } else if !suggestions.visits.isEmpty, [#selector(moveUp(_:)), #selector(insertBacktab(_:))].contains(selector) {
+            suggestions.step(-1)
+            return true
         } else {
             return false
         }
-        window?.makeFirstResponder(browser.webView)
+        browser.webView.takeFocus()
         return true
     }
 }

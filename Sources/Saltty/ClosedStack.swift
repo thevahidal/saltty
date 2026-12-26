@@ -3,6 +3,7 @@ import Foundation
 enum Closed: Equatable {
     case tab(TabSpec, pinnedFile: String?)
     case pane(LayoutSpec)
+    case browserTab(URL, pane: Int, profile: String?)
 }
 
 struct ClosedStack {

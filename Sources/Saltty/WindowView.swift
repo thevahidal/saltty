@@ -196,6 +196,17 @@ final class WindowView: NSView {
             tab.pinnedFile = pinnedFile
             insert(tab, at: insertionIndex(current + 1, pinned: pinnedFile != nil, among: tabs.map { $0.pinnedFile != nil }))
         case .pane(let leaf): panes.reopen(leaf)
+        case .browserTab(let url, let id, let profile):
+            // Its own pane if that's still open, else one of this tab's, else a new one.
+            let browsers = { (tabs: [PaneContainerView]) in tabs.flatMap(\.allPanes).compactMap { $0 as? BrowserPane } }
+            let home = browsers(Self.all.flatMap(\.tabs)).first { $0.id == id } ?? browsers([panes]).first { $0.profile == profile }
+            guard let home, let tab = home.superview as? PaneContainerView else {
+                panes.focus(panes.openBrowser(url, beside: panes.focusedPane ?? panes.mainPane, profile: profile))
+                break
+            }
+            _ = Self.reveal(tab)
+            home.open(url)
+            tab.focus(home)
         case nil: break
         }
     }

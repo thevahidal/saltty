@@ -58,6 +58,7 @@ if bundled { AVCaptureDevice.requestAccess(for: .audio) { _ in } }
 if !bundled { app.applicationIconImage = NSImage(contentsOf: repo.appending(path: "assets/icon.png")) }
 
 GhosttyApp.shared = GhosttyApp(theme: theme.path)
+History.folder = TabStore.root
 WindowView.restore(app: GhosttyApp.shared.app)
 control.start { request, reply in MainActor.assumeIsolated { WindowView.route(request, reply: reply) } }
 
