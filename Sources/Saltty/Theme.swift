@@ -4,6 +4,9 @@ import AppKit
 enum Theme {
     static let look = Settings.load().look
     static let window = NSColor(hex: 0x0C0C0D)
+    // Behind a pane; the terminal's own background.
+    static let card = NSColor(hex: 0x0F0F11)
+    static let cardRadius: CGFloat = look == .floating ? 10 : 0
     static let line = NSColor(hex: 0x1E1E21)
     static let raised = NSColor(hex: 0x1A1A1D)
     static let raisedBorder = NSColor(hex: 0x2A2A2F)

@@ -226,7 +226,8 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         number.layer?.backgroundColor = (focused ? Theme.accent : Theme.raisedBorder).cgColor
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        focusLine.isHidden = !focused
+        // A floating pane glows instead.
+        focusLine.isHidden = !focused || Theme.look == .floating
         CATransaction.commit()
         if !isGrip { layer?.backgroundColor = (focused ? Theme.raised : Theme.panel).cgColor }
         addressBox.layer?.backgroundColor = (focused ? Theme.raisedBorder : Theme.raised).cgColor

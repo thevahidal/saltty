@@ -352,21 +352,28 @@ final class WindowView: NSView {
             view.bar.openGap(at: place, width: bar.width(ofTab: index))
             for shown in view.tabs {
                 if case .panes(let other, let drop) = target, other === shown {
+                    shown.makeRoom(for: tab, on: drop)
                     shown.highlight(shown.landing(of: tab, on: drop))
                     action = drop.zone.label(wholeTab: drop.pane == nil)
                 } else {
+                    shown.putBack()
                     shown.highlight(nil)
                 }
             }
         }
-        DragPreview.show(name(of: tab), action: action, panes: target == nil ? tab.outline : [], at: point)
+        DragPreview.show(name(of: tab), action: action, at: point) {
+            (bar.screenFrame(ofTab: index) ?? CGRect(origin: point, size: .zero), tab.bounds.size, zip(tab.allPanes, tab.outline).map { DragPreview.Tile($0, at: $1) })
+        }
     }
 
     private static func clearHover() {
         DragPreview.hide()
         for view in all {
             view.bar.openGap(at: nil, width: 0)
-            view.tabs.forEach { $0.highlight(nil) }
+            view.tabs.forEach {
+                $0.putBack(animated: false)
+                $0.highlight(nil)
+            }
         }
     }
 
@@ -381,14 +388,19 @@ final class WindowView: NSView {
     private func drop(at point: NSPoint) {
         guard let tab = pressed, tabs.contains(where: { $0 === tab }) else { return }
         let target = tabTarget(for: tab, at: point)
+        let card = DragPreview.cardFrame, panes = tab.allPanes
         // After the mouse event finishes: this can close the window.
         DispatchQueue.main.async { [weak self, weak tab] in
             guard let self, let tab, tabs.contains(where: { $0 === tab }) else { return }
             switch target {
             case .bar(let view, let index): move(tab, to: view, at: index)
-            case .panes(let other, let drop): merge(tab, into: other, on: drop)
+            case .panes(let other, let drop):
+                merge(tab, into: other, on: drop)
+                other.land(panes, from: card)
             case .stay: break
-            case nil: moveToNewWindow(tab, at: point)
+            case nil:
+                moveToNewWindow(tab, at: point)
+                tab.land(panes, from: card)
             }
         }
     }
@@ -869,6 +881,8 @@ final class TopBar: NSView {
     enum Spot: Equatable { case tab(Int), newTab(Int) }
     private var spot: Spot?
     private let spotMark = NSView()
+    // Fills along a tab that is about to open.
+    private let fuse = CALayer()
     private let add = NSButton()
     private let branchIcon = NSImageView()
     private let branch = NSTextField.mono("")
@@ -906,7 +920,12 @@ final class TopBar: NSView {
         spotMark.wantsLayer = true
         spotMark.layer?.borderColor = Theme.accent.cgColor
         spotMark.layer?.borderWidth = 1
-        spotMark.layer?.cornerRadius = 6
+        spotMark.layer?.cornerRadius = 8
+        spotMark.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.14).cgColor
+        fuse.backgroundColor = Theme.accent.cgColor
+        fuse.anchorPoint = .zero
+        fuse.transform = CATransform3DMakeScale(0, 1, 1)
+        spotMark.layer?.addSublayer(fuse)
         spotMark.isHidden = true
         // Above the tabs, which are added later.
         spotMark.layer?.zPosition = 2
@@ -917,6 +936,7 @@ final class TopBar: NSView {
 
         line.wantsLayer = true
         line.layer?.backgroundColor = Theme.line.cgColor
+        line.isHidden = Theme.look == .floating
         addSubview(line)
     }
 
@@ -993,7 +1013,7 @@ final class TopBar: NSView {
         drag.x = point.x
         // Some slack, so a sloppy reorder doesn't tear the tab off.
         drag.torn = !bounds.insetBy(dx: 0, dy: -30).contains(point)
-        drag.tab.layer?.zPosition = 1
+        drag.tab.lifted = true
         self.drag = drag
         if drag.torn {
             onTear(screen)
@@ -1022,7 +1042,7 @@ final class TopBar: NSView {
     private func endDrag() {
         tracking?.invalidate()
         tracking = nil
-        drag?.tab.layer?.zPosition = 0
+        drag?.tab.lifted = false
         drag = nil
         onSettle()
         glide()
@@ -1041,10 +1061,18 @@ final class TopBar: NSView {
         return local.x > frames[i].maxX - edge ? .newTab(i + 1) : .tab(i)
     }
 
-    func mark(_ new: Spot?) {
+    // `width` is of the gap for a new tab; `opens` is how long until the drag resting on a tab opens it.
+    func mark(_ new: Spot?, width: CGFloat = 40, opens: Double? = nil) {
         guard new != spot else { return }
         spot = new
-        if case .newTab(let index) = new { openGap(at: index, width: 40) } else { openGap(at: nil, width: 0) }
+        fuse.removeAllAnimations()
+        if case .tab = new, let opens {
+            let burn = CABasicAnimation(keyPath: "transform.scale.x")
+            (burn.fromValue, burn.toValue) = (0, 1)
+            burn.duration = opens
+            fuse.add(burn, forKey: "burn")
+        }
+        if case .newTab(let index) = new { openGap(at: index, width: width) } else { openGap(at: nil, width: 0) }
         needsLayout = true
         layoutSubtreeIfNeeded()
     }
@@ -1054,6 +1082,18 @@ final class TopBar: NSView {
         guard new?.index != gap?.index else { return }
         gap = new
         glide()
+    }
+
+    func screenFrame(ofTab index: Int) -> CGRect? {
+        guard let window, tabs.indices.contains(index) else { return nil }
+        return window.convertToScreen(convert(tabs[index].frame, to: nil))
+    }
+
+    // A tab that has just taken something in.
+    func bounce(tab index: Int) {
+        guard tabs.indices.contains(index) else { return }
+        let tab = tabs[index]
+        tab.spring(from: tab.frame.insetBy(dx: -6, dy: -4))
     }
 
     func width(ofTab index: Int) -> CGFloat { tabs[index].fittingSize.width }
@@ -1101,8 +1141,10 @@ final class TopBar: NSView {
                 // Follows the pointer.
                 frame.origin.x = min(max(drag.x - drag.grab, leftInset), bounds.width - size.width)
                 tab.frame = frame
-            } else if gliding, !tab.frame.isEmpty {
-                tab.animator().frame = frame
+            } else if gliding, !tab.frame.isEmpty, tab.frame != frame {
+                let old = tab.shownFrame
+                tab.frame = frame
+                tab.spring(from: old, scaling: false)
             } else {
                 tab.frame = frame
             }
@@ -1115,6 +1157,8 @@ final class TopBar: NSView {
             let start = i > 0 ? restFrames(gap: gap)[i - 1].maxX + 2 : leftInset
             spotMark.frame = NSRect(x: start, y: (height - 26) / 2, width: gap.width, height: 26)
         }
+        fuse.bounds = CGRect(x: 0, y: 0, width: max(0, spotMark.bounds.width - 14), height: 2)
+        fuse.position = CGPoint(x: 7, y: 2)
         x = add.frame.maxX
 
         branch.sizeToFit()
@@ -1141,6 +1185,16 @@ final class TabView: NSView {
     private let close = NSButton()
     private var current = false
     private var hovered = false { didSet { restyle() } }
+    // Held by the pointer.
+    var lifted = false {
+        didSet {
+            layer?.zPosition = lifted ? 1 : 0
+            layer?.shadowOpacity = lifted ? 0.6 : 0
+            layer?.shadowRadius = 10
+            layer?.shadowOffset = CGSize(width: 0, height: isFlipped ? 6 : -6)
+            restyle()
+        }
+    }
     // The id of the tab it stands for.
     let id: Int
     var onClick: () -> Void = {}
@@ -1198,7 +1252,7 @@ final class TabView: NSView {
         name.textColor = current || hovered ? Theme.text : Theme.muted
         layer?.backgroundColor = (current ? Theme.raised : hovered ? Theme.panel : .clear).cgColor
         let edge = Theme.look == .floating ? Theme.accent.withAlphaComponent(0.25) : Theme.raisedBorder
-        layer?.borderColor = (current ? edge : .clear).cgColor
+        layer?.borderColor = (lifted ? Theme.accent : current ? edge : .clear).cgColor
     }
 
     override func mouseDown(with event: NSEvent) {

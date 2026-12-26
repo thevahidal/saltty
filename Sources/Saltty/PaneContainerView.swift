@@ -21,7 +21,15 @@ final class PaneContainerView: NSView {
     // Commands leave more than dragging does: about 30 columns.
     private let minCommandSize = CGSize(width: 240, height: 120)
     private let resizeStep: CGFloat = 30
-    private let gap: CGFloat = 1
+    private let gap: CGFloat = Theme.look == .floating ? 8 : 1
+    // Where the panes go: floating ones keep off the window's edges.
+    private var area: CGRect { Theme.look == .floating && bounds.width > 40 && bounds.height > 40 ? bounds.insetBy(dx: 8, dy: 4) : bounds }
+    // One behind each pane: its outline, and what shows where a preview is bigger than the pane.
+    private var cards: [(pane: NSView, view: NSView)] = []
+    private let glow = PassThroughView()
+    private weak var glowing: NSView?
+    // How the panes would sit after the drop under way.
+    private var preview: SplitTree<NSView>?
     // Dropping a pane this near the tab's edge gives it that half of the tab.
     private let edgeDropWidth: CGFloat = 24
     private let comfortableSize = CGSize(width: 480, height: 360)
@@ -99,7 +107,18 @@ final class PaneContainerView: NSView {
         }
         super.init(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         wantsLayer = true
-        layer?.backgroundColor = Theme.line.cgColor
+        layer?.backgroundColor = (Theme.look == .floating ? Theme.window : Theme.line).cgColor
+        glow.wantsLayer = true
+        glow.layer?.backgroundColor = Theme.card.cgColor
+        glow.layer?.cornerRadius = Theme.cardRadius + 1
+        glow.layer?.borderWidth = 1
+        glow.layer?.borderColor = Theme.accent.withAlphaComponent(0.65).cgColor
+        glow.layer?.shadowColor = Theme.accent.cgColor
+        glow.layer?.shadowOpacity = 0.3
+        glow.layer?.shadowRadius = 11
+        glow.layer?.shadowOffset = .zero
+        glow.isHidden = true
+        addSubview(glow)
         tree.panes.forEach(addSubview)
     }
 
@@ -182,7 +201,9 @@ final class PaneContainerView: NSView {
 
     override func layout() {
         super.layout()
-        for (pane, slot) in tree.frames(in: bounds, gap: gap) {
+        let real = tree.frames(in: area, gap: gap)
+        // A preview may hold panes of another tab.
+        for (pane, slot) in preview?.frames(in: area, gap: gap) ?? real where pane.superview === self {
             let header = PaneHeaderView.height(of: pane, paneCount: paneCount)
             let headerView = headerView(for: pane)
             // A lone terminal has a grip to drag it by, over its top edge.
@@ -191,8 +212,17 @@ final class PaneContainerView: NSView {
             headerView.frame = headerView.isGrip
                 ? NSRect(x: slot.midX - 30, y: slot.minY, width: 60, height: 14)
                 : NSRect(x: slot.minX, y: slot.minY, width: slot.width, height: header)
-            pane.frame = NSRect(x: slot.minX, y: slot.minY + header, width: slot.width, height: max(0, slot.height - header))
+            let frame = NSRect(x: slot.minX, y: slot.minY + header, width: slot.width, height: max(0, slot.height - header))
+            // While previewing, a pane keeps its size and is cut to fit, so no shell redraws until the drop.
+            let size = preview == nil ? nil : real.first { $0.0 === pane }.map { NSSize(width: $0.1.width, height: max(0, $0.1.height - header)) }
+            pane.frame = NSRect(origin: frame.origin, size: size ?? frame.size)
+            pane.roundCorners(Theme.cardRadius, top: header == 0)
+            headerView.roundCorners(headerView.isGrip ? 0 : Theme.cardRadius, bottom: false)
+            pane.layer?.mask = size.map { cut($0, to: frame.size) }
+            let card = cardView(for: pane)
+            card.frame = Theme.look == .floating ? slot.insetBy(dx: -1, dy: -1) : slot
         }
+        for overlay in [copyMode].compactMap({ $0 }) + hintViews { overlay.roundCorners(Theme.cardRadius, top: paneCount == 1) }
         copyMode?.frame = copyMode?.pane.frame ?? .zero
         for view in hintViews { view.frame = view.pane.frame }
         updateDividers()
@@ -200,9 +230,47 @@ final class PaneContainerView: NSView {
         onChange()
     }
 
+    private func cut(_ size: NSSize, to shown: NSSize) -> CALayer {
+        let mask = CALayer()
+        mask.backgroundColor = .black
+        // Panes aren't flipped, so what's kept hangs from the top.
+        mask.frame = CGRect(x: 0, y: size.height - shown.height, width: min(size.width, shown.width), height: shown.height + Theme.cardRadius)
+        mask.cornerRadius = Theme.cardRadius
+        return mask
+    }
+
+    private func cardView(for pane: NSView) -> NSView {
+        if let card = cards.first(where: { $0.pane === pane }) { return card.view }
+        let view = PassThroughView()
+        view.wantsLayer = true
+        view.layer?.backgroundColor = Theme.card.cgColor
+        view.layer?.cornerRadius = Theme.cardRadius + 1
+        view.layer?.borderColor = Theme.line.cgColor
+        view.layer?.borderWidth = Theme.look == .floating ? 1 : 0
+        addSubview(view, positioned: .below, relativeTo: glow)
+        cards.append((pane, view))
+        return view
+    }
+
+    // Glides to the pane that takes focus.
+    private func updateGlow(on focused: NSView?) {
+        guard Theme.look == .floating, paneCount > 1, let focused, focused !== dragSource,
+              let card = cards.first(where: { $0.pane === focused })?.view else {
+            glow.isHidden = true
+            return
+        }
+        let old = glow.shownFrame
+        let glides = !glow.isHidden && glowing !== focused
+        glow.frame = card.frame
+        glow.alphaValue = faded ? 0.35 : 1
+        if glides { glow.spring(from: old) }
+        glowing = focused
+        glow.isHidden = false
+    }
+
     // One per split, kept across layouts so a drag in progress survives.
     private func updateDividers() {
-        let lines = tree.dividers(in: bounds, gap: gap)
+        let lines = tree.dividers(in: area, gap: gap)
         while dividers.count > lines.count {
             dividers.removeLast().removeFromSuperview()
             isDraggingDivider = false
@@ -217,7 +285,9 @@ final class PaneContainerView: NSView {
         for (divider, line) in zip(dividers, lines) {
             divider.path = line.path
             divider.axis = line.axis
-            divider.frame = line.frame.insetBy(dx: line.axis == .horizontal ? -3 : 0, dy: line.axis == .vertical ? -3 : 0)
+            // A thin line is too hard to hit; a floating gap is wide enough.
+            let grab: CGFloat = gap < 4 ? -3 : 0
+            divider.frame = line.frame.insetBy(dx: line.axis == .horizontal ? grab : 0, dy: line.axis == .vertical ? grab : 0)
         }
     }
 
@@ -234,13 +304,13 @@ final class PaneContainerView: NSView {
     }
 
     private func resize(_ path: SplitTree<NSView>.Path, firstSize: (CGRect, Axis, CGFloat) -> CGFloat) {
-        tree = tree.resizing(path, in: bounds, gap: gap, minSize: minPaneSize, firstSize: firstSize)
+        tree = tree.resizing(path, in: area, gap: gap, minSize: minPaneSize, firstSize: firstSize)
         needsLayout = true
     }
 
     // The first of `axes` along which `pane` already spans the tab.
     func fullAxis(of pane: NSView, among axes: [Axis]) -> Axis? {
-        axes.first { tree.sizing(pane, $0, to: 0, in: bounds, gap: gap, minSize: 0) == nil }
+        axes.first { tree.sizing(pane, $0, to: 0, in: area, gap: gap, minSize: 0) == nil }
     }
 
     // Percentages of the whole tab, like the sizes in `describe`. All or nothing: returns what the pane
@@ -248,18 +318,18 @@ final class PaneContainerView: NSView {
     func resize(_ pane: NSView, to wanted: [(axis: Axis, percent: Int)]) -> [Int]? {
         var sized = tree
         for (axis, percent) in wanted {
-            let size = axis.length(of: bounds) * CGFloat(percent) / 100
+            let size = axis.length(of: area) * CGFloat(percent) / 100
             let minimum = axis.length(of: minCommandSize)
-            guard let next = sized.sizing(pane, axis, to: size, in: bounds, gap: gap, minSize: minimum) else { return nil }
+            guard let next = sized.sizing(pane, axis, to: size, in: area, gap: gap, minSize: minimum) else { return nil }
             sized = next
         }
         arrange(sized)
-        guard let frame = tree.frames(in: bounds, gap: gap).first(where: { $0.0 === pane })?.1 else { return nil }
-        return wanted.map { percent($0.axis.length(of: frame), of: $0.axis.length(of: bounds)) }
+        guard let frame = tree.frames(in: area, gap: gap).first(where: { $0.0 === pane })?.1 else { return nil }
+        return wanted.map { percent($0.axis.length(of: frame), of: $0.axis.length(of: area)) }
     }
 
     func move(_ pane: NSView, _ direction: Direction, of target: NSView) {
-        arrange(tree.moving(pane, direction, of: target, in: bounds, gap: gap))
+        arrange(tree.moving(pane, direction, of: target, in: area, gap: gap))
     }
 
     // Layout changes are undoable. A split starts the history over; a closed pane leaves the older layouts.
@@ -315,11 +385,11 @@ final class PaneContainerView: NSView {
     }
 
     func evenOut() {
-        arrange(tree.evened(in: bounds, gap: gap))
+        arrange(tree.evened(in: area, gap: gap))
     }
 
     func apply(_ layout: PaneLayout) {
-        arrange(tree.arranged(layout, main: focusedPane, in: bounds, gap: gap))
+        arrange(tree.arranged(layout, main: focusedPane, in: area, gap: gap))
     }
 
     // MARK: Dragging
@@ -333,7 +403,7 @@ final class PaneContainerView: NSView {
         if tree.panes.contains(where: { $0 !== pane }), let edge = DropZone.edge(at: local, in: bounds, width: edgeDropWidth) {
             return (nil, .side(edge))
         }
-        guard let (other, frame) = tree.frames(in: bounds, gap: gap).first(where: { $0.1.contains(local) }),
+        guard let (other, frame) = tree.frames(in: area, gap: gap).first(where: { $0.1.insetBy(dx: -gap / 2, dy: -gap / 2).contains(local) }),
               other !== pane else { return nil }
         // Panes of different tabs don't trade places.
         return (other, DropZone(at: local, in: frame, canSwap: tree.panes.contains { $0 === pane }))
@@ -345,7 +415,7 @@ final class PaneContainerView: NSView {
         if panes.count == 1, tree.panes.contains(where: { $0 === panes[0] }) {
             switch (target.pane, target.zone) {
             case (let other?, .swap): return tree.swapping(panes[0], other)
-            case (let other?, .side(let direction)): return tree.moving(panes[0], direction, of: other, in: bounds, gap: gap)
+            case (let other?, .side(let direction)): return tree.moving(panes[0], direction, of: other, in: area, gap: gap)
             case (nil, .side(let direction)): return tree.moving(panes[0], toEdge: direction)
             case (nil, .swap): return nil
             }
@@ -359,18 +429,39 @@ final class PaneContainerView: NSView {
         let joined = tree.splitting(target, direction, with: new)
         // A whole tab's panes keep their own shape.
         guard even, new.panes.count == 1 else { return joined }
-        return joined.evening(direction.axis, around: new.panes[0], in: bounds, gap: gap)
+        return joined.evening(direction.axis, around: new.panes[0], in: area, gap: gap)
     }
 
     // Where what's dropped would end up.
     func landing(of moved: SplitTree<NSView>, on target: DropTarget) -> CGRect? {
         guard let new = dropping(moved, on: target) else { return nil }
         let panes = moved.panes
-        let frames = new.frames(in: bounds, gap: gap).filter { frame in panes.contains { $0 === frame.0 } }.map(\.1)
+        let frames = new.frames(in: area, gap: gap).filter { frame in panes.contains { $0 === frame.0 } }.map(\.1)
         return frames.dropFirst().reduce(frames.first) { $0?.union($1) }
     }
 
     func landing(of pane: NSView, on target: DropTarget) -> CGRect? { landing(of: .leaf(pane), on: target) }
+
+    func slot(of pane: NSView) -> CGRect? { tree.frames(in: area, gap: gap).first { $0.0 === pane }?.1 }
+
+    // The panes make room for what's being dragged; nil puts them back.
+    func makeRoom(for pane: NSView, on target: DropTarget) { show(preview: dropping(.leaf(pane), on: target)) }
+    func makeRoom(for other: PaneContainerView, on target: DropTarget) { show(preview: dropping(other.tree, on: target)) }
+    func close(up pane: NSView) { show(preview: tree.removing(pane)) }
+    func putBack(animated: Bool = true) { show(preview: nil, animated: animated) }
+
+    private func show(preview new: SplitTree<NSView>?, animated: Bool = true) {
+        switch (preview, new) {
+        case (nil, nil): return
+        case (let old?, let new?) where Self.same(old, new): return
+        default: break
+        }
+        let before = paneLayers
+        preview = new
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        if animated { settle(from: before, scaling: false) }
+    }
 
     func landing(of other: PaneContainerView, on target: DropTarget) -> CGRect? { landing(of: other.tree, on: target) }
 
@@ -380,29 +471,44 @@ final class PaneContainerView: NSView {
             dropHighlight.frame = frame
             addSubview(dropHighlight)
         } else if frame != highlighted {
-            dropHighlight.animator().frame = frame
+            let old = dropHighlight.shownFrame
+            dropHighlight.frame = frame
+            dropHighlight.spring(from: old)
         }
         highlighted = frame
     }
 
     var paneLayers: [(view: NSView, frame: CGRect)] {
-        (tree.panes + headers).compactMap { view in view.layer.map { (view, $0.frame) } }
+        tree.panes.map { pane in
+            let shown = pane.shownFrame
+            // Cut to fit a preview: only that part is seen.
+            return (pane, pane.layer?.mask.map { CGRect(origin: shown.origin, size: $0.bounds.size) } ?? shown)
+        } + headers.map { ($0, $0.shownFrame) } + cards.map { ($0.view, $0.view.shownFrame) } + [(glow, glow.shownFrame)]
     }
 
-    // Only the layers move: animating the frames would resize each terminal every step.
-    func settle(from old: [(view: NSView, frame: CGRect)]) {
+    func settle(from old: [(view: NSView, frame: CGRect)], scaling: Bool = true) {
         layoutSubtreeIfNeeded()
-        for (view, from) in old where view.superview === self {
-            guard let layer = view.layer, layer.frame != from, !layer.frame.isEmpty else { continue }
-            let to = layer.frame, anchor = layer.position
-            let (x, y) = (from.width / to.width, from.height / to.height)
-            let shift = CATransform3DMakeTranslation(from.minX - anchor.x - x * (to.minX - anchor.x), from.minY - anchor.y - y * (to.minY - anchor.y), 0)
-            let animation = CABasicAnimation(keyPath: "transform")
-            animation.fromValue = NSValue(caTransform3D: CATransform3DScale(shift, x, y, 1))
-            animation.duration = 0.15
-            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            layer.add(animation, forKey: "settle")
+        for (view, from) in old where view.superview === self && view.layer?.frame != from { view.spring(from: from, scaling: scaling) }
+    }
+
+    // `panes` take over from the drag's card, at this place on screen.
+    func land(_ panes: [NSView], from card: CGRect?) {
+        guard let card, let window, !isHidden else { return }
+        layoutSubtreeIfNeeded()
+        let slots = panes.compactMap(slot(of:))
+        guard let first = slots.first else { return }
+        let to = slots.reduce(first) { $0.union($1) }
+        let from = convert(window.convertFromScreen(card), from: nil)
+        let (x, y) = (from.width / to.width, from.height / to.height)
+        let views = panes + headers.filter { header in panes.contains { $0 === header.pane } } as [NSView]
+            + cards.filter { card in panes.contains { $0 === card.pane } }.map(\.view) + (panes.contains { $0 === glowing } ? [glow] : [])
+        for view in views {
+            let f = view.frame
+            view.spring(from: CGRect(x: from.minX + (f.minX - to.minX) * x, y: from.minY + (f.minY - to.minY) * y, width: f.width * x, height: f.height * y))
+            // Over its neighbours until it's home.
+            view.layer?.zPosition = 5
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { MainActor.assumeIsolated { views.forEach { $0.layer?.zPosition = 0 } } }
     }
 
     func drop(_ pane: NSView, on target: DropTarget) {
@@ -418,8 +524,9 @@ final class PaneContainerView: NSView {
         other.hintViews = []
         for pane in other.tree.panes {
             pane.removeFromSuperview()
+            pane.layer?.mask = nil
             pane.alphaValue = 1
-            addSubview(pane, positioned: .below, relativeTo: dividers.first)
+            addSubview(pane, positioned: .above, relativeTo: glow)
         }
         arrange(new)
         focus(other.tree.panes[0])
@@ -437,10 +544,11 @@ final class PaneContainerView: NSView {
             tree = rest
         } else {
             let terminal = TerminalView(app: app, cwd: cwd)
-            addSubview(terminal, positioned: .below, relativeTo: dividers.first)
+            addSubview(terminal, positioned: .above, relativeTo: glow)
             tree = tree.swapping(pane, terminal)
         }
         pane.removeFromSuperview()
+        pane.layer?.mask = nil
         pane.alphaValue = 1
         needsLayout = true
         layoutSubtreeIfNeeded()
@@ -459,6 +567,7 @@ final class PaneContainerView: NSView {
         view.layer?.backgroundColor = Theme.accent.withAlphaComponent(0.2).cgColor
         view.layer?.borderColor = Theme.accent.cgColor
         view.layer?.borderWidth = 1
+        view.layer?.cornerRadius = Theme.cardRadius
         return view
     }()
 
@@ -473,19 +582,29 @@ final class PaneContainerView: NSView {
         overlays = []
         headers.filter { header in !tree.panes.contains { $0 === header.pane } }.forEach { $0.removeFromSuperview() }
         headers.removeAll { $0.superview == nil }
+        cards.removeAll { card in
+            guard !tree.panes.contains(where: { $0 === card.pane }) else { return false }
+            card.view.removeFromSuperview()
+            return true
+        }
         let focused = focusedPane
         if let focused { lastFocused = focused }
         if let terminal = focused as? TerminalView { lastTerminal = terminal }
         let alpha: CGFloat = faded ? 0.35 : 1
         for (i, pane) in tree.panes.enumerated() {
-            pane.alphaValue = pane === dragSource ? 0.35 : alpha
+            // The dragged pane is on the pointer; the edge to edge look dims the terminals you aren't in.
+            let lifted = pane === dragSource
+            let dims = Theme.look == .refined && focused != nil && pane !== focused && pane is TerminalView
+            pane.alphaValue = lifted ? 0 : dims ? min(alpha, 0.75) : alpha
+            cardView(for: pane).alphaValue = lifted ? 0 : 1
             let header = headerView(for: pane)
-            header.alphaValue = alpha
+            header.alphaValue = lifted ? 0 : alpha
             header.update(index: i + 1, focused: pane === focused)
             if showNumbers, i < 9 {
                 add(numberBadge(i + 1, at: pane.frame.origin), above: pane)
             }
         }
+        updateGlow(on: focused)
     }
 
     private func add(_ overlay: NSView, above pane: NSView) {
@@ -528,7 +647,7 @@ final class PaneContainerView: NSView {
     func roomiestSplit(for caller: NSView) -> (pane: NSView, direction: Direction)? {
         let focused = focusedPane ?? lastFocused
         let others = tree.panes.filter { $0 !== caller && $0 !== focused }
-        return tree.roomiestSplit(of: [caller] + others, adding: NSView(), in: bounds, gap: gap, comfortable: comfortableSize, minimum: minAutoSize)
+        return tree.roomiestSplit(of: [caller] + others, adding: NSView(), in: area, gap: gap, comfortable: comfortableSize, minimum: minAutoSize)
     }
 
     // Beside a browser pane, the new terminal starts in the tab's folder.
@@ -571,8 +690,8 @@ final class PaneContainerView: NSView {
     // For `saltty panes`: one line per pane in `g`+number order, so an agent can pick where to put things.
     func describe(caller: NSView?) -> String {
         let focused = focusedPane
-        let size = bounds.size
-        let lines = tree.frames(in: bounds, gap: gap).map { pane, frame in
+        let size = area.size
+        let lines = tree.frames(in: area, gap: gap).map { pane, frame in
             var parts = ["%\(Self.id(of: pane) ?? 0)"]
             if let terminal = pane as? TerminalView {
                 parts += ["terminal", "\"\(terminal.title ?? terminal.processName ?? "")\""]
@@ -582,7 +701,7 @@ final class PaneContainerView: NSView {
                 if browser.pages.count > 1 { parts.append("tabs=\(browser.pages.count)") }
             }
             parts += [
-                "x=\(percent(frame.minX, of: size.width))%", "y=\(percent(frame.minY, of: size.height))%",
+                "x=\(percent(frame.minX - area.minX, of: size.width))%", "y=\(percent(frame.minY - area.minY, of: size.height))%",
                 "w=\(percent(frame.width, of: size.width))%", "h=\(percent(frame.height, of: size.height))%",
                 "points=\(Int(frame.width))x\(Int(frame.height))",
             ]
@@ -604,7 +723,7 @@ final class PaneContainerView: NSView {
         tree = joining(.leaf(pane), beside: target, direction, even: even)
         history = []
         future = []
-        addSubview(pane, positioned: .below, relativeTo: dividers.first)
+        addSubview(pane, positioned: .above, relativeTo: glow)
         needsLayout = true
         layoutSubtreeIfNeeded()
         if focus { self.focus(pane) }
@@ -613,20 +732,20 @@ final class PaneContainerView: NSView {
 
     func focus(_ direction: Direction, atEdge edge: PaneEdge) {
         guard let from = focusedPane else { return }
-        if let to = tree.neighbor(of: from, direction, in: bounds, gap: gap) {
+        if let to = tree.neighbor(of: from, direction, in: area, gap: gap) {
             focus(to)
             return
         }
         switch edge {
         case .stop: break
         case .wrap:
-            if let to = tree.wrapped(from: from, direction, in: bounds, gap: gap) { focus(to) }
+            if let to = tree.wrapped(from: from, direction, in: area, gap: gap) { focus(to) }
         case .split: split(direction)
         }
     }
 
     func movePane(_ direction: Direction) {
-        guard let from = focusedPane, let to = tree.neighbor(of: from, direction, in: bounds, gap: gap) else { return }
+        guard let from = focusedPane, let to = tree.neighbor(of: from, direction, in: area, gap: gap) else { return }
         drop(from, on: (to, .swap))
     }
 

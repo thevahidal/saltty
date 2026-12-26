@@ -40,7 +40,8 @@ extension WindowView {
         case .moved(let point):
             let target = target(for: pane, page: page, from: tab, at: point)
             Self.clearPaneMarks(keeping: target)
-            var action = "No change"
+            var action = "No change", mode = DragPreview.Mode.card
+            let title = page?.label ?? header.title
             switch target {
             case .pane(let other, let drop):
                 other.highlight(other.landing(of: page ?? pane, on: drop))
@@ -50,44 +51,99 @@ extension WindowView {
                 (onto.superview as? PaneContainerView)?.highlight(onto.frame)
                 action = "Add to browser tabs"
             case .join(let other):
-                for view in Self.all { view.bar.mark(view.tabs.firstIndex { $0 === other }.map { .tab($0) }) }
+                mode = .into
+                for view in Self.all {
+                    let opens = view.panes === other ? nil : Self.springDelay
+                    view.bar.mark(view.tabs.firstIndex { $0 === other }.map { .tab($0) }, opens: opens)
+                }
                 if let view = Self.all.first(where: { $0.tabs.contains { $0 === other } }) { action = "Move into “\(view.name(of: other))”" }
             case .newTab(let view, let index):
-                view.bar.mark(.newTab(index))
+                mode = .tab
+                view.bar.mark(.newTab(index), width: DragPreview.tabWidth(title))
                 action = "New tab"
             case .newWindow: action = "New window"
             case nil: break
             }
+            DragPreview.show(title, action: action, mode: mode, at: point) {
+                let view: NSView = page ?? pane
+                let frame = view.window.map { $0.convertToScreen(view.convert(view.bounds, to: nil)) } ?? .zero
+                return (frame, view.bounds.size, [DragPreview.Tile(view)])
+            }
             // A dragged tab leaves its pane usable as a target.
             tab.dragSource = page == nil ? pane : nil
-            DragPreview.show(page?.label ?? header.title, action: action, at: point)
+            makeRoom(for: page ?? pane, of: tab, target)
             springLoad(at: point) { [weak self, weak header, weak tab] in
                 guard let self, let header, let tab else { return }
                 dragPane(header, in: tab, .moved(point))
             }
         case .dropped(let point):
             let target = target(for: pane, page: page, from: tab, at: point)
-            endPaneDrag(from: tab)
-            guard let target else { return Self.springBack(keeping: nil) }
+            guard let target else { return putBack(pane, page: page, in: tab) }
             // After the mouse event finishes: this removes the header it came from.
             DispatchQueue.main.async { [weak self, weak tab] in
-                guard let self, let tab else { return }
-                let before = Self.all.filter { !$0.tabs.isEmpty }.map { ($0.panes, $0.panes.paneLayers) }
+                guard let self, let tab else { return DragPreview.hide() }
+                let before = Self.all.filter { !$0.tabs.isEmpty }.map { ($0.panes, $0.panes.allPanes, $0.panes.paneLayers) }
+                let card = DragPreview.cardFrame
+                // A pane let go on a tab goes in there while you stay here.
+                if case .join(let other) = target, !takesTab(pane, page: page, from: tab) {
+                    endPaneDrag(from: tab, hiding: false)
+                    drop(pane, page: page, from: tab, into: other)
+                    before.forEach { $0.settle(from: $2) }
+                    return
+                }
+                endPaneDrag(from: tab)
                 let destination = move(pane, page: page, from: tab, to: target, at: point)
                 Self.springBack(keeping: destination)
-                before.forEach { $0.settle(from: $1) }
+                before.forEach { $0.settle(from: $2) }
+                guard let destination else { return }
+                let old = before.first { $0.0 === destination }?.1 ?? []
+                let new = destination.allPanes.filter { pane in !old.contains { $0 === pane } }
+                // Into a browser pane's tabs there is no pane to land.
+                if case .merge = target { return }
+                destination.land(new.isEmpty || destination === tab || page == nil && new.contains { $0 === pane } ? [pane] : new, from: card)
             }
         case .cancelled:
-            endPaneDrag(from: tab)
-            Self.springBack(keeping: nil)
+            putBack(pane, page: page, in: tab)
         }
     }
 
-    private func endPaneDrag(from tab: PaneContainerView) {
+    // The other panes close up or part, as if it had been dropped.
+    private func makeRoom(for moved: NSView, of tab: PaneContainerView, _ target: PaneTarget?) {
+        for other in Self.all.flatMap(\.tabs) {
+            if case .pane(let onto, let drop) = target, onto === other {
+                other.makeRoom(for: moved, on: drop)
+            } else if other === tab, target != nil, tab.dragSource != nil, tab.paneCount > 1 {
+                other.close(up: moved)
+            } else {
+                other.putBack()
+            }
+        }
+        if target == nil, let source = tab.dragSource { tab.highlight(tab.slot(of: source)) }
+    }
+
+    private func putBack(_ pane: NSView, page: BrowserView?, in tab: PaneContainerView) {
+        let card = DragPreview.cardFrame
+        tab.putBack()
+        endPaneDrag(from: tab)
+        Self.springBack(keeping: nil)
+        if page == nil { tab.land([pane], from: card) }
+    }
+
+    private func drop(_ pane: NSView, page: BrowserView?, from tab: PaneContainerView, into other: PaneContainerView) {
+        _ = move(pane, page: page, from: tab, to: .join(other), at: nil, stay: true)
+        Self.springBack(keeping: nil)
+        guard let view = Self.all.first(where: { $0.tabs.contains { $0 === other } }),
+              let index = view.tabs.firstIndex(where: { $0 === other }), let frame = view.bar.screenFrame(ofTab: index) else { return DragPreview.hide() }
+        DragPreview.fly(into: frame)
+        view.bar.bounce(tab: index)
+    }
+
+    private func endPaneDrag(from tab: PaneContainerView, hiding: Bool = true) {
         Self.spring?.timer.invalidate()
         Self.spring = nil
-        DragPreview.hide()
+        if hiding { DragPreview.hide() }
         Self.clearPaneMarks(keeping: nil)
+        Self.all.flatMap(\.tabs).forEach { $0.putBack(animated: false) }
         tab.dragSource = nil
     }
 
@@ -198,7 +254,7 @@ extension WindowView {
     }
 
     // Returns the tab it went to.
-    private func move(_ pane: NSView, page: BrowserView? = nil, from tab: PaneContainerView, to target: PaneTarget, at point: NSPoint?) -> PaneContainerView? {
+    private func move(_ pane: NSView, page: BrowserView? = nil, from tab: PaneContainerView, to target: PaneTarget, at point: NSPoint?, stay: Bool = false) -> PaneContainerView? {
         // It may have closed since it was let go.
         guard tab.allPanes.contains(where: { $0 === pane }) else { return nil }
         let browser = pane as? BrowserPane
@@ -277,6 +333,10 @@ extension WindowView {
             destination = PaneContainerView(app: app, pane: moved, cwd: cwd)
             view.insert(destination, at: 0)
             view.present()
+        }
+        if stay {
+            Self.all.forEach { $0.refreshBar() }
+            return nil
         }
         Self.reveal(destination)
         destination.focus(moved)

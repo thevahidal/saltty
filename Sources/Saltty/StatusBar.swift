@@ -55,6 +55,7 @@ final class StatusBar: NSView {
         }
         line.wantsLayer = true
         line.layer?.backgroundColor = Theme.line.cgColor
+        line.isHidden = Theme.look == .floating
         addSubview(line)
         show(mode: nil, tab: "", panes: 1)
     }
@@ -96,8 +97,10 @@ final class StatusBar: NSView {
         func centerY(_ view: NSView) -> CGFloat { 1 + (height - 1 - view.frame.height) / 2 }
 
         badgeLabel.sizeToFit()
-        badge.frame = NSRect(x: 0, y: 1, width: badgeLabel.frame.width + 20, height: height - 1)
-        badgeLabel.setFrameOrigin(NSPoint(x: 10, y: (badge.frame.height - badgeLabel.frame.height) / 2))
+        let floating = Theme.look == .floating
+        badge.layer?.cornerRadius = floating ? 5 : 0
+        badge.frame = NSRect(x: floating ? 8 : 0, y: floating ? 2 : 1, width: badgeLabel.frame.width + (floating ? 14 : 20), height: height - (floating ? 5 : 1))
+        badgeLabel.setFrameOrigin(NSPoint(x: floating ? 7 : 10, y: (badge.frame.height - badgeLabel.frame.height) / 2))
         info.sizeToFit()
         info.setFrameOrigin(NSPoint(x: badge.frame.maxX + 12, y: centerY(info)))
 
