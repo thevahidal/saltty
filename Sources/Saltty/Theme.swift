@@ -2,6 +2,7 @@ import AppKit
 
 // Colors from the saltty design canvas.
 enum Theme {
+    static let look = Settings.load().look
     static let window = NSColor(hex: 0x0C0C0D)
     static let line = NSColor(hex: 0x1E1E21)
     static let raised = NSColor(hex: 0x1A1A1D)

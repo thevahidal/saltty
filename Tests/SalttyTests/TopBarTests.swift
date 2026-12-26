@@ -90,3 +90,19 @@ import Testing
     bar.show(tabs: [(1, "one", false, nil)], current: 0, branch: nil)
     bar.layoutSubtreeIfNeeded()
 }
+
+@MainActor @Test func closeShowsOnTheCurrentTabAndUnderThePointer() throws {
+    let (bar, window) = threeTabs()
+    var closed: [Int] = [], selected: [Int] = []
+    bar.onClose = { closed.append($0) }
+    bar.onSelect = { selected.append($0) }
+    let first = try tab(1, of: bar), second = try tab(2, of: bar)
+    func hit(_ tab: TabView) -> NSView? { bar.hitTest(NSPoint(x: tab.frame.maxX - 13, y: 18)) }
+    #expect(hit(second) === second)
+    second.mouseEntered(with: try mouse(.mouseMoved, x: second.frame.midX, in: window))
+    (hit(second) as? NSButton)?.performClick(nil)
+    (hit(first) as? NSButton)?.performClick(nil)
+    #expect(closed == [1, 0] && selected.isEmpty)
+    second.mouseExited(with: try mouse(.mouseMoved, x: 0, in: window))
+    #expect(hit(second) === second)
+}

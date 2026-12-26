@@ -45,6 +45,11 @@ final class WindowView: NSView {
             self?.pressed = self?.panes
         }
         bar.onRename = { [weak self] index in self?.rename(index) }
+        // After the click finishes, as this can put up a dialog and removes the tab clicked.
+        bar.onClose = { [weak self] index in
+            guard let tab = self?.tabs[index] else { return }
+            DispatchQueue.main.async { tab.closeAll() }
+        }
         bar.onNew = { [weak self] in self?.run(.newTab) }
         bar.onMove = { [weak self] index in
             guard let self, let from = tabs.firstIndex(where: { $0 === self.pressed }) else { return }
@@ -871,6 +876,7 @@ final class TopBar: NSView {
     var leftInset: CGFloat = 78 { didSet { needsLayout = true } }
     var onSelect: (Int) -> Void = { _ in }
     var onRename: (Int) -> Void = { _ in }
+    var onClose: (Int) -> Void = { _ in }
     var onNew: () -> Void = {}
     // Where the pressed tab was dragged to.
     var onMove: (Int) -> Void = { _ in }
@@ -956,6 +962,7 @@ final class TopBar: NSView {
         let index = { [weak self, unowned tab] in self?.tabs.firstIndex(of: tab) }
         tab.onClick = { [weak self] in index().map { self?.onSelect($0) } }
         tab.onDoubleClick = { [weak self] in index().map { self?.onRename($0) } }
+        tab.onClose = { [weak self] in index().map { self?.onClose($0) } }
         tab.onPress = { [weak self, unowned tab] event in self?.press(tab, event) }
         addSubview(tab)
         return tab
@@ -1125,23 +1132,27 @@ final class TopBar: NSView {
     }
 }
 
-// One tab: its number and name. Click switches, double-click renames, drag reorders or moves it to a window.
+// One tab: its number and name. Click switches, double-click renames, ✕ closes, drag reorders or moves it to a window.
 final class TabView: NSView {
     private let number = NSTextField(labelWithString: "")
     private let name = NSTextField(labelWithString: "")
     private let pin = NSImageView()
     private let dot = NSView()
+    private let close = NSButton()
+    private var current = false
+    private var hovered = false { didSet { restyle() } }
     // The id of the tab it stands for.
     let id: Int
     var onClick: () -> Void = {}
     var onDoubleClick: () -> Void = {}
+    var onClose: () -> Void = {}
     var onPress: (NSEvent) -> Void = { _ in }
 
     init(id: Int) {
         self.id = id
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = 8
         layer?.borderWidth = 1
         name.font = .systemFont(ofSize: 12, weight: .medium)
         addSubview(number)
@@ -1152,12 +1163,59 @@ final class TabView: NSView {
         dot.wantsLayer = true
         dot.layer?.cornerRadius = 3
         addSubview(dot)
+        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close tab")?
+            .withSymbolConfiguration(.init(pointSize: 8, weight: .semibold))
+        close.isBordered = false
+        close.imagePosition = .imageOnly
+        close.contentTintColor = Theme.muted
+        close.toolTip = "Close tab (⌘⇧w)"
+        close.target = self
+        close.action = #selector(closeTab)
+        addSubview(close)
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
     // The labels would otherwise take the click.
-    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        return hit === close && close.alphaValue > 0 ? close : self
+    }
+
+    @objc private func closeTab() { onClose() }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+
+    private func restyle() {
+        close.alphaValue = current || hovered ? 1 : 0
+        name.textColor = current || hovered ? Theme.text : Theme.muted
+        layer?.backgroundColor = (current ? Theme.raised : hovered ? Theme.panel : .clear).cgColor
+        let edge = Theme.look == .floating ? Theme.accent.withAlphaComponent(0.25) : Theme.raisedBorder
+        layer?.borderColor = (current ? edge : .clear).cgColor
+    }
+
+    // The dot breathes while an agent works.
+    private func pulse(_ on: Bool) {
+        guard on, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            dot.layer?.removeAnimation(forKey: "pulse")
+            return
+        }
+        guard dot.layer?.animation(forKey: "pulse") == nil else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        (fade.fromValue, fade.toValue) = (1, 0.35)
+        fade.duration = 0.9
+        fade.autoreverses = true
+        fade.repeatCount = .infinity
+        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        dot.layer?.add(fade, forKey: "pulse")
+    }
 
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 { return onDoubleClick() }
@@ -1174,16 +1232,16 @@ final class TabView: NSView {
         pin.contentTintColor = current ? Theme.accent : Theme.faint
         number.font = .monospacedSystemFont(ofSize: 11, weight: current ? .bold : .regular)
         number.textColor = current ? Theme.accent : Theme.faint
-        name.textColor = current ? Theme.text : Theme.muted
-        layer?.backgroundColor = (current ? Theme.raised : .clear).cgColor
-        layer?.borderColor = (current ? Theme.raisedBorder : .clear).cgColor
+        self.current = current
+        restyle()
+        pulse(status == .running)
         needsLayout = true
     }
 
     override var fittingSize: NSSize {
         number.sizeToFit()
         name.sizeToFit()
-        return NSSize(width: 10 + number.frame.width + 8 + name.frame.width + dotWidth + pinWidth + 10, height: 26)
+        return NSSize(width: 10 + number.frame.width + 8 + name.frame.width + dotWidth + pinWidth + Self.closeWidth + 6, height: 26)
     }
 
     override func layout() {
@@ -1195,8 +1253,11 @@ final class TabView: NSView {
         let icon = pin.image?.size ?? .zero
         dot.frame = NSRect(x: name.frame.maxX + 6, y: (bounds.height - 6) / 2, width: 6, height: 6)
         pin.frame = NSRect(x: name.frame.maxX + dotWidth + 6, y: (bounds.height - icon.height) / 2, width: icon.width, height: icon.height)
+        close.frame = NSRect(x: bounds.width - 22, y: (bounds.height - 18) / 2, width: 18, height: 18)
     }
 
+    // Always there, so tabs don't change width under the pointer.
+    private static let closeWidth: CGFloat = 20
     private var dotWidth: CGFloat { dot.isHidden ? 0 : 12 }
 
     // Room for the pin icon, only while pinned.

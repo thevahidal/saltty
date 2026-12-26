@@ -172,7 +172,8 @@ return { "thevahidal/saltty", lazy = false, submodules = false }</pre>
   <section id="config">
     <h2>Config</h2>
     <p style="margin-bottom: 12px">Optional <code>~/.config/saltty/config</code>, read at launch, Ghostty-style:</p>
-<pre class="build">pane-edge = stop    # what h/j/k/l do at the edge: stop (default), wrap, or split
+<pre class="build">look = floating     # floating (default) or refined
+pane-edge = stop    # what h/j/k/l do at the edge: stop (default), wrap, or split
 open-in-pane = true # `open &lt;url&gt;` in saltty shells uses the browser pane (default), or false for your browser
 browser-tabs-as-panes = true         # ⌘h/⌘l walk a browser pane's tabs first (default); false moves between panes only
 browser-new-tab = true             # ⌘t in a browser pane opens a browser tab (default); false opens a saltty tab

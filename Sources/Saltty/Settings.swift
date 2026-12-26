@@ -5,9 +5,15 @@ enum PaneEdge: String {
     case stop, wrap, split
 }
 
+// How the window is drawn: panes as cards with gaps, or edge to edge.
+enum Look: String {
+    case floating, refined
+}
+
 // ~/.config/saltty/config, in Ghostty's `key = value` style. Read once at launch.
 struct Settings {
     var paneEdge = PaneEdge.stop
+    var look = Look.floating
     // Reopen the last session's tabs on launch.
     var restore = true
     // `open <url>` in saltty shells opens the browser pane instead of the default browser.
@@ -46,6 +52,12 @@ struct Settings {
                     settings.paneEdge = value
                 } else {
                     print("saltty config: pane-edge must be stop, wrap or split, not \(parts[1])")
+                }
+            case "look":
+                if let value = Look(rawValue: parts[1]) {
+                    settings.look = value
+                } else {
+                    print("saltty config: look must be floating or refined, not \(parts[1])")
                 }
             case "restore":
                 if let value = Bool(parts[1]) {
