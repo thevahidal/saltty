@@ -64,7 +64,7 @@ extension WindowView {
             case .newWindow: action = "New window"
             case nil: break
             }
-            DragPreview.show(title, action: action, mode: mode, at: point) {
+            DragPreview.show(title, of: page ?? pane, action: action, mode: mode, at: point) {
                 let view: NSView = page ?? pane
                 let frame = view.window.map { $0.convertToScreen(view.convert(view.bounds, to: nil)) } ?? .zero
                 return (frame, view.bounds.size, [DragPreview.Tile(view)])

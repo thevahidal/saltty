@@ -378,7 +378,7 @@ final class WindowView: NSView {
                 }
             }
         }
-        DragPreview.show(name(of: tab), action: action, at: point) {
+        DragPreview.show(name(of: tab), of: tab, action: action, at: point) {
             (bar.screenFrame(ofTab: index) ?? CGRect(origin: point, size: .zero), tab.bounds.size, zip(tab.allPanes, tab.outline).map { DragPreview.Tile($0, at: $1) })
         }
     }

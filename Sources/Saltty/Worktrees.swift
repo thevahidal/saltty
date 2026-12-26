@@ -83,8 +83,16 @@ func runGit(_ arguments: [String], in dir: String, environment: [String: String]
     process.standardOutput = out
     process.standardError = err
     do { try process.run() } catch { return (false, Data(), "\(error)") }
+    // Both at once: git stops when either pipe is full.
+    nonisolated(unsafe) var error = Data()
+    let errors = DispatchSemaphore(value: 0)
+    // Not a shared queue, which can be out of threads.
+    Thread.detachNewThread {
+        error = err.fileHandleForReading.readDataToEndOfFile()
+        errors.signal()
+    }
     let output = out.fileHandleForReading.readDataToEndOfFile()
-    let error = err.fileHandleForReading.readDataToEndOfFile()
+    errors.wait()
     process.waitUntilExit()
     return (process.terminationStatus == 0, output, String(decoding: error, as: UTF8.self))
 }

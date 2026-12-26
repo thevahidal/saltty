@@ -31,12 +31,17 @@ struct Review {
         struct Line: Encodable, Equatable { let kind: String, number: Int, text: String }
         // The file and the changed text, not the line numbers: an edit above doesn't make it a new part.
         var id = ""
+        // Which one it is of the parts just like it.
+        var copy = 1
         let file: String, title: String
         var lines: [Line] = []
         // How many more lines it has than are shown.
         var more = 0
         // The whole patch for this part alone; nil when it can't be undone from here, like a binary file.
         var patch: Data?
+        var oldStart = 0, newStart = 0
+        // How many lines it adds, less those it takes.
+        var growth = 0
 
         enum CodingKeys: CodingKey { case id, file, title, lines, more }
     }
@@ -72,9 +77,8 @@ struct Review {
         func finish() {
             guard !header.isEmpty else { return }
             var hunk = hunk(header: header, body: body)
-            let count = seen[hunk.id, default: 0]
-            seen[hunk.id] = count + 1
-            hunk.id += "-\(count)"
+            seen[hunk.id, default: 0] += 1
+            hunk.copy = seen[hunk.id]!
             hunks.append(hunk)
             body = []
         }
@@ -90,6 +94,8 @@ struct Review {
             }
         }
         finish()
+        // With how many are the same: when that changes, it's no longer sure which one was kept.
+        for i in hunks.indices { hunks[i].id += "-\(hunks[i].copy)of\(seen[hunks[i].id]!)" }
         return hunks
     }
 
@@ -111,6 +117,8 @@ struct Review {
         let start = { (word: Substring) in Int(word.dropFirst().split(separator: ",")[0]) ?? 0 }
         var old = start(words[1]), new = start(words[2])
         var hunk = Hunk(id: digest([Data(file.utf8)] + body.dropFirst()), file: file, title: state ?? (words.count > 4 ? String(words[4]) : ""))
+        (hunk.oldStart, hunk.newStart) = (old, new)
+        hunk.growth = body.dropFirst().reduce(0) { $0 + ($1.first == UInt8(ascii: "+") ? 1 : $1.first == UInt8(ascii: "-") ? -1 : 0) }
         hunk.more = max(0, body.count - 1 - 400)
         for line in body.dropFirst().prefix(400) {
             let text = String(decoding: line.dropFirst(), as: UTF8.self)
@@ -134,23 +142,56 @@ struct Review {
     // Saves the part's patch, takes it out of the working files, and returns the patch's name.
     func undo(_ id: String) throws -> String {
         guard let hunk = hunks()?.first(where: { $0.id == id }) else { throw Failure(reason: "This part changed since. Look at it again.") }
-        guard let patch = hunk.patch else { throw Failure(reason: "This one can't be undone from here.") }
-        let name = "\(Int(Date().timeIntervalSince1970))-\(id).patch"
+        // git writes a backslash in names it had to escape.
+        guard let patch = hunk.patch, !hunk.file.contains("\\") else { throw Failure(reason: "This one can't be undone from here.") }
+        let onDisk = { git(["hash-object"] + $0 + ["--", hunk.file], in: repo) }
+        guard onDisk([]) == onDisk(["--no-filters"]) else {
+            throw Failure(reason: "git stores this file differently from what's on disk, so undoing here could lose some of it.")
+        }
+        _ = runGit(["update-index", "-q", "--refresh"], in: repo)
+        let same = { runGit(["--literal-pathspecs", "diff", "--quiet"] + $0 + ["--", hunk.file], in: repo).ok }
+        let staged = !same(["--cached"])
+        guard !staged || same([]) else { throw Failure(reason: "Only some of this file's changes are staged. Stage or unstage them all, then undo.") }
+        let name = "\(Int(Date().timeIntervalSince1970))-\(id)\(staged ? Self.staged : "").patch"
         try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         try patch.write(to: Self.folder.appending(path: name))
-        try apply(name, ["-R"])
+        try apply(name, at: hunk.newStart, ["-R"] + (staged ? ["--index"] : []))
         return name
     }
 
+    // In the name of a patch that was taken out of the index too.
+    private static let staged = "-staged"
+
     func takeBack(_ name: String) throws {
         guard !name.contains("/") else { throw Failure(reason: "not allowed") }
-        try apply(name, [])
+        guard let hunk = (try? Data(contentsOf: Self.folder.appending(path: name))).flatMap({ Self.parse($0).first }) else {
+            throw Failure(reason: "The saved patch is gone.")
+        }
+        // Where its lines are now, after the changes above them.
+        let above = (hunks() ?? []).filter { $0.file == hunk.file && $0.oldStart < hunk.oldStart }
+        try apply(name, at: hunk.oldStart + above.reduce(0) { $0 + $1.growth }, name.hasSuffix(Self.staged + ".patch") ? ["--index"] : [])
     }
 
-    private func apply(_ name: String, _ options: [String]) throws {
-        let file = Self.folder.appending(path: name).path
-        let result = runGit(["apply", "--whitespace=nowarn"] + options + [file], in: repo)
-        guard result.ok else { throw Failure(reason: "The file changed since, so nothing was touched. The patch is at \(file)") }
+    // `line` is where the part is in the file now. git looks there first, so it can't take a block just like it.
+    private func apply(_ name: String, at line: Int, _ options: [String]) throws {
+        let file = Self.folder.appending(path: name)
+        let copy = FileManager.default.temporaryDirectory.appending(path: "saltty-apply-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: copy) }
+        try Self.placed(Data(contentsOf: file), at: line).write(to: copy)
+        let result = runGit(["apply", "--whitespace=nowarn"] + options + [copy.path], in: repo)
+        guard result.ok else { throw Failure(reason: "The file changed since, so nothing was touched. The patch is at \(file.path)") }
+    }
+
+    private static func placed(_ patch: Data, at line: Int) -> Data {
+        var rows = patch.split(separator: 10, omittingEmptySubsequences: false).map { Data($0) }
+        guard let i = rows.firstIndex(where: { $0.starts(with: Data("@@ ".utf8)) }) else { return patch }
+        var words = String(decoding: rows[i], as: UTF8.self).components(separatedBy: " ")
+        let starts = words[1...2].map { $0.dropFirst().components(separatedBy: ",") }
+        // Line 0 is a file that isn't there, or is empty.
+        guard starts.allSatisfy({ $0[0] != "0" }) else { return patch }
+        for (word, sign) in [(1, "-"), (2, "+")] { words[word] = sign + ([String(line)] + starts[word - 1].dropFirst()).joined(separator: ",") }
+        rows[i] = Data(words.joined(separator: " ").utf8)
+        return Data(rows.joined(separator: [10]))
     }
 }
 
@@ -206,7 +247,7 @@ extension Review {
     private static let script = """
         const main = document.querySelector("main"), $ = id => document.getElementById(id);
         // Each part: { id, file, title, lines, more, state, patch, after, notes, el }. An undone one keeps its place.
-        let parts = [], current = null, last = "", busy = false, noting = false, error = "", seen = null;
+        let parts = [], current = null, last = "", busy = false, noting = false, error = "", broken = "", seen = null;
 
         const ask = message => webkit.messageHandlers.salttySave.postMessage({ token, ...message }).then(JSON.parse);
         const make = (tag, name, text = "") => Object.assign(document.createElement(tag), { className: name, textContent: text });
@@ -231,7 +272,7 @@ extension Review {
             if (text === last || noting || busy) return;
             last = text;
             const reply = JSON.parse(text);
-            error = reply.error ?? "";
+            broken = reply.error ?? "";
             $("agent").className = reply.agent ?? "";
             $("agent").textContent = { running: "agent is working", done: "agent is done", waiting: "agent is waiting for you" }[reply.agent] ?? "";
             if (reply.parts) merge(reply.parts, new Set(reply.kept));
@@ -273,7 +314,7 @@ extension Review {
             const done = parts.filter(p => p.state).length;
             $("count").textContent = parts.length ? `${done} of ${parts.length} reviewed` : "";
             $("bar").style.transform = `scaleX(${parts.length ? done / parts.length : 0})`;
-            const text = error || (!seen ? "" : !parts.length ? "nothing uncommitted" : done === parts.length ? "all reviewed" : "");
+            const text = error || broken || (!seen ? "" : !parts.length ? "nothing uncommitted" : done === parts.length ? "all reviewed" : "");
             $("message").replaceChildren(...(text ? [make("span", "", text)] : []));
             if (follow && current) {
                 const tall = current.el.offsetHeight > innerHeight - 76;

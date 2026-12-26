@@ -24,7 +24,8 @@ final class DragPreview: NSView {
     // So a search for the window under the pointer can skip this one.
     static var windowNumber: Int { panel?.windowNumber ?? 0 }
 
-    private let title: String
+    // What is dragged; its title can change on the way.
+    private let source: ObjectIdentifier
     private let full: NSSize
     private let card = CALayer(), clip = CALayer(), picture = CALayer()
     private let name = CATextLayer(), caption = CATextLayer()
@@ -38,8 +39,8 @@ final class DragPreview: NSView {
     private var last: CFTimeInterval = 0
 
     // `from` is where it is lifted from, on screen.
-    private init(title: String, from: CGRect, size: NSSize, tiles: [Tile]) {
-        self.title = title
+    private init(_ source: ObjectIdentifier, title: String, from: CGRect, size: NSSize, tiles: [Tile]) {
+        self.source = source
         let scale = min(0.5, 260 / max(size.width, 1), 220 / max(size.height, 1))
         full = NSSize(width: max(140, size.width * scale), height: max(84, size.height * scale))
         (x, y) = (Spring(from.midX, k: 1100, c: 62), Spring(from.midY, k: 1100, c: 62))
@@ -82,13 +83,13 @@ final class DragPreview: NSView {
 
     // `lifted` is asked once, as the drag starts: where from, how big, and pictures of what's in it.
     static func show(
-        _ title: String, action: String, mode: Mode = .card, at point: NSPoint,
+        _ title: String, of source: NSView, action: String, mode: Mode = .card, at point: NSPoint,
         lifted: () -> (from: CGRect, size: NSSize, tiles: [Tile])
     ) {
-        if view?.title != title || view?.target != nil {
+        if view?.source != ObjectIdentifier(source) || view?.target != nil {
             hide()
             let (from, size, tiles) = lifted()
-            let view = DragPreview(title: title, from: from, size: size, tiles: tiles)
+            let view = DragPreview(ObjectIdentifier(source), title: title, from: from, size: size, tiles: tiles)
             let panel = makePanel()
             panel.contentView = view
             self.panel = panel
@@ -99,6 +100,7 @@ final class DragPreview: NSView {
             panel.setFrame(screen.frame, display: false)
         }
         (view.pointer, view.mode) = (point, mode)
+        view.name.string = title
         view.caption.string = mode == .card && action != "No change" ? action : ""
         if !panel.isVisible { panel.orderFront(nil) }
         view.run()
@@ -154,7 +156,7 @@ final class DragPreview: NSView {
     }
 
     func step(_ dt: CGFloat) {
-        let tab = NSSize(width: Self.tabWidth(title), height: 28)
+        let tab = NSSize(width: Self.tabWidth(name.string as? String ?? ""), height: 28)
         if let target {
             (x.to, y.to, zoom.to, opacity.to, tilt.to) = (target.midX, target.midY, 0.3, 0, 0)
         } else {

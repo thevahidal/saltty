@@ -155,3 +155,88 @@ private let numbers = (1...30).map(String.init)
         "return await webkit.messageHandlers.salttySave.postMessage({ token: 'guess', do: 'undo' })", contentWorld: .page) as? String
     #expect(forged == #"{"error":"not allowed"}"#)
 }
+
+private let block = "s {\n  a\n  b\n  c\n  one\n  d\n  e\n  f\n}\n"
+private let changed = block.replacingOccurrences(of: "one", with: "two")
+
+@Test func reviewUndoesTheRightOneOfTwinBlocks() throws {
+    let repo = try Repo(commit: ["f": "top\n" + changed + block])
+    let added = (1...10).map { "new \($0)\n" }.joined()
+    try repo.write("f", "top\n" + added + changed + changed)
+    let review = try repo.review
+    let patch = try review.undo(try #require(review.hunks()?.last?.id))
+    #expect(repo.read("f") == "top\n" + added + changed + block)
+    try review.takeBack(patch)
+    #expect(repo.read("f") == "top\n" + added + changed + changed)
+}
+
+@Test func reviewTakesBackIntoTheRightOneOfTwinBlocks() throws {
+    let repo = try Repo(commit: ["f": "top\n" + block + block])
+    let added = (1...9).map { "new \($0)\n" }.joined()
+    try repo.write("f", "top\n" + added + block + changed)
+    let review = try repo.review
+    let second = try review.undo(try #require(review.hunks()?.last?.id))
+    let first = try review.undo(try #require(review.hunks()?.first?.id))
+    #expect(repo.read("f") == "top\n" + block + block)
+    try review.takeBack(second)
+    #expect(repo.read("f") == "top\n" + block + changed)
+    try review.takeBack(first)
+    #expect(repo.read("f") == "top\n" + added + block + changed)
+}
+
+@Test func reviewUnstagesWhatItUndoes() throws {
+    let repo = try Repo(commit: ["a": "1\n"])
+    try repo.write("a", "2\n")
+    try repo.write("new", "x\n")
+    repo.git("add", ".")
+    let staged = repo.git("status", "--porcelain")
+    let review = try repo.review
+    let patches = try #require(review.hunks()).map { try review.undo($0.id) }
+    #expect(repo.git("status", "--porcelain") == "")
+    for patch in patches { try review.takeBack(patch) }
+    #expect(repo.git("status", "--porcelain") == staged)
+
+    try repo.write("a", "3\n")
+    let id = try #require(review.hunks()?.first?.id)
+    #expect(throws: Review.Failure.self) { try review.undo(id) }
+    #expect(repo.read("a") == "3\n")
+}
+
+@Test func reviewWontUndoWhatGitStoresDifferently() throws {
+    let repo = try Repo(commit: [".gitattributes": "*.nb filter=strip\n"])
+    repo.git("config", "filter.strip.clean", "grep -v OUTPUT")
+    try repo.write("new.nb", "x\nOUTPUT precious\n")
+    let review = try repo.review
+    let id = try #require(review.hunks()?.first?.id)
+    #expect(throws: Review.Failure.self) { try review.undo(id) }
+    #expect(repo.read("new.nb") == "x\nOUTPUT precious\n")
+}
+
+@Test func reviewForgetsWhichTwinWasKept() throws {
+    let repo = try Repo(commit: ["f": block + block])
+    try repo.write("f", changed + changed)
+    let review = try repo.review
+    let ids = try #require(review.hunks()).map(\.id)
+    #expect(Set(ids).count == 2)
+    _ = try review.undo(ids[0])
+    #expect(try #require(review.hunks()).allSatisfy { !ids.contains($0.id) })
+}
+
+@Test(.timeLimit(.minutes(1))) func gitCanPrintManyWarnings() throws {
+    let repo = try Repo()
+    repo.git("config", "alias.noise", "!yes warning | head -c 300000 >&2; echo ok")
+    #expect(repo.git("noise") == "ok\n")
+}
+
+@MainActor @Test func reviewErrorsStayUntilTheNextKey() async throws {
+    let repo = try Repo(commit: ["a": "1\n"])
+    try repo.write("empty", "")
+    let browser = BrowserView(url: Review.url(for: repo.path))
+    let js = { (code: String) in try await browser.webView.callAsyncJavaScript(code, contentWorld: .page) as? String ?? "" }
+    for _ in 0..<60 where try await js("return document.querySelector('.file')?.textContent") != "empty" { try await Task.sleep(for: .milliseconds(50)) }
+    _ = try await js("dispatchEvent(new KeyboardEvent('keydown', { key: 'x' }))")
+    let message = "return document.getElementById('message').textContent"
+    for _ in 0..<60 where try await js(message).isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+    _ = try await js("last = ''; await refresh()")
+    #expect(try await js(message).contains("can't be undone"))
+}

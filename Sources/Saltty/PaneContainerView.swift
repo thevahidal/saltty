@@ -811,6 +811,8 @@ final class PaneContainerView: NSView {
             alert.addButton(withTitle: "Cancel")
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
+        // While the others can still be put back in place.
+        headerView(for: pane).cancelDrag()
         let wasFocused = focusedPane === pane
         let closed = closingSpec ?? spec
         let leaf = leafSpec(pane)
