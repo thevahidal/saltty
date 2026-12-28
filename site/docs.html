@@ -117,6 +117,8 @@
       <tr><td><code>saltty even</code>, <code>saltty grid</code></td><td>even them all out, or rearrange into a near-square grid</td></tr>
       <tr><td><code>saltty close</code></td><td>a finished teammate closes its own pane</td></tr>
       <tr><td><code>saltty review</code></td><td>show everything uncommitted in the repo, to keep, undo or comment on part by part</td></tr>
+      <tr><td><code>saltty rewind list</code>, <code>show &lt;n&gt;</code></td><td>list the tab's saved moments, or print the panes' text at one</td></tr>
+      <tr><td><code>saltty notify &lt;title&gt; [body]</code></td><td>show a notification when you aren't looking at that pane</td></tr>
       <tr><td><code>saltty worktrees</code></td><td>list the repo's worktrees: branch, clean or dirty, open tab and agent status</td></tr>
     </table>
   </section>
@@ -160,7 +162,9 @@
       <tr><td><code>saltty browser click &lt;ref or css&gt;</code></td><td>click, then wait for any page it loads</td></tr>
       <tr><td><code>saltty browser fill &lt;ref or css&gt; &lt;text&gt;</code></td><td>type into a field (works with React and friends)</td></tr>
       <tr><td><code>saltty browser eval &lt;js&gt;</code></td><td>run JavaScript, print the result</td></tr>
-      <tr><td><code>saltty browser console</code></td><td>console output and page errors since the last call</td></tr>
+      <tr><td><code>saltty browser console [--grep &lt;regex&gt;]</code></td><td>console output and page errors since the last call</td></tr>
+      <tr><td><code>saltty browser network [--grep &lt;regex&gt;]</code></td><td>the page's fetch and XHR requests since the last call</td></tr>
+      <tr><td><code>saltty browser drag &lt;from&gt; &lt;to&gt;</code>, <code>hover</code>, <code>press &lt;key&gt;</code>, <code>scroll &lt;direction&gt; &lt;px&gt;</code></td><td>drive the pointer and keyboard</td></tr>
       <tr><td><code>saltty browser screenshot [file.png]</code></td><td>save a PNG, print its path</td></tr>
       <tr><td><code>saltty browser url</code></td><td>the current address</td></tr>
     </table>

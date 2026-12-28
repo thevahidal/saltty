@@ -15,6 +15,7 @@ A terminal for macOS. [libghostty](https://github.com/ghostty-org/ghostty) does 
 - **Copy mode.** Vim motions over what already scrolled by: `hjkl`, `w` `b`, `v`, `y`, `/`.
 - **Hints.** URLs, paths, `file:line` and git hashes get a letter. Type the letter. Open it or copy it.
 - **Agents.** The tab shows who's working, who's done and who's waiting on you. One key takes you there. There's a `saltty` command so they can help themselves.
+- **Many at once.** Give an agent a task and it gets its own branch and tab. See every tab on one screen and answer from there. Review what they changed, keep it or undo it.
 - **Browser pane.** A web page next to your terminal. The agent can click, type and take pictures. You can scribble on it and send it back to the chat.
 
 ## Keys
@@ -32,6 +33,10 @@ Hold ⌘ and type, or tap ⌘ alone and then type. Forget one? Tap and wait.
 | `[` | copy mode |
 | `f` (tap only) | hints |
 | `a` (tap only) | jump to the next agent waiting for you |
+| `space` (tap only) | mission control: every tab at once |
+| `c` (tap only) | new agent task |
+| `v` (tap only) | review what's uncommitted |
+| `⌘p` (held) | find anything |
 | `u` (tap only) | rewind: step through this tab's saved moments |
 
 All the keys: [shortcuts and tricks](https://thevahidal.github.io/saltty/shortcuts.html).
