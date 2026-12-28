@@ -237,9 +237,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
             name.stringValue = terminal.title ?? terminal.processName ?? ""
             name.textColor = color
             cwd.stringValue = terminal.pwd.map(abbreviatingHome) ?? ""
-            let branchName = terminal.pwd.flatMap(gitBranch)
-            branch.stringValue = branchName ?? ""
-            branchIcon.isHidden = branchName == nil
+            branch.stringValue = terminal.pwd.flatMap(gitBranch) ?? ""
         } else if let tabs, let browser {
             strip.show(tabs.pages.map { ($0, $0.url?.absoluteString == "about:blank" ? "New tab" : $0.label) }, current: tabs.current)
             back.isEnabled = browser.webView.canGoBack
@@ -276,33 +274,56 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         number.frame = NSRect(x: 9, y: top + (h - number.frame.height) / 2, width: max(18, number.frame.width + 6), height: number.frame.height)
         close.frame = NSRect(x: bounds.width - 27, y: top + (h - 20) / 2, width: 20, height: 20)
         split.frame = close.frame.offsetBy(dx: -22, dy: 0)
+        split.isHidden = bounds.width < 260
+        let toolsEdge = split.isHidden ? close.frame.minX : split.frame.minX
         var x = number.frame.maxX + 8
         if browser != nil {
-            for button in [back, forward, reload] {
+            let minAddress: CGFloat = 60
+            // With no room for the address, it takes the buttons' place while typing.
+            let typing = address.currentEditor() != nil && toolsEdge - x - 100 < minAddress
+            var shown = typing ? [] : [back, forward, reload, toolsToggle]
+            for button in [forward, toolsToggle, reload, back] where CGFloat(shown.count) * 22 > toolsEdge - x {
+                shown.removeAll { $0 === button }
+            }
+            for button in [back, forward, reload, toolsToggle] { button.isHidden = !shown.contains(button) }
+            for button in [back, forward, reload] where !button.isHidden {
                 button.frame = NSRect(x: x, y: top + 5, width: 20, height: h - 10)
                 x += 22
             }
-            toolsToggle.frame = split.frame.offsetBy(dx: -24, dy: 0)
-            addressBox.frame = NSRect(x: x + 4, y: top + 4, width: max(0, toolsToggle.frame.minX - x - 10), height: h - 8)
+            toolsToggle.frame = NSRect(x: toolsEdge - 24, y: top + (h - 20) / 2, width: 20, height: 20)
+            close.isHidden = typing
+            let edge = typing ? bounds.width : toolsToggle.isHidden ? toolsEdge : toolsToggle.frame.minX
+            let room = edge - x - 10
+            addressBox.isHidden = !typing && room < minAddress
+            addressBox.frame = NSRect(x: x + 4, y: top + 4, width: addressBox.isHidden ? 0 : max(0, room), height: h - 8)
             let line = address.intrinsicContentSize.height
             address.frame = NSRect(x: addressBox.frame.minX + 8, y: addressBox.frame.midY - line / 2, width: max(0, addressBox.frame.width - 16), height: line)
             placeSuggestions()
         } else {
             dot.frame = NSRect(x: x, y: (h - 6) / 2, width: 6, height: 6)
             x = dot.frame.maxX + 8
-            var right = split.frame.minX - 6
-            if !branch.stringValue.isEmpty {
-                let width = min(branch.intrinsicContentSize.width, bounds.width / 4)
-                branch.frame = NSRect(x: right - width, y: (h - branch.frame.height) / 2, width: width, height: branch.frame.height)
+            var right = toolsEdge - 6
+            let nameSize = fullWidth(name)
+            let branchSize = min(fullWidth(branch), bounds.width / 4)
+            // The name matters more than the branch.
+            let showsBranch = !branch.stringValue.isEmpty && right - x - branchSize - 26 >= min(nameSize, 120)
+            branch.isHidden = !showsBranch
+            branchIcon.isHidden = !showsBranch
+            if showsBranch {
+                branch.frame = NSRect(x: right - branchSize, y: (h - branch.frame.height) / 2, width: branchSize, height: branch.frame.height)
                 branchIcon.frame = NSRect(x: branch.frame.minX - 16, y: (h - 12) / 2, width: 12, height: 12)
                 right = branchIcon.frame.minX - 10
             }
-            let nameWidth = min(name.intrinsicContentSize.width, max(0, right - x) / 2)
-            name.frame = NSRect(x: x, y: (h - name.frame.height) / 2, width: nameWidth, height: name.frame.height)
+            let room = max(0, right - x)
+            name.frame = NSRect(x: x, y: (h - name.frame.height) / 2, width: min(nameSize, max(room / 2, min(room, 120))), height: name.frame.height)
             x = name.frame.maxX + 10
             cwd.frame = NSRect(x: x, y: (h - cwd.frame.height) / 2, width: max(0, right - x), height: cwd.frame.height)
+            cwd.isHidden = cwd.frame.width < 40
         }
     }
+
+    // The intrinsic width leaves out the cell's padding, which cuts the text short.
+    private func fullWidth(_ label: NSTextField) -> CGFloat { ceil(label.cell?.cellSize.width ?? 0) }
 
     private var shownAddress: String {
         let address = browser?.url?.absoluteString ?? ""
@@ -311,6 +332,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
 
     func editAddress() {
         window?.makeFirstResponder(address)
+        needsLayout = true
     }
 
     // Ready to type where to go.
@@ -318,7 +340,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         guard let tabs, let blank = URL(string: "about:blank") else { return }
         shownPage = tabs.open(blank)
         address.stringValue = ""
-        window?.makeFirstResponder(address)
+        editAddress()
     }
 
     // Both act on the focused pane, as their keys do.
@@ -349,7 +371,10 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         placeSuggestions()
     }
 
-    func controlTextDidEndEditing(_ notification: Notification) { suggestions.visits = [] }
+    func controlTextDidEndEditing(_ notification: Notification) {
+        suggestions.visits = []
+        needsLayout = true
+    }
 
     private func placeSuggestions() {
         guard let superview, suggestions.superview === superview else { return }
