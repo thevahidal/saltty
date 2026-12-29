@@ -606,7 +606,11 @@ final class WindowView: NSView {
             leader.inBrowser = panes.focusedPane is BrowserPane
             leader.browserNewTab = settings.browserNewTab
             let result = leader.key(key, cmdOnly: mods == .command, cmdShift: mods == [.command, .shift], shift: shift)
-            if case .perform(let action) = result { run(action) }
+            if case .perform(let action) = result {
+                run(action)
+                // Moving starts, and the panel covers the maximized pane's pictures.
+                if leader.waiting == .move { hideWhichKey() }
+            }
             refreshWaiting()
             if case .pass = result {
                 // macOS often skips keyUp for ⌘ chords, so drop any stale entry.
@@ -658,7 +662,7 @@ final class WindowView: NSView {
         endPalette()
         if action != .mission { endMission() }
         switch action {
-        case .resize, .movePane, .movePaneToWindow, .layout, .undoLayout, .redoLayout: panes.restoreMaximized()
+        case .resize, .movePaneToWindow, .layout, .undoLayout, .redoLayout: panes.restoreMaximized()
         default: break
         }
         switch action {
@@ -944,14 +948,19 @@ final class WindowView: NSView {
         whichKeyFor = waiting
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(showWhichKey), object: nil)
         if waiting == .none {
-            whichKey.isHidden = true
-            panes.faded = false
+            hideWhichKey()
         } else if whichKey.isHidden {
             // Only after a pause, so the panel and fade never flash for someone typing fast.
             perform(#selector(showWhichKey), with: nil, afterDelay: 0.15)
         } else {
             showWhichKey()
         }
+    }
+
+    private func hideWhichKey() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(showWhichKey), object: nil)
+        whichKey.isHidden = true
+        panes.faded = false
     }
 
     @objc private func showWhichKey() {

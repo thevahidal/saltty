@@ -26,6 +26,8 @@ Hold ⌘ and type, or tap ⌘ alone and then type. Forget one? Tap and wait.
 |---|---|
 | `h j k l` | move between panes |
 | `s` then `h j k l` | split that way |
+| `m` then `h j k l` | move the pane that way |
+| `m` then `⇧h ⇧l` | move the tab left or right |
 | `w` | close the pane |
 | `t` | new tab |
 | `⌘⇧t` | reopen the last closed tab or pane |

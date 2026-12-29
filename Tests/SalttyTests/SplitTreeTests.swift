@@ -285,3 +285,16 @@ private func spot(_ tree: SplitTree<Pane>, _ candidates: [Pane], in rect: CGRect
     #expect(edge(200, 100) == nil)
     #expect(edge(-5, 100) == nil)
 }
+
+@Test func adjacentFollowsPaneNumbers() {
+    let (a, b, c) = (Pane(), Pane(), Pane())
+    // a beside b over c.
+    let tree = SplitTree.leaf(a).splitting(a, .right, with: b).splitting(b, .down, with: c)
+    #expect(tree.adjacent(to: b, .right) === c)
+    #expect(tree.adjacent(to: b, .down) === c)
+    #expect(tree.adjacent(to: c, .left) === b)
+    #expect(tree.adjacent(to: b, .up) === a)
+    #expect(tree.adjacent(to: c, .right) == nil)
+    #expect(tree.adjacent(to: c, .right, wrap: true) === a)
+    #expect(tree.adjacent(to: a, .left, wrap: true) === c)
+}

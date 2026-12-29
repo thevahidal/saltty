@@ -170,7 +170,7 @@ struct LeaderController {
         case "s": waiting = .split
         case "g": waiting = .go
         case "r" where !held: waiting = .resize
-        case "m" where !held: waiting = .move
+        case "m": waiting = .move
         case "e" where !held: waiting = .layout
         case "w": return .perform(.close)
         case "t": return .perform(.newTab)

@@ -32,6 +32,8 @@ final class PaneContainerView: NSView {
     private var preview: SplitTree<NSView>?
     // Dropping a pane this near the tab's edge gives it that half of the tab.
     private let edgeDropWidth: CGFloat = 24
+    // About 20 columns. The user's own splits stop here.
+    private let minSplitSize = CGSize(width: 160, height: 100)
     private let comfortableSize = CGSize(width: 480, height: 360)
     // About 50 columns.
     private let minAutoSize = CGSize(width: 400, height: 180)
@@ -714,8 +716,17 @@ final class PaneContainerView: NSView {
     // MARK: Panes
 
     func split(_ direction: Direction) {
+        guard let target = focusedPane, let slot = slot(of: target) else { return }
+        let axis = direction.axis
+        guard (axis.length(of: slot) - gap) / 2 >= axis.length(of: minSplitSize) else { return bounce(target) }
         restoreMaximized()
-        if let target = focusedPane { split(target, direction) }
+        split(target, direction)
+    }
+
+    // No room to split it.
+    private func bounce(_ pane: NSView) {
+        let frame = cardView(for: pane).frame
+        fly([pane], from: frame.insetBy(dx: min(8, frame.width / 10), dy: min(8, frame.height / 10)), to: frame)
     }
 
     // Where a command's new pane fits best. The user's focused pane is only split by its own command.
@@ -828,9 +839,14 @@ final class PaneContainerView: NSView {
         onChange()
     }
 
+    // Maximized, the split is out of sight, so directions follow the pictures' order.
+    private func neighbor(of pane: NSView, _ direction: Direction) -> NSView? {
+        maximized == nil ? tree.neighbor(of: pane, direction, in: area, gap: gap) : tree.adjacent(to: pane, direction)
+    }
+
     func focus(_ direction: Direction, atEdge edge: PaneEdge) {
         guard let from = focusedPane else { return }
-        if let to = tree.neighbor(of: from, direction, in: area, gap: gap) {
+        if let to = neighbor(of: from, direction) {
             focus(to)
             return
         }
@@ -838,13 +854,14 @@ final class PaneContainerView: NSView {
         switch edge {
         case .stop: break
         case .wrap:
-            if let to = tree.wrapped(from: from, direction, in: area, gap: gap) { focus(to) }
+            let to = maximized == nil ? tree.wrapped(from: from, direction, in: area, gap: gap) : tree.adjacent(to: from, direction, wrap: true)
+            if let to { focus(to) }
         case .split: split(direction)
         }
     }
 
     func movePane(_ direction: Direction) {
-        guard let from = focusedPane, let to = tree.neighbor(of: from, direction, in: area, gap: gap) else { return }
+        guard let from = focusedPane, let to = neighbor(of: from, direction) else { return }
         drop(from, on: (to, .swap))
     }
 

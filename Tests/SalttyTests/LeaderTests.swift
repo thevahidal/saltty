@@ -64,11 +64,6 @@ import Testing
     #expect(leader.waiting == .none)
 }
 
-@Test func heldCmdMPasses() {
-    var leader = LeaderController()
-    guard case .pass = leader.key("m", cmdOnly: true) else { Issue.record("held ⌘m should pass"); return }
-}
-
 @Test func nOpensAWindowAndTappedCommaRenames() {
     var leader = LeaderController()
     guard case .perform(.newWindow) = leader.key("n", cmdOnly: true) else { Issue.record("held ⌘n should open a window"); return }
@@ -206,6 +201,14 @@ import Testing
     tapped.modifiersChanged(cmdOnly: true, cmd: true, at: 0)
     tapped.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
     guard case .perform(.review) = tapped.key("v", cmdOnly: false) else { Issue.record("v did not open the review"); return }
+}
+
+@Test func heldMOpensMoveMode() {
+    var leader = LeaderController()
+    guard case .eat = leader.key("m", cmdOnly: true) else { Issue.record("held ⌘m should open move mode"); return }
+    guard case .perform(.movePane(.right)) = leader.key("l", cmdOnly: true) else { Issue.record("l did not move the pane"); return }
+    guard case .perform(.moveTab(1)) = leader.key("l", cmdOnly: false, cmdShift: true, shift: true) else { Issue.record("⇧l did not move the tab"); return }
+    #expect(leader.waiting == .move)
 }
 
 @Test func xMaximizesOnlyAfterATap() {

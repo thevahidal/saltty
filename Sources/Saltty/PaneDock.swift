@@ -8,45 +8,65 @@ final class PaneDock: PassThroughView {
     private var peek: PaneThumb?
     private var timer: Timer?
     private var area = CGRect.zero
+    // Too many for two rows go on one that scrolls.
+    private var scrolls = false
+    private var scroll: CGFloat = 0
+    // How many come before the maximized pane.
+    private var before = -1
+    private static let scrollingWidth: CGFloat = 104
 
-    // Narrower than this and they go on two lower rows.
-    private static func isTight(_ count: Int, in width: CGFloat) -> Bool { (width + gap) / CGFloat(max(count, 1)) - gap < 76 }
+    // Two lower rows once one gets too narrow, unless those would be too.
+    static func rows(for count: Int, in width: CGFloat) -> Int {
+        let fitting = Int((width + gap) / (76 + gap))
+        return count > fitting && count <= 2 * fitting ? 2 : 1
+    }
+
+    static func scrolls(_ count: Int, in width: CGFloat) -> Bool { count > 2 * Int((width + gap) / (76 + gap)) }
+
+    // Puts the place between the `before`th picture and the next in the middle, without going past the ends.
+    static func scroll(centering before: Int, of count: Int, in width: CGFloat) -> CGFloat {
+        clamp((scrollingWidth + gap) * CGFloat(before) - gap / 2 - width / 2, count, width)
+    }
+
+    private static func clamp(_ scroll: CGFloat, _ count: Int, _ width: CGFloat) -> CGFloat {
+        max(0, min(scroll, (scrollingWidth + gap) * CGFloat(count) - gap - width))
+    }
 
     // What it takes from the maximized pane, with the gap between them.
-    static func height(for count: Int, in width: CGFloat) -> CGFloat { isTight(count, in: width) ? 2 * (54 + gap) : 88 + gap }
+    static func height(for count: Int, in width: CGFloat) -> CGFloat { rows(for: count, in: width) == 2 ? 2 * (54 + gap) : 88 + gap }
 
     override var isFlipped: Bool { true }
 
-    // Only the pictures take clicks; the rest is the panes'.
+    // Only the pictures take clicks, and the strip scrolls; the rest is the panes'.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let point = convert(point, from: superview)
-        return thumbs.first { $0.frame.contains(point) }
+        let strip = thumbs.first.map { point.y >= $0.frame.minY } ?? false
+        return thumbs.first { !$0.isHidden && $0.frame.contains(point) } ?? (scrolls && strip && point.y <= area.maxY ? self : nil)
     }
 
     func thumb(of pane: NSView) -> PaneThumb? { thumbs.first { $0.header.pane === pane } }
 
     // `area` is where panes go. `from` is where a pane was on screen, for one that just left it.
     func show(_ others: [(header: PaneHeaderView, number: Int)], in area: CGRect, from: (NSView) -> CGRect) {
+        let before = others.enumerated().first { $0.element.number != $0.offset + 1 }?.offset ?? others.count
         // Everything moves from under the pointer.
-        if area != self.area { endHover() }
+        if area != self.area || scrolls && before != self.before { endHover() }
+        scrolls = Self.scrolls(others.count, in: area.width)
+        if area.width != self.area.width || others.count != thumbs.count || before != self.before {
+            scroll = Self.scroll(centering: before, of: others.count, in: area.width)
+        }
         self.area = area
+        self.before = before
         let old = thumbs
         thumbs = others.map { other in
             old.first { $0.header === other.header } ?? PaneThumb(header: other.header)
         }
         old.filter { thumb in !thumbs.contains { $0 === thumb } }.forEach { $0.removeFromSuperview() }
         if let peek, !thumbs.contains(where: { $0.header === peek.header }) { hover(nil) }
-        let rows = Self.isTight(thumbs.count, in: area.width) ? 2 : 1
-        let columns = max(1, (thumbs.count + rows - 1) / rows)
-        let height: CGFloat = rows == 2 ? 54 : 88
-        let width = min(height * 1.6, (area.width + Self.gap) / CGFloat(columns) - Self.gap)
         for (i, thumb) in thumbs.enumerated() {
-            let row = i / columns
-            let inRow = min(columns, thumbs.count - row * columns)
-            let left = area.midX - (CGFloat(inRow) * (width + Self.gap) - Self.gap) / 2
             let before = thumb.shownFrame
-            thumb.frame = CGRect(x: left + CGFloat(i % columns) * (width + Self.gap),
-                                 y: area.maxY - CGFloat(rows - row) * (height + Self.gap) + Self.gap, width: width, height: height)
+            thumb.frame = place(i)
+            thumb.isHidden = isOut(thumb)
             thumb.update(number: others[i].number)
             if thumb.superview == nil {
                 thumb.onClick = { [weak self, unowned thumb] in self?.onPick(thumb.header.pane) }
@@ -63,10 +83,36 @@ final class PaneDock: PassThroughView {
             timer = nil
         } else if timer == nil {
             let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self.map { dock in dock.isHiddenOrHasHiddenAncestor ? () : (dock.thumbs + [dock.peek].compactMap { $0 }).forEach { $0.refresh() } } }
+                MainActor.assumeIsolated { self.map { dock in dock.isHiddenOrHasHiddenAncestor ? () : (dock.thumbs.filter { !$0.isHidden } + [dock.peek].compactMap { $0 }).forEach { $0.refresh() } } }
             }
             RunLoop.main.add(timer, forMode: .common)
             self.timer = timer
+        }
+    }
+
+    private func place(_ i: Int) -> CGRect {
+        let rows = Self.rows(for: thumbs.count, in: area.width)
+        let columns = max(1, (thumbs.count + rows - 1) / rows)
+        let height: CGFloat = rows == 2 ? 54 : 88
+        let width = scrolls ? Self.scrollingWidth : min(height * 1.6, (area.width + Self.gap) / CGFloat(columns) - Self.gap)
+        let row = i / columns
+        let inRow = min(columns, thumbs.count - row * columns)
+        let left = scrolls ? area.minX - scroll : area.midX - (CGFloat(inRow) * (width + Self.gap) - Self.gap) / 2
+        return CGRect(x: left + CGFloat(i % columns) * (width + Self.gap),
+                      y: area.maxY - CGFloat(rows - row) * (height + Self.gap) + Self.gap, width: width, height: height)
+    }
+
+    private func isOut(_ thumb: PaneThumb) -> Bool { scrolls && (thumb.frame.maxX <= 0 || thumb.frame.minX >= area.maxX + area.minX) }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard scrolls else { return super.scrollWheel(with: event) }
+        let delta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
+        // A wheel counts lines.
+        scroll = Self.clamp(scroll - (event.hasPreciseScrollingDeltas ? delta : delta * 24), thumbs.count, area.width)
+        endHover()
+        for (i, thumb) in thumbs.enumerated() {
+            thumb.frame = place(i)
+            thumb.isHidden = isOut(thumb)
         }
     }
 

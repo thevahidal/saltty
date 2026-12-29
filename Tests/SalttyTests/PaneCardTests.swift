@@ -16,3 +16,18 @@ import Testing
     view.roundCorners(0)
     #expect(view.layer?.masksToBounds == false)
 }
+
+@Test @MainActor func dockScrollsOnceTwoRowsAreFull() {
+    // 7 fit in a row at their narrowest.
+    #expect(PaneDock.rows(for: 7, in: 600) == 1)
+    #expect(PaneDock.rows(for: 8, in: 600) == 2)
+    #expect(PaneDock.rows(for: 15, in: 600) == 1)
+    #expect(!PaneDock.scrolls(14, in: 600))
+    #expect(PaneDock.scrolls(15, in: 600))
+}
+
+@Test @MainActor func dockScrollKeepsTheCurrentPaneInTheMiddle() {
+    #expect(PaneDock.scroll(centering: 0, of: 57, in: 600) == 0)
+    #expect(PaneDock.scroll(centering: 28, of: 57, in: 600) == 2832)
+    #expect(PaneDock.scroll(centering: 57, of: 57, in: 600) == 5776)
+}

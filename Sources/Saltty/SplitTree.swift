@@ -432,6 +432,15 @@ indirect enum SplitTree<Pane: AnyObject> {
             .min { (-$0.edge, $0.center) < (-$1.edge, $1.center) }?.pane
     }
 
+    // The next or previous pane by number, for when only one shows. nil past the ends, unless wrapping.
+    func adjacent(to pane: Pane, _ direction: Direction, wrap: Bool = false) -> Pane? {
+        let panes = self.panes
+        guard let from = panes.firstIndex(where: { $0 === pane }) else { return nil }
+        let to = from + (direction.isForward ? 1 : -1)
+        if panes.indices.contains(to) { return panes[to] }
+        return wrap && panes.count > 1 ? panes[(to + panes.count) % panes.count] : nil
+    }
+
     // Panes fully on that side that overlap on the other axis, with their distance from `pane`.
     private func candidates(
         of pane: Pane, _ direction: Direction, in rect: CGRect, gap: CGFloat
