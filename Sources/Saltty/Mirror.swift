@@ -98,6 +98,8 @@ private func splitLines(_ buffer: inout Data) -> [Data] {
         let last = self.window
         self.window = window
         window.alphaValue = 0
+        // Under the desktop picture, for when macOS pulls it back on screen anyway.
+        window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
         // Never made key: that takes the keyboard from the app in front.
         window.orderFrontRegardless()
         // Says which terminal has the live cursor.

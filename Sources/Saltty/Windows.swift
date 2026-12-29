@@ -29,7 +29,7 @@ final class SalttyWindow: NSWindow {
     }
 
     override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect {
-        isMirrored ? frame : super.constrainFrameRect(frame, to: screen)
+        MirrorGuest.shared != nil ? frame : super.constrainFrameRect(frame, to: screen)
     }
 
     // Refused here: a view that says no in becomeFirstResponder has already cost the last one its focus.
