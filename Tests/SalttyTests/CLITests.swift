@@ -119,3 +119,8 @@ import Testing
     #expect(try CLI.parse(["close"], pane: 3).pane == 3)
     #expect(try CLI.parse(["close", "--pane", "5"], pane: 3).pane == 5)
 }
+
+@Test func mirrorNeedsOneProgram() throws {
+    #expect(try CLI.parse(["mirror", "/tmp/x/../Saltty"], pane: 1).args["path"] == "/tmp/Saltty")
+    #expect(throws: CLI.ParseError.self) { try CLI.parse(["mirror"], pane: 1) }
+}

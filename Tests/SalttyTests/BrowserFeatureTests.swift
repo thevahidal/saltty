@@ -34,23 +34,34 @@ import WebKit
     view.subviews.flatMap { ($0 as? T).map { [$0] } ?? views(type, in: $0) }
 }
 
-@Test @MainActor func findSelectsMatchesAsYouTypeAndSteps() async throws {
-    let (pane, _) = try await show("<p id=a>salt</p><p id=b>salty</p>")
+@Test @MainActor func findCountsMatchesAsYouTypeAndSteps() async throws {
+    let (pane, _) = try await show("<p>salt</p><p><b>sal</b>ty\n water</p><p hidden>salt</p><p>Salt</p>")
     pane.run(.find)
     let bar = try #require(views(FindBar.self, in: pane).first)
+    let field = try #require(views(NSTextField.self, in: bar).first { $0.isEditable })
     #expect(!bar.isHidden)
-    let place = "const s = getSelection(); return s.toString() + '@' + s.anchorNode?.parentElement?.id"
-    bar.onFind("sal", false, true)
-    try await until { try await js(pane, place) == "sal@a" }
+    func current() async throws -> String {
+        "\(try await pane.page.webView.callAsyncJavaScript("return salttyFind.current()", contentWorld: BrowserView.keysWorld) ?? "nil")"
+    }
+    func type(_ text: String) { field.stringValue = text; bar.onFind(text) }
+    type("sal")
+    try await until { bar.place.stringValue == "1 of 3" }
     // The longer word stays on the first match.
-    bar.onFind("salt", false, true)
-    try await until { try await js(pane, place) == "salt@a" }
-    bar.onFind("salt", false, false)
-    try await until { try await js(pane, place) == "salt@b" }
-    bar.onFind("salt", true, false)
-    try await until { try await js(pane, place) == "salt@a" }
+    type("salt")
+    try await until { bar.place.stringValue == "1 of 3" }
+    bar.onReturn(true)
+    try await until { bar.place.stringValue == "3 of 3" }
+    // Across elements and line breaks, but not from one block into the next.
+    type("salty water")
+    try await until { try await current() == "salty\n water" }
+    type("water salt")
+    try await until { bar.place.stringValue == "no matches" }
+    // A capital letter makes case count.
+    type("Salt")
+    try await until { bar.place.stringValue == "1 of 1" }
     bar.onClose()
     #expect(bar.isHidden)
+    try await until { try await current() == "nil" }
 }
 
 @Test @MainActor func zoomStepsAndResets() async throws {

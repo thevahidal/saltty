@@ -117,6 +117,7 @@
       <tr><td><kbd>p</kbd> (tap only)</td><td>pin or unpin the tab: a pinned one reopens at every launch</td></tr>
       <tr><td><kbd>r</kbd> (tap only) then <kbd>h j k l</kbd></td><td>move the pane's edge, repeat until <kbd>esc</kbd></td></tr>
       <tr><td><kbd>e</kbd> (tap only) then <kbd>e g c r m u U</kbd></td><td>lay out: even, grid, columns, rows, main pane large; <kbd>u</kbd> undoes the last layout change, <kbd>⇧u</kbd> redoes it</td></tr>
+      <tr><td><kbd>x</kbd> (tap only)</td><td>maximize the pane, or put it back; the other panes keep running, and moving to one shows it instead</td></tr>
       <tr><td><kbd>m</kbd> (tap only) then <kbd>h j k l</kbd></td><td>swap the pane with its neighbor</td></tr>
       <tr><td><kbd>m</kbd> (tap only) then <kbd>1–9</kbd> or <kbd>n</kbd></td><td>send the pane to window N, or a new one</td></tr>
       <tr><td><kbd>m</kbd> (tap only) then <kbd>⇧h ⇧l</kbd></td><td>move the tab left or right</td></tr>
@@ -171,12 +172,14 @@
 
   <section>
     <h2>Browser pane</h2>
-    <p style="margin-bottom: 12px">In a focused browser pane, <kbd>⌘</kbd> <kbd>h</kbd> and <kbd>l</kbd> walk its tabs first. <kbd>⌘</kbd> <kbd>r</kbd> reloads, <kbd>[</kbd> <kbd>]</kbd> go back and forward. Hold <kbd>⌘</kbd> for these: <kbd>f</kbd> finds in the page (<kbd>⏎</kbd> next, <kbd>⇧⏎</kbd> previous, <kbd>esc</kbd> close), <kbd>o</kbd> edits the address, <kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> zoom. <kbd>⌘ ⇧ t</kbd> reopens a closed browser tab too, and <kbd>⌘</kbd>-click opens a link in a tab behind.</p>
+    <p style="margin-bottom: 12px">In a focused browser pane, <kbd>⌘</kbd> <kbd>h</kbd> and <kbd>l</kbd> walk its tabs first. <kbd>⌘</kbd> <kbd>r</kbd> reloads, <kbd>[</kbd> <kbd>]</kbd> go back and forward. Hold <kbd>⌘</kbd> for these: <kbd>f</kbd> finds in the page, like <kbd>/</kbd>, <kbd>o</kbd> edits the address, <kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> zoom. <kbd>⌘ ⇧ t</kbd> reopens a closed browser tab too, and <kbd>⌘</kbd>-click opens a link in a tab behind.</p>
     <table>
       <tr><td><kbd>b</kbd> then a key</td><td>drive the tab's browser pane from any pane: <kbd>r</kbd> reload, <kbd>h l</kbd> back and forward, <kbd>j k</kbd> tabs, <kbd>t</kbd> new tab, <kbd>w</kbd> close tab, <kbd>o</kbd> type an address, <kbd>f</kbd> find, <kbd>+ - 0</kbd> zoom</td></tr>
       <tr><td><kbd>b</kbd> <kbd>p</kbd> then a key</td><td>paint tools: <kbd>s</kbd> pick, <kbd>d</kbd> draw, <kbd>b</kbd> box, <kbd>t</kbd> text, <kbd>a</kbd> crop, <kbd>c</kbd> color, <kbd>w</kbd> width, <kbd>u r</kbd> undo and redo, <kbd>x</kbd> clear, <kbd>⏎</kbd> add to chat, <kbd>h</kbd> hide</td></tr>
       <tr><td><kbd>j k</kbd>, <kbd>d u</kbd>, <kbd>gg G</kbd></td><td>scroll the page</td></tr>
-      <tr><td><kbd>f</kbd> / <kbd>⇧f</kbd></td><td>letters on links and fields: open, or open in a tab behind</td></tr>
+      <tr><td><kbd>f</kbd> / <kbd>⇧f</kbd></td><td>letters on links and fields: open, or open in a tab behind. Tapping <kbd>⌘</kbd> then <kbd>f</kbd> does the same</td></tr>
+      <tr><td><kbd>/</kbd></td><td>find in the page; a capital letter makes case count. <kbd>⏎</kbd> goes to the match, then <kbd>n</kbd> <kbd>⇧n</kbd> for next and previous, <kbd>⏎</kbd> to open a matched link, <kbd>esc</kbd> to close</td></tr>
+      <tr><td><kbd>tab</kbd> / <kbd>⇧tab</kbd></td><td>next or previous link, button or field, from the match if there is one</td></tr>
       <tr><td><kbd>⇧h ⇧l</kbd></td><td>back, forward</td></tr>
       <tr><td><kbd>i</kbd></td><td>give the page its own keys, until <kbd>esc</kbd></td></tr>
     </table>

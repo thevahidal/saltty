@@ -33,7 +33,7 @@ final class ControlSocket {
     static let path = NSTemporaryDirectory() + "saltty-\(getpid())/sock"
     // Links to the Saltty binary, at a fixed place so a PATH set elsewhere (like Claude Code's `env.PATH`) can name it.
     // Each link hands off to the real command outside saltty, so the folder is safe on any PATH.
-    static let bin = NSHomeDirectory() + "/.local/share/saltty/bin"
+    static let bin = TabStore.devHome.map { $0.path + "/bin" } ?? NSHomeDirectory() + "/.local/share/saltty/bin"
     static let links = ["saltty", "open", "saltty-browser", "tmux"]
     private var listener: Int32 = -1
 

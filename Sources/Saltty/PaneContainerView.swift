@@ -36,6 +36,8 @@ final class PaneContainerView: NSView {
     // About 50 columns.
     private let minAutoSize = CGSize(width: 400, height: 180)
     private var lastFocused: NSView?
+    // The pane filling the tab for now; the tree keeps everyone's place.
+    private(set) weak var maximized: NSView?
     private var lastTerminal: TerminalView?
     // Set by renaming; nil means "use the folder name".
     var customName: String?
@@ -53,7 +55,12 @@ final class PaneContainerView: NSView {
     // A pane is being dragged by its header.
     var onPaneDrag: (PaneHeaderView, PaneDrag) -> Void = { _, _ in }
     var dragSource: NSView? {
-        didSet { if dragSource !== oldValue { needsLayout = true } }
+        didSet {
+            guard dragSource !== oldValue else { return }
+            // A drop needs to see where the panes are.
+            if dragSource != nil { maximized = nil }
+            needsLayout = true
+        }
     }
     var showNumbers = false {
         didSet { if showNumbers != oldValue { needsLayout = true } }
@@ -204,9 +211,31 @@ final class PaneContainerView: NSView {
         if let browser = pane as? BrowserPane { browser.page.webView.takeFocus() } else { window?.makeFirstResponder(pane) }
     }
 
+    func toggleMaximized() {
+        let before = paneLayers
+        let pane = maximized ?? focusedPane
+        maximized = maximized == nil && paneCount > 1 ? focusedPane : nil
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        let moving = [pane, headers.first { $0.pane === pane }, cards.first { $0.pane === pane }?.view, glow]
+        settle(from: before.filter { old in moving.contains { $0 === old.view } })
+    }
+
+    func restoreMaximized() {
+        if maximized != nil { toggleMaximized() }
+    }
+
+    func isShown(_ pane: NSView) -> Bool { maximized == nil || maximized === pane }
+
     override func layout() {
         super.layout()
-        let real = tree.frames(in: area, gap: gap)
+        if paneCount == 1 || !tree.panes.contains(where: { $0 === maximized }) { maximized = nil }
+        // Going to another pane shows that one instead.
+        if maximized != nil, let focusedPane { maximized = focusedPane }
+        let real = tree.frames(in: area, gap: gap).map { pane, slot in
+            // The rest wait out of sight at their size: hiding them would pause web pages, and resizing redraws shells.
+            (pane, maximized == nil ? slot : maximized === pane ? area : slot.offsetBy(dx: bounds.width * 2, dy: 0))
+        }
         // A preview may hold panes of another tab.
         for (pane, slot) in preview?.frames(in: area, gap: gap) ?? real where pane.superview === self {
             let header = PaneHeaderView.height(of: pane, paneCount: paneCount)
@@ -290,6 +319,7 @@ final class PaneContainerView: NSView {
         for (divider, line) in zip(dividers, lines) {
             divider.path = line.path
             divider.axis = line.axis
+            divider.isHidden = maximized != nil
             // A thin line is too hard to hit; a floating gap is wide enough.
             let grab: CGFloat = gap < 4 ? -3 : 0
             divider.frame = line.frame.insetBy(dx: line.axis == .horizontal ? grab : 0, dy: line.axis == .vertical ? grab : 0)
@@ -604,7 +634,7 @@ final class PaneContainerView: NSView {
             cardView(for: pane).alphaValue = lifted ? 0 : 1
             let header = headerView(for: pane)
             header.alphaValue = lifted ? 0 : alpha
-            header.update(index: i + 1, focused: pane === focused)
+            header.update(index: i + 1, focused: pane === focused, of: pane === maximized ? paneCount : nil)
             if showNumbers, i < 9 {
                 add(numberBadge(i + 1, at: pane.frame.origin), above: pane)
             }
@@ -650,6 +680,7 @@ final class PaneContainerView: NSView {
     // MARK: Panes
 
     func split(_ direction: Direction) {
+        restoreMaximized()
         if let target = focusedPane { split(target, direction) }
     }
 
@@ -703,8 +734,16 @@ final class PaneContainerView: NSView {
         return openBrowser(url, beside: target, split: split, in: browsers.first, new: true, profile: browsers.first?.profile)
     }
 
+    // The one already showing `binary` in any tab, else a new pane; never takes focus.
+    func openMirror(_ binary: URL, beside target: NSView, _ direction: Direction) -> MirrorPane {
+        if let open = WindowView.all.flatMap(\.tabs).flatMap(\.allPanes).lazy.compactMap({ $0 as? MirrorPane }).first(where: { $0.binary == binary }) { return open }
+        let mirror = MirrorPane(binary: binary)
+        insert(mirror, beside: target, direction, focus: false, even: true)
+        return mirror
+    }
+
     static func id(of pane: NSView) -> Int? {
-        (pane as? TerminalView)?.id ?? (pane as? BrowserPane)?.id
+        (pane as? TerminalView)?.id ?? (pane as? BrowserPane)?.id ?? (pane as? MirrorPane)?.id
     }
 
     private func percent(_ value: CGFloat, of total: CGFloat) -> Int { Int((value / max(total, 1) * 100).rounded()) }
@@ -721,6 +760,8 @@ final class PaneContainerView: NSView {
                 parts += ["browser", "\"\(browser.page.label)\""]
                 if let profile = browser.profile { parts.append("profile=\(profile)") }
                 if browser.pages.count > 1 { parts.append("tabs=\(browser.pages.count)") }
+            } else if let mirror = pane as? MirrorPane {
+                parts += ["mirror", "\"\(mirror.binary.path)\""]
             }
             parts += [
                 "x=\(percent(frame.minX - area.minX, of: size.width))%", "y=\(percent(frame.minY - area.minY, of: size.height))%",
@@ -734,6 +775,7 @@ final class PaneContainerView: NSView {
             }
             if let url = (pane as? BrowserPane)?.page.url { parts.append("url=\(url.absoluteString)") }
             if pane === focused { parts.append("focused") }
+            if pane === maximized { parts.append("maximized") }
             if pane === caller { parts.append("you") }
             return parts.joined(separator: " ")
         }
@@ -822,12 +864,14 @@ final class PaneContainerView: NSView {
         hintViews = []
         pane.removeFromSuperview()
         (pane as? TerminalView)?.close()
+        (pane as? MirrorPane)?.stop()
         if lastFocused === pane { lastFocused = nil }
         if lastTerminal === pane { lastTerminal = nil }
         // The last terminal takes the tab with it, browser panes and all.
         guard let rest = tree.removing(pane), rest.panes.contains(where: { $0 is TerminalView }) else {
             if record, !reported { onClosed(.tab(closed, pinnedFile: pinnedFile)) }
             reported = true
+            tree.panes.forEach { ($0 as? MirrorPane)?.stop() }
             onEmpty()
             return
         }

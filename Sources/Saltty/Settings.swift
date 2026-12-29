@@ -44,7 +44,7 @@ struct Settings {
 
     static func load() -> Settings {
         var settings = Settings()
-        let url = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/saltty/config")
+        let url = TabStore.root.appending(path: "config")
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return settings }
         for line in text.split(whereSeparator: \.isNewline) {
             let content = line.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]

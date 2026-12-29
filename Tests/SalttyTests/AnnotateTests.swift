@@ -111,3 +111,25 @@ import Testing
     markup.clear()
     #expect(markup.area == nil)
 }
+
+private final class CursorMarkup: MarkupView {
+    var rects: [CGRect] = []
+    override func addCursorRect(_ rect: NSRect, cursor: NSCursor) { rects.append(rect) }
+}
+
+@MainActor @Test func drawingCursorStaysOffTheToolbar() {
+    let page = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+    let markup = CursorMarkup(frame: page.bounds)
+    let bar = NSView(frame: NSRect(x: 50, y: 10, width: 100, height: 36))
+    page.addSubview(markup)
+    page.addSubview(bar)
+    markup.bar = bar
+    markup.tool = .area
+    markup.setBoundsOrigin(NSPoint(x: 0, y: 30))
+    markup.resetCursorRects()
+    let covered = { (x: CGFloat, y: CGFloat) in
+        markup.rects.contains { $0.contains(markup.convert(NSPoint(x: x, y: y), from: page)) }
+    }
+    #expect(!covered(100, 20) && !covered(52, 44))
+    #expect(covered(20, 20) && covered(180, 20) && covered(100, 5) && covered(100, 80))
+}

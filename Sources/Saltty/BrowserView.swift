@@ -32,6 +32,8 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     private var requested: URL?
     // The address whose load failed, while the error page shows.
     private var failedURL: URL?
+    static let keysWorld = WKContentWorld.world(name: "saltty-keys")
+    private let vimKeys = Settings.load().browserVimKeys
     private let findBar = FindBar()
     private let notice = DownloadNotice()
     private var downloads: [WKDownload: URL] = [:]
@@ -55,10 +57,12 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
                 WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         // In a world of its own, so the page can't see or change it.
-        if Settings.load().browserVimKeys {
+        for source in [BrowserScripts.findText] + (vimKeys ? [BrowserScripts.vimKeys] : []) {
             config.userContentController.addUserScript(
-                WKUserScript(source: BrowserScripts.vimKeys, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .world(name: "saltty-keys")))
+                WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.keysWorld))
         }
+        // Tab reaches links too, not only fields.
+        config.preferences.tabFocusesLinks = true
         // Without a Safari version token, Google sites call this an unsupported browser.
         config.applicationNameForUserAgent = "Version/18.0 Safari/605.1.15"
         // Adds Inspect Element to the page's menu.
@@ -68,6 +72,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         // Not set in `layout`: a docked inspector takes part of the page's space.
         webView.autoresizingMask = [.width, .height]
         config.userContentController.add(ConsoleHandler(self), name: "saltty")
+        config.userContentController.add(FindHandler(self), contentWorld: Self.keysWorld, name: "salttyFind")
         config.userContentController.addScriptMessageHandler(SaveHandler(self), contentWorld: .page, name: "salttySave")
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -79,7 +84,8 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         addSubview(bar)
         addSubview(notice)
         addSubview(findBar)
-        findBar.onFind = { [weak self] in self?.find($0, backwards: $1, typing: $2) }
+        findBar.onFind = { [weak self] in self?.find($0) }
+        findBar.onReturn = { [weak self] in self?.returnInFind(backwards: $0) }
         findBar.onClose = { [weak self] in self?.closeFind() }
         bar.shadow = NSShadow()
         bar.layer?.shadowColor = NSColor.black.cgColor
@@ -87,14 +93,21 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         bar.layer?.shadowRadius = 12
         bar.layer?.shadowOffset = NSSize(width: 0, height: -4)
         markup.page = webView
+        markup.bar = bar
         markup.onChange = { [weak self] in self?.bar.refresh() }
         markup.onEscape = { [weak self] in self?.resetAnnotate() }
         bar.onTool = { [weak self] tool in self?.use(tool) }
         bar.onSend = { [weak self] in self?.addToChat() }
         bar.onClose = { [weak self] in self?.tabs?.showsTools = false }
         webView.onEscape = { [weak self] in
-            guard let self, self.markup.tool != nil || self.markup.canClear || self.picked != nil else { return false }
-            self.resetAnnotate()
+            guard let self else { return false }
+            if self.markup.tool != nil || self.markup.canClear || self.picked != nil {
+                self.resetAnnotate()
+            } else if !self.findBar.isHidden {
+                self.closeFind()
+            } else {
+                return false
+            }
             return true
         }
         // Title and address show in the pane header and are saved with the tab.
@@ -311,6 +324,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     // A new document, even at the same address: what was marked or picked is gone.
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         resetAnnotate()
+        if !findBar.isHidden { if findBar.isEditing { closeFind() } else { hideFind() } }
         (dialogs, muted) = (0, false)
         // The new page reports its own scroll only once it has loaded.
         scrolled(to: .zero)
@@ -464,20 +478,50 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     }
 
     private func closeFind() {
-        findBar.isHidden = true
-        needsLayout = true
+        hideFind()
         webView.takeFocus()
     }
 
-    private func find(_ text: String, backwards: Bool, typing: Bool) {
-        // WebKit searches on from the selection, so a longer word must start again at the match it has.
-        if typing { webView.evaluateJavaScript("getSelection().rangeCount && getSelection().collapseToStart()") }
-        guard !text.isEmpty else { return findBar.found = true }
-        let options = WKFindConfiguration()
-        options.backwards = backwards
-        webView.find(text, configuration: options) { [weak self] result in
+    private func hideFind() {
+        findBar.isHidden = true
+        needsLayout = true
+        inKeysWorld("salttyFind.clear()")
+    }
+
+    // Letters on the page's links; false if the page has none of saltty's keys.
+    func startHints() -> Bool {
+        guard vimKeys, review == nil else { return false }
+        webView.takeFocus()
+        inKeysWorld("salttyHints()")
+        return true
+    }
+
+    private func inKeysWorld(_ code: String) { webView.evaluateJavaScript(code, in: nil, in: Self.keysWorld) }
+
+    // From the page: `/` is 0, n is 1 and N is -1.
+    fileprivate func findKey(_ step: Int) {
+        guard step != 0 else { return showFind() }
+        findBar.isHidden = false
+        needsLayout = true
+        find(findBar.text, step: step, land: true)
+    }
+
+    // With vim keys, ⏎ goes to the page, where n and N step. Without them it steps itself.
+    private func returnInFind(backwards: Bool) {
+        if backwards || !vimKeys || review != nil { return find(findBar.text, step: backwards ? -1 : 1) }
+        guard !findBar.text.isEmpty else { return closeFind() }
+        find(findBar.text, land: true)
+    }
+
+    private func find(_ text: String, step: Int = 0, land: Bool = false) {
+        let script = "const found = salttyFind.run(text, step); if (land && found.count) salttyFind.land(); return found"
+        webView.callAsyncJavaScript(script, arguments: ["text": text, "step": step, "land": land], in: nil, in: Self.keysWorld) { [weak self] result in
             MainActor.assumeIsolated {
-                if let self, self.findBar.text == text { self.findBar.found = result.matchFound }
+                guard let self, self.findBar.text == text, !self.findBar.isHidden else { return }
+                let found = (try? result.get()) as? [String: Any]
+                let count = found?["count"] as? Int ?? 0
+                self.findBar.show(index: found?["index"] as? Int ?? 0, count: count, more: found?["more"] as? Bool ?? false)
+                if land, count > 0 { self.webView.takeFocus() }
             }
         }
     }
@@ -783,6 +827,16 @@ private final class ConsoleHandler: NSObject, WKScriptMessageHandler {
             }
             browser?.logged(body["level"] as? String ?? "log", body["text"] as? String ?? "")
         }
+    }
+}
+
+private final class FindHandler: NSObject, WKScriptMessageHandler {
+    weak var browser: BrowserView?
+
+    init(_ browser: BrowserView) { self.browser = browser }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        MainActor.assumeIsolated { if let step = message.body as? Int { browser?.findKey(step) } }
     }
 }
 

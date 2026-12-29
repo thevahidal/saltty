@@ -57,6 +57,12 @@ To build `Saltty.app` and install it in `~/Applications` (so Spotlight finds it)
 scripts/bundle.sh --install
 ```
 
+To work on saltty from inside saltty, run this in a pane. Your checkout runs live in a pane beside it, rebuilt on every change, with its own session in `~/.config/saltty-dev`. `⌘esc` leaves it.
+
+```
+scripts/dev.sh
+```
+
 ## Docs
 
 [Agents, the browser pane, Neovim, config and more](https://thevahidal.github.io/saltty/docs.html). Run `saltty setup` once from a saltty pane to set up your agents.

@@ -115,6 +115,7 @@ extension WindowView {
         ("Reopen closed", "⌘⇧t", .reopenClosed), ("Rename tab", "⌘ ,", .renameTab), ("Pin tab", "⌘ p", .pinTab), ("Close pane", "⌘w", .close),
         ("Split right", "⌘ s l", .split(.right)), ("Split down", "⌘ s j", .split(.down)), ("Even out panes", "⌘ e e", .layout(.even)),
         ("Panes in a grid", "⌘ e g", .layout(.grid)), ("Main pane large", "⌘ e m", .layout(.main)),
+        ("Maximize pane", "⌘ x", .maximize),
     ]
 
     func startPalette() {

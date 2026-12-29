@@ -65,7 +65,9 @@ func insertionIndex(_ index: Int, pinned: Bool, among: [Bool]) -> Int {
 
 // ~/.config/saltty/session.json (last session), tabs/<name>.json (pinned tabs) and pinned-order.json.
 enum TabStore {
-    static let root = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/saltty")
+    // A saltty under development keeps its own.
+    static let devHome = ProcessInfo.processInfo.environment["SALTTY_HOME"].map { URL(filePath: $0) }
+    static let root = devHome ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/saltty")
     private static var sessionFile: URL { root.appending(path: "session.json") }
     private static var pinnedDir: URL { root.appending(path: "tabs") }
     private static var orderFile: URL { root.appending(path: "pinned-order.json") }

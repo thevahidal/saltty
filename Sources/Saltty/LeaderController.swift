@@ -19,6 +19,7 @@ enum LeaderAction: Equatable {
     case hints
     case pinTab
     case layout(PaneLayout)
+    case maximize
     case undoLayout
     case redoLayout
     case reopenClosed
@@ -186,6 +187,7 @@ struct LeaderController {
         case "d" where !held: return .perform(.worktrees)
         case "v" where !held: return .perform(.review)
         case "u" where !held: return .perform(.rewind)
+        case "x" where !held: return .perform(.maximize)
         default: return nil
         }
         return .eat
@@ -213,6 +215,7 @@ struct LeaderController {
             Hint(key: "c", action: "new agent task"),
             Hint(key: "⌘p", action: "find anything"),
             Hint(key: "u", action: "rewind"),
+            Hint(key: "x", action: "maximize pane"),
             Hint(key: "s", action: "+split"),
             Hint(key: "r", action: "+resize pane"),
             Hint(key: "g", action: "+go to pane"),

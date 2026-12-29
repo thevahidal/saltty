@@ -14,7 +14,7 @@ struct Mark {
 }
 
 // Drawings over a browser page. With no tool, or the pointer, clicks go through to the page.
-final class MarkupView: NSView, NSTextFieldDelegate {
+class MarkupView: NSView, NSTextFieldDelegate {
     static let colors: [NSColor] = [NSColor(hex: 0xF26B4F), Theme.accent, Theme.selected, Theme.done, Theme.text]
     static let widths: [CGFloat] = [2, 4, 7]
     var tool: MarkupTool? {
@@ -35,6 +35,8 @@ final class MarkupView: NSView, NSTextFieldDelegate {
     var onEscape: () -> Void = {}
     // The page underneath, so it still scrolls while a tool is on.
     weak var page: NSView?
+    // The toolbar on top, which keeps its own cursors.
+    weak var bar: NSView?
 
     var canUndo: Bool { !marks.isEmpty }
     var canRedo: Bool { !undone.isEmpty }
@@ -53,7 +55,14 @@ final class MarkupView: NSView, NSTextFieldDelegate {
 
     override func resetCursorRects() {
         guard isDrawing else { return }
-        addCursorRect(bounds, cursor: tool == .text ? .iBeam : .crosshair)
+        let cursor: NSCursor = tool == .text ? .iBeam : .crosshair
+        let hole = bar.map { $0.isHidden ? .zero : convert($0.bounds, from: $0).intersection(bounds) } ?? .zero
+        guard !hole.isEmpty else { return addCursorRect(bounds, cursor: cursor) }
+        // Overlapping cursor rects have no set winner, so go around the toolbar.
+        addCursorRect(CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: hole.minY - bounds.minY), cursor: cursor)
+        addCursorRect(CGRect(x: bounds.minX, y: hole.maxY, width: bounds.width, height: bounds.maxY - hole.maxY), cursor: cursor)
+        addCursorRect(CGRect(x: bounds.minX, y: hole.minY, width: hole.minX - bounds.minX, height: hole.height), cursor: cursor)
+        addCursorRect(CGRect(x: hole.maxX, y: hole.minY, width: bounds.maxX - hole.maxX, height: hole.height), cursor: cursor)
     }
 
     override var isFlipped: Bool { true }
@@ -329,6 +338,12 @@ final class AnnotateBar: NSView {
         }
         needsLayout = true
         superview?.needsLayout = true
+    }
+
+    override func resetCursorRects() {
+        for case let button as NSButton in subviews where !button.isHidden {
+            addCursorRect(button.frame, cursor: .pointingHand)
+        }
     }
 
     private let size: CGFloat = 28

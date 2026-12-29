@@ -2,7 +2,7 @@ import Foundation
 
 // `Saltty <command>` talks to the running app through the socket and exits; it never starts the UI.
 enum CLI {
-    static let commands = ["ping", "set-status", "notify", "split", "focus", "nav", "resize", "move", "even", "grid", "close", "send-keys", "browser", "panes", "worktrees", "rewind", "review"]
+    static let commands = ["ping", "set-status", "notify", "split", "focus", "nav", "resize", "move", "even", "grid", "close", "send-keys", "browser", "panes", "worktrees", "rewind", "review", "mirror"]
 
     static let usage = """
         usage: Saltty <command>
@@ -24,6 +24,7 @@ enum CLI {
           rewind list|show N          this tab's saved moments, or the panes' text at moment N
           worktrees                   this repo's worktrees: path, branch, clean or dirty, open tab and agent status
           review [--cwd DIR]          show what's uncommitted in this repo, for the user to keep, undo or comment on
+          mirror <program>            run another build of saltty and show it live in a pane; restarts when it changes
           browser open <url|file> [--split left|right|up|down|auto] [--profile name] [--pane N]
                                       load into your tab of the browser pane, or add one; with --split a new
                                       pane beside pane N
@@ -89,6 +90,7 @@ enum CLI {
 
     // `setup claude` is the older name; setup now covers every agent it finds.
     private static func setup(_ args: [String]) -> Int32 {
+        guard TabStore.devHome == nil else { return fail("run setup from the installed saltty, not a development one") }
         var args = args
         if args.first == "claude" { args.removeFirst() }
         var claudeDir = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"]
@@ -180,6 +182,9 @@ enum CLI {
         case "review":
             guard positional.isEmpty else { throw ParseError(description: "review takes no words") }
             request.args["cwd"] = URL(filePath: request.args["cwd"] ?? ".").path
+        case "mirror":
+            guard positional.count == 1 else { throw ParseError(description: "mirror needs the path of a saltty program") }
+            request.args["path"] = URL(filePath: positional[0]).standardizedFileURL.path
         case "browser":
             try parseBrowser(positional, into: &request)
         default:

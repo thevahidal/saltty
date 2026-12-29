@@ -22,13 +22,16 @@ let ghosttyResources = resources.appending(path: bundled ? "ghostty" : "vendor/g
 let theme = resources.appending(path: bundled ? "theme" : "Sources/Saltty/Resources/theme")
 setenv("GHOSTTY_RESOURCES_DIR", ghosttyResources.path, 0)
 
+// Edits the environment, which Ghostty reads only once.
+let guest = MirrorGuest.shared
+
 guard ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SUCCESS else {
     fatalError("ghostty_init failed")
 }
 
 let control = ControlSocket()
 let claudeConfigDir = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"].map { ($0 as NSString).expandingTildeInPath }
-DispatchQueue.global(qos: .utility).async { Setup.refreshSkills(claudeDir: claudeConfigDir) }
+if TabStore.devHome == nil { DispatchQueue.global(qos: .utility).async { Setup.refreshSkills(claudeDir: claudeConfigDir) } }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -52,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
-app.setActivationPolicy(.regular)
+app.setActivationPolicy(guest == nil ? .regular : .accessory)
 // Child processes (Claude Code voice) inherit this app's mic permission.
 if bundled { AVCaptureDevice.requestAccess(for: .audio) { _ in } }
 if !bundled { app.applicationIconImage = NSImage(contentsOf: repo.appending(path: "assets/icon.png")) }
@@ -62,5 +65,5 @@ History.folder = TabStore.root
 WindowView.restore(app: GhosttyApp.shared.app)
 control.start { request, reply in MainActor.assumeIsolated { WindowView.route(request, reply: reply) } }
 
-app.activate()
+if let guest { guest.start() } else { app.activate() }
 app.run()

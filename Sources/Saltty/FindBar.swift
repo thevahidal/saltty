@@ -2,22 +2,24 @@ import AppKit
 
 // Find in page, floating over its top right corner.
 final class FindBar: NSView, NSTextFieldDelegate {
-    var onFind: (_ text: String, _ backwards: Bool, _ typing: Bool) -> Void = { _, _, _ in }
+    var onFind: (_ text: String) -> Void = { _ in }
+    var onReturn: (_ backwards: Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
     private let field = NSTextField()
     var text: String { field.stringValue }
-    var found = true { didSet { field.textColor = found ? Theme.text : MarkupView.colors[0] } }
+    var isEditing: Bool { field.currentEditor() != nil }
+    // "3 of 17"
+    let place = NSTextField.mono("", color: Theme.muted)
+    private let close = PaneHeaderView.button("xmark")
 
     init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: 240, height: 30))
+        super.init(frame: NSRect(x: 0, y: 0, width: 320, height: 30))
         wantsLayer = true
         layer?.backgroundColor = Theme.panel.cgColor
         layer?.borderColor = Theme.raisedBorder.cgColor
         layer?.borderWidth = 1
         layer?.cornerRadius = 6
         isHidden = true
-        field.frame = bounds.insetBy(dx: 10, dy: 7)
-        field.autoresizingMask = .width
         field.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         field.textColor = Theme.text
         field.drawsBackground = false
@@ -27,9 +29,30 @@ final class FindBar: NSView, NSTextFieldDelegate {
         field.placeholderString = "find"
         field.delegate = self
         addSubview(field)
+        addSubview(place)
+        close.frame = NSRect(x: bounds.maxX - 28, y: 5, width: 20, height: 20)
+        close.toolTip = "Close (esc)"
+        close.target = self
+        close.action = #selector(closed)
+        addSubview(close)
+        arrange()
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
+
+    @objc private func closed() { onClose() }
+
+    func show(index: Int, count: Int, more: Bool) {
+        place.stringValue = text.isEmpty ? "" : count == 0 ? "no matches" : "\(index) of \(count)\(more ? "+" : "")"
+        field.textColor = count == 0 && !text.isEmpty ? MarkupView.colors[0] : Theme.text
+        arrange()
+    }
+
+    private func arrange() {
+        place.sizeToFit()
+        place.setFrameOrigin(NSPoint(x: close.frame.minX - 6 - place.frame.width, y: (bounds.height - place.frame.height) / 2))
+        field.frame = NSRect(x: 10, y: 7, width: place.frame.minX - 16, height: bounds.height - 14)
+    }
 
     func edit() {
         isHidden = false
@@ -37,11 +60,11 @@ final class FindBar: NSView, NSTextFieldDelegate {
         field.selectText(nil)
     }
 
-    func controlTextDidChange(_ notification: Notification) { onFind(text, false, true) }
+    func controlTextDidChange(_ notification: Notification) { onFind(text) }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         if selector == #selector(insertNewline(_:)) {
-            onFind(text, NSApp.currentEvent?.modifierFlags.contains(.shift) == true, false)
+            onReturn(NSApp.currentEvent?.modifierFlags.contains(.shift) == true)
         } else if selector == #selector(cancelOperation(_:)) {
             onClose()
         } else {

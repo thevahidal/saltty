@@ -210,7 +210,10 @@ final class DragPreview: NSView {
 // Drags are polled: macOS drops their mouse events, as when the pressed view is hidden.
 @MainActor func pollPointer(_ track: @escaping @MainActor (NSPoint, Bool) -> Void) -> Timer {
     let timer = Timer(timeInterval: 1 / 60, repeats: true) { _ in
-        MainActor.assumeIsolated { track(NSEvent.mouseLocation, NSEvent.pressedMouseButtons & 1 != 0) }
+        MainActor.assumeIsolated {
+            if let guest = MirrorGuest.shared { return track(guest.pointer, guest.isPressed) }
+            track(NSEvent.mouseLocation, NSEvent.pressedMouseButtons & 1 != 0)
+        }
     }
     RunLoop.main.add(timer, forMode: .common)
     return timer

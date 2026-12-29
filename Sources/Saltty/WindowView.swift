@@ -125,6 +125,7 @@ final class WindowView: NSView {
             tab.onChange = {}
             tab.onClosed = { _ in }
             tab.panes.forEach { $0.close() }
+            tab.allPanes.forEach { ($0 as? MirrorPane)?.stop() }
             tab.removeFromSuperview()
         }
         tabs = []
@@ -260,7 +261,7 @@ final class WindowView: NSView {
     static func reveal(_ tab: PaneContainerView) -> WindowView? {
         for view in all {
             guard let index = view.tabs.firstIndex(where: { $0 === tab }) else { continue }
-            view.window?.makeKeyAndOrderFront(nil)
+            view.bringForward()
             view.show(index)
             return view
         }
@@ -506,6 +507,9 @@ final class WindowView: NSView {
 
     private func handle(_ event: NSEvent) -> NSEvent? {
         guard event.window === window else { return event }
+        if let mirror = panes.focusedPane as? MirrorPane, [.keyDown, .keyUp, .flagsChanged].contains(event.type) {
+            return mirrorKey(event, mirror)
+        }
         let mods = event.modifierFlags.intersection([.shift, .control, .option, .command])
         switch event.type {
         case .leftMouseDown, .rightMouseDown:
@@ -612,6 +616,20 @@ final class WindowView: NSView {
         return event
     }
 
+    // Every key goes to the mirrored saltty but ⌘esc, which leaves it.
+    private func mirrorKey(_ event: NSEvent, _ mirror: MirrorPane) -> NSEvent? {
+        leader.reset()
+        refreshWaiting()
+        if event.type == .keyUp, swallowed.remove(event.keyCode) != nil { return nil }
+        if event.type == .keyDown, event.keyCode == 53, event.modifierFlags.contains(.command) {
+            swallowed.insert(event.keyCode)
+            panes.focus(panes.mainPane)
+        } else {
+            mirror.key(event)
+        }
+        return nil
+    }
+
     private static let digitKeys: [UInt16: String] = [18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9"]
 
     func run(_ action: LeaderAction) {
@@ -625,6 +643,10 @@ final class WindowView: NSView {
         endRewind()
         endPalette()
         if action != .mission { endMission() }
+        switch action {
+        case .resize, .movePane, .movePaneToWindow, .layout, .undoLayout, .redoLayout: panes.restoreMaximized()
+        default: break
+        }
         switch action {
         case .focus(let direction):
             if let pane = panes.focused, pane.takesNavKeys { pane.sendNavKey(direction) }
@@ -647,6 +669,7 @@ final class WindowView: NSView {
             }
         case .goToPane(let number): panes.focus(number: number)
         case .layout(let layout): panes.apply(layout)
+        case .maximize: panes.toggleMaximized()
         case .undoLayout: panes.undoLayout()
         case .redoLayout: panes.redoLayout()
         case .reopenClosed: reopenClosed()
@@ -673,7 +696,7 @@ final class WindowView: NSView {
             let index = current
             DispatchQueue.main.async { [weak self] in self?.rename(index) }
         case .copyMode: panes.copyMode = panes.focused.flatMap(CopyModeView.init)
-        case .hints: startHints()
+        case .hints: if (panes.focusedPane as? BrowserPane)?.page.startHints() != true { startHints() }
         case .worktrees: startWorktrees()
         case .review: startReview()
         case .mission: if mission == nil { startMission() } else { leaveMission(to: panes) }
@@ -830,7 +853,7 @@ final class WindowView: NSView {
     // MARK: Hints
 
     private func startHints() {
-        let views = panes.panes.map(HintView.init)
+        let views = panes.panes.filter(panes.isShown).map(HintView.init)
         let mode = HintMode(targets: views.map(\.targets))
         for (view, labeled) in zip(views, mode.panes) { view.labeled = labeled }
         panes.hintViews = views
@@ -911,7 +934,7 @@ final class WindowView: NSView {
             panes.faded = false
         } else if whichKey.isHidden {
             // Only after a pause, so the panel and fade never flash for someone typing fast.
-            perform(#selector(showWhichKey), with: nil, afterDelay: 0.4)
+            perform(#selector(showWhichKey), with: nil, afterDelay: 0.15)
         } else {
             showWhichKey()
         }

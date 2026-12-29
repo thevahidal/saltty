@@ -18,6 +18,123 @@ enum BrowserScripts {
     })();
     """#
 
+    // Find in page. Highlights cover the matches without touching the page's own elements.
+    static let findText = #"""
+    (() => {
+      const most = 1000;
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(`::highlight(saltty-find) { background-color: #E5B56766 }
+        ::highlight(saltty-found) { background-color: #E5B567; color: #0C0C0D }`);
+      let current = null;
+
+      // The page's text, with a mark no search can match between blocks, and where each piece of it starts.
+      function read() {
+        const nodes = [], starts = [], blocks = new Map(), shown = new Map();
+        const cached = (map, el, make) => { if (!map.has(el)) map.set(el, make(el)); return map.get(el); };
+        const block = el => cached(blocks, el, el => !el.parentElement || !/^(inline|contents)/.test(getComputedStyle(el).display) ? el : block(el.parentElement));
+        const visible = el => cached(shown, el, el => !el.closest('script,style,noscript,template,textarea,select')
+          && (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length > 0));
+        let text = '', last = null;
+        const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (node.nodeType === 1) { if (node.tagName === 'BR') last = null; continue; }
+          if (!visible(node.parentElement)) continue;
+          const inside = block(node.parentElement);
+          if (inside !== last) text += '\0';
+          last = inside;
+          nodes.push(node);
+          starts.push(text.length);
+          text += node.data;
+        }
+        return { text, nodes, starts };
+      }
+
+      function matches(query) {
+        const { text, nodes, starts } = read(), found = [];
+        // As in copy mode, a capital letter makes case count.
+        const pattern = query.trim().replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&').replace(/\s+/g, '\\s+');
+        let n = 0;
+        for (const match of text.matchAll(new RegExp(pattern, query === query.toLowerCase() ? 'giu' : 'gu'))) {
+          if (found.length === most) return { found, more: true };
+          const end = match.index + match[0].length;
+          while (starts[n + 1] <= match.index) n++;
+          let m = n;
+          while (starts[m + 1] < end) m++;
+          const range = document.createRange();
+          range.setStart(nodes[n], match.index - starts[n]);
+          range.setEnd(nodes[m], end - starts[m]);
+          found.push(range);
+        }
+        return { found, more: false };
+      }
+
+      // Scrolls whatever holds the match, and the page, until it's in the middle, if it isn't in view.
+      function reveal(range) {
+        const page = document.scrollingElement;
+        for (let el = range.startContainer.parentElement; el; el = el.parentElement) {
+          if (el !== page && !/auto|scroll/.test(getComputedStyle(el).overflow)) continue;
+          const r = range.getBoundingClientRect();
+          const box = el === page ? { top: 0, left: 0, bottom: innerHeight, right: innerWidth } : el.getBoundingClientRect();
+          // Room for a header that stays put.
+          const edge = Math.min(80, (box.bottom - box.top) / 4);
+          const top = r.top < box.top + edge || r.bottom > box.bottom - edge ? (r.top + r.bottom - box.top - box.bottom) / 2 : 0;
+          const left = r.left < box.left || r.right > box.right ? (r.left + r.right - box.left - box.right) / 2 : 0;
+          if (top || left) el.scrollBy({ top, left, behavior: 'instant' });
+        }
+      }
+
+      function clear() {
+        CSS.highlights?.delete('saltty-find');
+        CSS.highlights?.delete('saltty-found');
+        current = null;
+      }
+
+      globalThis.salttyFind = {
+        text: '',
+        clear,
+        // `step` is 1 or -1 to move on; 0 keeps the match a longer or shorter word still has.
+        run(text, step) {
+          this.text = text;
+          const { found, more } = text.trim() ? matches(text) : { found: [], more: false };
+          if (!found.length) { clear(); return { index: 0, count: 0 }; }
+          const from = current?.startContainer.isConnected ? current : null;
+          const place = range => range.compareBoundaryPoints(Range.START_TO_START, from);
+          let index = !from ? found.findIndex(range => range.getBoundingClientRect().top >= 0)
+            : step < 0 ? found.findLastIndex(range => place(range) < 0)
+            : found.findIndex(range => place(range) >= step);
+          if (index < 0) index = step < 0 ? found.length - 1 : 0;
+          current = found[index];
+          if (window.Highlight) {
+            if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+            const on = new Highlight(current);
+            on.priority = 1;
+            CSS.highlights.set('saltty-find', new Highlight(...found));
+            CSS.highlights.set('saltty-found', on);
+          } else {
+            getSelection().setBaseAndExtent(current.startContainer, current.startOffset, current.endContainer, current.endOffset);
+          }
+          reveal(current);
+          return { index: index + 1, count: found.length, more };
+        },
+        // Focuses the link the match is in, so ⏎ opens it.
+        land() {
+          if (!current) return;
+          document.activeElement?.blur();
+          const link = current.startContainer.parentElement.closest('a[href],button,summary,[tabindex]:not([tabindex="-1"])');
+          link?.focus({ preventScroll: true });
+        },
+        // What Tab reaches from a match in plain text, where the page would start from its top.
+        beside(back) {
+          if (!current || document.activeElement !== document.body) return;
+          const all = [...document.querySelectorAll('a[href],button,input,textarea,select,summary,[tabindex],[contenteditable=true]')]
+            .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+          return back ? all.findLast(el => current.comparePoint(el, 0) < 0) : all.find(el => current.comparePoint(el, 0) > 0);
+        },
+        current: () => current?.toString(),
+      };
+    })();
+    """#
+
     // Vim's keys for any page: scroll, and letters on links. `i` gives the page its own keys back until esc.
     static let vimKeys = #"""
     (() => {
@@ -38,6 +155,14 @@ enum BrowserScripts {
       };
       const scroll = by => scroller()?.scrollBy({ top: by, behavior: Math.abs(by) > 100 ? 'smooth' : 'instant' });
       const end = () => { hints?.box.remove(); hints = null; typed = ''; };
+      const find = step => webkit.messageHandlers.salttyFind.postMessage(step);
+      // Only while Tab moves around, so pages keep their own look.
+      const ring = new CSSStyleSheet();
+      ring.replaceSync(':focus { outline: 2px solid #E5B567 !important; outline-offset: 2px !important }');
+      const showRing = on => {
+        const others = document.adoptedStyleSheets.filter(sheet => sheet !== ring);
+        if (on || others.length < document.adoptedStyleSheets.length) document.adoptedStyleSheets = on ? [...others, ring] : others;
+      };
 
       function start() {
         const found = [...document.querySelectorAll('a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[contenteditable=true],[onclick]')].filter(el => {
@@ -66,6 +191,8 @@ enum BrowserScripts {
         el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, metaKey: behind }));
       }
 
+      globalThis.salttyHints = () => { end(); behind = false; start(); };
+
       addEventListener('keydown', e => {
         // An agent's `browser press` is for the page.
         if (!e.isTrusted || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
@@ -80,7 +207,14 @@ enum BrowserScripts {
           for (const h of hints.labels) h.label.style.display = left.includes(h) ? '' : 'none';
           return;
         }
-        if (e.key === 'Escape') { if (off) { off = false; take(); } else if (editing(focused())) focused().blur(); return; }
+        if (e.key === 'Tab') {
+          if (off) return;
+          showRing(true);
+          const next = salttyFind.beside(e.shiftKey);
+          if (next) { take(); next.focus(); }
+          return;
+        }
+        if (e.key === 'Escape') { showRing(false); if (off) { off = false; take(); } else if (editing(focused())) focused().blur(); return; }
         if (off || editing(focused())) return;
         const first = g;
         g = false;
@@ -94,11 +228,14 @@ enum BrowserScripts {
           case 'H': history.back(); break;
           case 'L': history.forward(); break;
           case 'f': case 'F': behind = e.key === 'F'; start(); break;
+          case '/': find(0); break;
+          case 'n': case 'N': if (!salttyFind.text) return; find(e.key === 'n' ? 1 : -1); break;
           case 'i': off = true; break;
           default: return;
         }
         take();
       }, true);
+      addEventListener('mousedown', () => showRing(false), true);
       addEventListener('scroll', end, true);
       addEventListener('pagehide', end);
     })();

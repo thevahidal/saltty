@@ -3,6 +3,35 @@ import GhosttyKit
 
 // Every window is a WindowView; they share one session file and one control socket.
 final class SalttyWindow: NSWindow {
+    // Shown in another saltty's pane, it is off screen but should look and act as if in front.
+    private var isMirrored: Bool { MirrorGuest.shared?.window === self }
+    override var isKeyWindow: Bool { isMirrored || super.isKeyWindow }
+    override var isMainWindow: Bool { isMirrored || super.isMainWindow }
+    override var occlusionState: NSWindow.OcclusionState { isMirrored ? .visible : super.occlusionState }
+    private weak var pressed: NSView?
+
+    // AppKit drops clicks on a window whose app isn't active.
+    override func sendEvent(_ event: NSEvent) {
+        guard isMirrored else { return super.sendEvent(event) }
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown:
+            guard let hit = contentView?.superview?.hitTest(event.locationInWindow) else { return }
+            pressed = hit
+            if event.type == .rightMouseDown { return hit.rightMouseDown(with: event) }
+            if hit !== firstResponder, hit.acceptsFirstResponder { _ = makeFirstResponder(hit) }
+            hit.mouseDown(with: event)
+        case .leftMouseDragged: pressed?.mouseDragged(with: event)
+        case .leftMouseUp: pressed?.mouseUp(with: event)
+        case .rightMouseDragged: pressed?.rightMouseDragged(with: event)
+        case .rightMouseUp: pressed?.rightMouseUp(with: event)
+        default: super.sendEvent(event)
+        }
+    }
+
+    override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect {
+        isMirrored ? frame : super.constrainFrameRect(frame, to: screen)
+    }
+
     // Refused here: a view that says no in becomeFirstResponder has already cost the last one its focus.
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         if (responder as? FocusWebView)?.mayTakeFocus == false { return false }
@@ -53,10 +82,15 @@ extension WindowView: NSWindowDelegate {
     }
 
     func present() {
-        window?.makeKeyAndOrderFront(nil)
+        bringForward()
         panes.restoreFocus()
         // Window numbers show only with more than one.
         Self.all.forEach { $0.refreshBar() }
+    }
+
+    func bringForward() {
+        guard let window else { return }
+        if let guest = MirrorGuest.shared { guest.show(window) } else { window.makeKeyAndOrderFront(nil) }
     }
 
     // The last session's windows; pinned tabs go first in the first one.
@@ -149,6 +183,7 @@ extension WindowView: NSWindowDelegate {
         shutDown()
         Self.windows.removeAll { $0 === notification.object as? NSWindow }
         Self.all.forEach { $0.refreshBar() }
+        if let guest = MirrorGuest.shared, let next = Self.windows.last { guest.show(next) }
         Self.scheduleSave()
     }
 }

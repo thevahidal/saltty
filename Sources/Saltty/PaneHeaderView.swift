@@ -139,7 +139,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
 
     override var isFlipped: Bool { true }
 
-    private static func button(_ symbol: String) -> NSButton {
+    static func button(_ symbol: String) -> NSButton {
         let button = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage(), target: nil, action: nil)
         button.isBordered = false
         button.imagePosition = .imageOnly
@@ -218,9 +218,10 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         super.viewWillMove(toWindow: newWindow)
     }
 
-    func update(index: Int, focused: Bool) {
+    // `total` is set while the pane is maximized, as a reminder of the others.
+    func update(index: Int, focused: Bool, of total: Int? = nil) {
         let color = focused ? Theme.text : Theme.faint
-        number.stringValue = "\(index)"
+        number.stringValue = total.map { "\(index) of \($0)" } ?? "\(index)"
         number.textColor = focused ? Theme.window : Theme.muted
         number.font = .monospacedSystemFont(ofSize: 11, weight: focused ? .bold : .regular)
         number.layer?.backgroundColor = (focused ? Theme.accent : Theme.raisedBorder).cgColor
@@ -238,6 +239,11 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
             name.textColor = color
             cwd.stringValue = terminal.pwd.map(abbreviatingHome) ?? ""
             branch.stringValue = terminal.pwd.flatMap(gitBranch) ?? ""
+        } else if pane is MirrorPane {
+            dot.layer?.backgroundColor = Theme.accent.cgColor
+            name.stringValue = "saltty mirror"
+            name.textColor = color
+            cwd.stringValue = focused ? "⌘esc leaves" : ""
         } else if let tabs, let browser {
             strip.show(tabs.pages.map { ($0, $0.url?.absoluteString == "about:blank" ? "New tab" : $0.label) }, current: tabs.current)
             back.isEnabled = browser.webView.canGoBack

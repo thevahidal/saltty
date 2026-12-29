@@ -153,6 +153,11 @@ extension WindowView {
         case "worktrees":
             guard let dir = pane.pwd, let worktrees = listWorktrees(in: dir) else { return .failure("not in a git repository") }
             return Response(ok: true, text: describe(worktrees))
+        case "mirror":
+            guard let path = args["path"], FileManager.default.isExecutableFile(atPath: path) else { return .failure("not a program: \(args["path"] ?? "")") }
+            guard let spot = spot("auto", for: pane, in: tab) else { return .failure("no room") }
+            let mirror = tab.openMirror(URL(filePath: path), beside: spot.pane, spot.direction)
+            return Response(ok: true, pane: mirror.id, text: "%\(mirror.id) mirroring \(path)")
         case "send-keys":
             pane.sendText((args["text"] ?? "") + (args["enter"] != nil ? "\r" : ""))
             return .success
