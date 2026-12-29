@@ -55,7 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
-app.setActivationPolicy(guest == nil ? .regular : .accessory)
+// Anything less would take the keyboard from the app in front as it starts.
+app.setActivationPolicy(guest == nil ? .regular : .prohibited)
 // Child processes (Claude Code voice) inherit this app's mic permission.
 if bundled { AVCaptureDevice.requestAccess(for: .audio) { _ in } }
 if !bundled { app.applicationIconImage = NSImage(contentsOf: repo.appending(path: "assets/icon.png")) }

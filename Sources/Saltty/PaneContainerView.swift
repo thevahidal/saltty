@@ -38,6 +38,23 @@ final class PaneContainerView: NSView {
     private var lastFocused: NSView?
     // The pane filling the tab for now; the tree keeps everyone's place.
     private(set) weak var maximized: NSView?
+    // Pictures of the others under it.
+    private var dockHeight: CGFloat {
+        guard maximized != nil, preview == nil else { return 0 }
+        let height = PaneDock.height(for: paneCount - 1, in: area.width)
+        return area.height - height < minCommandSize.height ? 0 : height
+    }
+    private lazy var dock: PaneDock = {
+        let dock = PaneDock()
+        dock.onPick = { [weak self] pane in
+            // They belong to the pane being left.
+            self?.copyMode = nil
+            self?.hintViews = []
+            self?.focus(pane)
+        }
+        addSubview(dock)
+        return dock
+    }()
     private var lastTerminal: TerminalView?
     // Set by renaming; nil means "use the folder name".
     var customName: String?
@@ -232,9 +249,11 @@ final class PaneContainerView: NSView {
         if paneCount == 1 || !tree.panes.contains(where: { $0 === maximized }) { maximized = nil }
         // Going to another pane shows that one instead.
         if maximized != nil, let focusedPane { maximized = focusedPane }
+        var full = area
+        full.size.height -= dockHeight
         let real = tree.frames(in: area, gap: gap).map { pane, slot in
             // The rest wait out of sight at their size: hiding them would pause web pages, and resizing redraws shells.
-            (pane, maximized == nil ? slot : maximized === pane ? area : slot.offsetBy(dx: bounds.width * 2, dy: 0))
+            (pane, maximized == nil ? slot : maximized === pane ? full : slot.offsetBy(dx: bounds.width * 2, dy: 0))
         }
         // A preview may hold panes of another tab.
         for (pane, slot) in preview?.frames(in: area, gap: gap) ?? real where pane.superview === self {
@@ -533,7 +552,10 @@ final class PaneContainerView: NSView {
         let slots = panes.compactMap(slot(of:))
         guard let first = slots.first else { return }
         let to = slots.reduce(first) { $0.union($1) }
-        let from = convert(window.convertFromScreen(card), from: nil)
+        fly(panes, from: convert(window.convertFromScreen(card), from: nil), to: to)
+    }
+
+    private func fly(_ panes: [NSView], from: CGRect, to: CGRect) {
         let (x, y) = (from.width / to.width, from.height / to.height)
         let views = panes + headers.filter { header in panes.contains { $0 === header.pane } } as [NSView]
             + cards.filter { card in panes.contains { $0 === card.pane } }.map(\.view) + (panes.contains { $0 === glowing } ? [glow] : [])
@@ -645,6 +667,18 @@ final class PaneContainerView: NSView {
             add(marks, above: pane)
         }
         updateGlow(on: focused)
+        updateDock()
+    }
+
+    private func updateDock() {
+        // Those coming back grow out of their pictures.
+        let back = tree.panes.filter(isShown).compactMap { pane in dock.thumb(of: pane).map { (pane, $0.shownFrame) } }
+        let others = dockHeight == 0 ? [] : tree.panes.enumerated().filter { !isShown($1) }.map { (header: headerView(for: $1), number: $0 + 1) }
+        // On screen they are still where they were.
+        dock.show(others, in: area) { cardView(for: $0).shownFrame }
+        dock.frame = bounds
+        dock.alphaValue = faded ? 0.35 : 1
+        for (pane, from) in back { slot(of: pane).map { fly([pane], from: from, to: maximized == nil ? $0 : cardView(for: pane).frame) } }
     }
 
     private func add(_ overlay: NSView, above pane: NSView) {
@@ -800,6 +834,7 @@ final class PaneContainerView: NSView {
             focus(to)
             return
         }
+        if let guest = MirrorGuest.shared { return guest.leave(direction) }
         switch edge {
         case .stop: break
         case .wrap:

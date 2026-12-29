@@ -35,6 +35,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
     static let keysWorld = WKContentWorld.world(name: "saltty-keys")
     private let vimKeys = Settings.load().browserVimKeys
     private let findBar = FindBar()
+    private let agentCursor = AgentCursor()
     private let notice = DownloadNotice()
     private var downloads: [WKDownload: URL] = [:]
     // Agent commands still running; nobody may be there to answer a dialog they open.
@@ -81,6 +82,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         layer?.backgroundColor = Theme.window.cgColor
         addSubview(webView)
         addSubview(markup)
+        addSubview(agentCursor)
         addSubview(bar)
         addSubview(notice)
         addSubview(findBar)
@@ -636,6 +638,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         super.layout()
         let page = webView.frame
         markup.frame = page
+        agentCursor.frame = page
         findBar.frame.origin = NSPoint(x: max(4, page.maxX - findBar.frame.width - 12), y: page.maxY - findBar.frame.height - 8)
         let width = min(notice.size.width, bounds.width - 24)
         let top = findBar.isHidden ? page.maxY : findBar.frame.minY
@@ -732,18 +735,28 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
             run(BrowserScripts.snapshot, [:], text, fail)
         case "click":
             // A click may start loading a page; answer once it has loaded.
-            run(BrowserScripts.click, ["target": args["target"] ?? ""], { result in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    MainActor.assumeIsolated { self.whenLoaded { text(result) } }
-                }
-            }, fail)
+            point(at: [args["target"] ?? ""]) {
+                self.act(BrowserScripts.click, ["target": args["target"] ?? ""], { result in
+                    self.agentCursor.ripple()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        MainActor.assumeIsolated { self.whenLoaded { text(result) } }
+                    }
+                }, fail)
+            }
         case "fill":
-            run(BrowserScripts.fill, ["target": args["target"] ?? "", "text": args["text"] ?? ""], text, fail)
+            point(at: [args["target"] ?? ""]) {
+                self.act(BrowserScripts.fill, ["target": args["target"] ?? "", "text": args["text"] ?? ""], text, fail)
+            }
         case "drag":
-            run(BrowserScripts.drag, ["from": args["from"] ?? "", "to": args["to"] ?? ""], text, fail)
+            point(at: [args["from"] ?? "", args["to"] ?? ""]) {
+                self.act(BrowserScripts.drag, ["from": args["from"] ?? "", "to": args["to"] ?? ""], text, fail)
+            }
         case "hover":
-            run(BrowserScripts.hover, ["target": args["target"] ?? ""], text, fail)
+            point(at: [args["target"] ?? ""]) {
+                self.act(BrowserScripts.hover, ["target": args["target"] ?? ""], text, fail)
+            }
         case "press":
+            agentCursor.press([args["key"] ?? ""])
             run(BrowserScripts.press, ["key": args["key"] ?? ""], text, fail)
         case "scroll":
             run(BrowserScripts.scroll, ["dx": Double(args["dx"] ?? "") ?? 0, "dy": Double(args["dy"] ?? "") ?? 0], text, fail)
@@ -758,20 +771,48 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, WKDownloadD
         }
     }
 
+    // Once the page has loaded, glides the agent's cursor to the first target, then acts while it goes on to the second.
+    // Out of sight it acts at once.
+    private func point(at targets: [String], _ act: @escaping @MainActor () -> Void) {
+        whenLoaded {
+            guard self.dialog == nil, !self.isHiddenOrHasHiddenAncestor, let view = self.window?.contentView,
+                  self.convert(self.bounds, to: nil).intersects(view.convert(view.bounds, to: nil)) else { return act() }
+            self.webView.callAsyncJavaScript(BrowserScripts.locate, arguments: ["targets": targets], in: nil, in: .page) { result in
+                MainActor.assumeIsolated {
+                    // The action itself says what's wrong with the target.
+                    guard case .success(let value) = result, let places = value as? [Double], places.count >= 2 else { return act() }
+                    let zoom = self.webView.pageZoom
+                    self.agentCursor.glide(to: CGPoint(x: places[0] * zoom, y: places[1] * zoom))
+                    DispatchQueue.main.asyncAfter(deadline: .now() + AgentCursor.glideTime) {
+                        MainActor.assumeIsolated {
+                            if places.count == 4 { self.agentCursor.glide(to: CGPoint(x: places[2] * zoom, y: places[3] * zoom)) }
+                            act()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func run(
         _ body: String, _ arguments: [String: Any],
         _ done: @escaping @MainActor (String) -> Void, _ fail: @escaping @MainActor (String) -> Void
     ) {
-        whenLoaded {
-            guard self.dialog == nil else { return fail("the page is showing a dialog; the user has to answer it first") }
-            self.webView.callAsyncJavaScript(body, arguments: arguments, in: nil, in: .page) { result in
-                MainActor.assumeIsolated {
-                    switch result {
-                    case .success(let value): done(Self.string(value))
-                    case .failure(let error):
-                        let info = (error as NSError).userInfo
-                        fail(info["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription)
-                    }
+        whenLoaded { self.act(body, arguments, done, fail) }
+    }
+
+    private func act(
+        _ body: String, _ arguments: [String: Any],
+        _ done: @escaping @MainActor (String) -> Void, _ fail: @escaping @MainActor (String) -> Void
+    ) {
+        guard dialog == nil else { return fail("the page is showing a dialog; the user has to answer it first") }
+        webView.callAsyncJavaScript(body, arguments: arguments, in: nil, in: .page) { result in
+            MainActor.assumeIsolated {
+                switch result {
+                case .success(let value): done(Self.string(value))
+                case .failure(let error):
+                    let info = (error as NSError).userInfo
+                    fail(info["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription)
                 }
             }
         }

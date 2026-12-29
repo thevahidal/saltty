@@ -24,7 +24,21 @@ struct MirrorFrame: Codable {
     var scale: Double
 
     var offset: off_t { off_t(slot * rowBytes * height) }
+
+    func image(from file: Int32) -> CGImage? {
+        let count = rowBytes * height
+        var pixels = Data(count: count)
+        guard pixels.withUnsafeMutableBytes({ pread(file, $0.baseAddress, count, offset) }) == count,
+              let provider = CGDataProvider(data: pixels as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes, space: space,
+            bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
 }
+
+// No pane further that way in the mirrored saltty: the one around it goes on.
+struct MirrorLeave: Codable { var leave: Direction }
 
 private func splitLines(_ buffer: inout Data) -> [Data] {
     var lines: [Data] = []
@@ -45,6 +59,9 @@ private func splitLines(_ buffer: inout Data) -> [Data] {
     private(set) var isPressed = false
     private var size = NSSize(width: 900, height: 600)
     private var hovered: [NSView] = []
+    private let agentCursor = AgentCursor()
+    // ⌘ is down, or was tapped, with no key after it yet.
+    private var agentHeldCommand = false
     private var stream: SCStream?
     private var attempt = 0
     private let writer: MirrorWriter
@@ -78,19 +95,29 @@ private func splitLines(_ buffer: inout Data) -> [Data] {
 
     func show(_ window: NSWindow) {
         guard window !== self.window else { return }
-        // Not key while it's asked to become it: AppKit skips a window that says it already is.
         let last = self.window
-        self.window = nil
-        window.alphaValue = 0
-        window.makeKeyAndOrderFront(nil)
-        window.orderFrontRegardless()
         self.window = window
-        // Says which terminal has the live cursor; AppKit stays quiet in an app that isn't active.
+        window.alphaValue = 0
+        // Never made key: that takes the keyboard from the app in front.
+        window.orderFrontRegardless()
+        // Says which terminal has the live cursor.
         if let last { NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: last) }
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
         place()
         window.alphaValue = 1
         capture(window)
+    }
+
+    // AppKit sends keys to the key window, and this one only says it is.
+    func deliver(_ key: NSEvent) {
+        if key.type == .keyDown, window?.performKeyEquivalent(with: key) == true { return }
+        window?.sendEvent(key)
+    }
+
+    func leave(_ direction: Direction) {
+        guard var line = try? JSONEncoder().encode(MirrorLeave(leave: direction)) else { return }
+        line.append(10)
+        _ = line.withUnsafeBytes { write(1, $0.baseAddress, $0.count) }
     }
 
     private func place() { window?.setFrame(NSRect(origin: hiddenOrigin, size: size), display: true) }
@@ -161,6 +188,36 @@ private func splitLines(_ buffer: inout Data) -> [Data] {
 
     // MARK: Input
 
+    // What the user sees, as a PNG.
+    func screenshot() -> Data? { writer.picture.flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) } }
+
+    // From an agent, so the user sees where it points.
+    func act(_ input: MirrorInput) {
+        if let content = window?.contentView {
+            // Adding it again would cut its glide short.
+            if agentCursor.superview !== content { content.addSubview(agentCursor) }
+            agentCursor.frame = content.bounds
+            agentCursor.layer?.zPosition = 100
+        }
+        let type = NSEvent.EventType(rawValue: input.type), mods = NSEvent.ModifierFlags(rawValue: input.mods)
+        if input.kind == .mouse {
+            agentCursor.glide(to: agentCursor.convert(NSPoint(x: input.x, y: input.y), from: nil))
+            if type == .leftMouseDown { agentCursor.ripple() }
+        } else if input.kind == .key, type == .flagsChanged, mods.contains(.command) {
+            agentHeldCommand = true
+            agentCursor.press(["⌘"])
+        } else if input.kind == .key, type == .keyDown {
+            // Typing isn't a shortcut.
+            let name = [36: "⏎", 48: "tab", 49: "space", 51: "⌫", 53: "esc", 123: "←", 124: "→", 125: "↓", 126: "↑"][Int(input.keyCode)]
+            let held = [(NSEvent.ModifierFlags.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")].filter { mods.contains($0.0) }.map(\.1)
+            if agentHeldCommand || name != nil && name != "space" || held.contains(where: { $0 != "⇧" }) {
+                agentCursor.press((held.isEmpty && agentHeldCommand ? ["⌘"] : held) + [name ?? input.plain])
+            }
+            agentHeldCommand = false
+        }
+        handle(input)
+    }
+
     private func handle(_ input: MirrorInput) {
         if input.kind == .quit { return quit() }
         if input.kind == .size {
@@ -179,18 +236,23 @@ private func splitLines(_ buffer: inout Data) -> [Data] {
                 with: type, location: .zero, modifierFlags: mods, timestamp: now, windowNumber: window.windowNumber, context: nil,
                 characters: input.characters, charactersIgnoringModifiers: input.plain, isARepeat: input.isRepeat, keyCode: input.keyCode)
             else { return }
-            NSApp.postEvent(event, atStart: false)
+            guard let dialog else { return NSApp.postEvent(event, atStart: false) }
+            // Only a key window answers ⏎ by itself.
+            if type == .keyDown, input.keyCode == 36, let button = dialog.defaultButtonCell { return button.performClick(nil) }
+            if type != .keyDown || !dialog.performKeyEquivalent(with: event) { dialog.sendEvent(event) }
         case .mouse:
+            let target = dialog ?? window
+            let place = target.convertPoint(fromScreen: window.convertPoint(toScreen: point))
             guard let type = NSEvent.EventType(rawValue: input.type), let event = NSEvent.mouseEvent(
-                with: type, location: point, modifierFlags: mods, timestamp: now, windowNumber: window.windowNumber, context: nil,
+                with: type, location: place, modifierFlags: mods, timestamp: now, windowNumber: target.windowNumber, context: nil,
                 eventNumber: 0, clickCount: input.clicks, pressure: 1) else { return }
             pointer = window.convertPoint(toScreen: point)
             if type == .leftMouseDown { isPressed = true } else if type == .leftMouseUp { isPressed = false }
-            if type == .mouseMoved || type == .leftMouseDown || type == .rightMouseDown { hover(event) }
+            if dialog == nil, type == .mouseMoved || type == .leftMouseDown || type == .rightMouseDown { hover(event) }
             // Queued, so buttons and drags that wait for the next event get it.
             if type != .mouseMoved { NSApp.postEvent(event, atStart: false) }
         case .scroll:
-            guard let scroll = CGEvent(
+            guard dialog == nil, let scroll = CGEvent(
                 scrollWheelEvent2Source: nil, units: input.precise ? .pixel : .line, wheelCount: 2,
                 wheel1: Int32(input.dy.rounded()), wheel2: Int32(input.dx.rounded()), wheel3: 0) else { return }
             scroll.flags = CGEventFlags(rawValue: UInt64(input.mods))
@@ -201,6 +263,9 @@ private func splitLines(_ buffer: inout Data) -> [Data] {
         case .size, .quit: break
         }
     }
+
+    // It takes the input while it's up.
+    private var dialog: NSWindow? { NSApp.modalWindow ?? window?.attachedSheet }
 
     private func view(at point: NSPoint) -> NSView? { window?.contentView?.superview?.hitTest(point) }
 
@@ -223,6 +288,8 @@ private final class MirrorWriter: NSObject, SCStreamOutput, SCStreamDelegate, @u
     let queue = DispatchQueue(label: "saltty.mirror")
     private let file: Int32
     private var slot = 0
+    private var last: MirrorFrame?
+    var picture: CGImage? { queue.sync { last.flatMap { $0.image(from: file) } } }
     var scale = 2.0
     var hasFrame = false
     @MainActor var onStop: (String) -> Void = { _ in }
@@ -248,6 +315,7 @@ private final class MirrorWriter: NSObject, SCStreamOutput, SCStreamDelegate, @u
         let count = frame.rowBytes * frame.height
         guard pwrite(file, pixels, count, frame.offset) == count, var line = try? JSONEncoder().encode(frame) else { return }
         line.append(10)
+        last = frame
         hasFrame = true
         _ = line.withUnsafeBytes { write(1, $0.baseAddress, $0.count) }
     }
@@ -311,7 +379,7 @@ final class MirrorPane: NSView {
             ["SALTTY_HOME": home.path, "SALTTY_MIRROR": pixels.path]) { $1 }
         process.standardInput = stdin
         process.standardOutput = stdout
-        let reader = MirrorReader(path: pixels.path) { [weak self] image, size in self?.show(image, size) }
+        let reader = MirrorReader(path: pixels.path, show: { [weak self] image, size in self?.show(image, size) }, leave: { [weak self] in self?.leave($0) })
         stdout.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             if data.isEmpty { handle.readabilityHandler = nil } else { reader.read(data) }
@@ -346,6 +414,11 @@ final class MirrorPane: NSView {
         let process = process
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if process?.isRunning == true { process?.terminate() } }
         try? FileManager.default.removeItem(at: pixels)
+    }
+
+    private func leave(_ direction: Direction) {
+        guard let tab = superview as? PaneContainerView, tab.focusedPane === self else { return }
+        tab.focus(direction, atEdge: Settings.load().paneEdge)
     }
 
     private func say(_ text: String) {
@@ -466,25 +539,25 @@ private final class MirrorReader: @unchecked Sendable {
     private let file: Int32
     private var buffer = Data()
     private let show: @MainActor (CGImage, CGSize) -> Void
+    private let leave: @MainActor (Direction) -> Void
 
-    init(path: String, show: @escaping @MainActor (CGImage, CGSize) -> Void) {
+    init(path: String, show: @escaping @MainActor (CGImage, CGSize) -> Void, leave: @escaping @MainActor (Direction) -> Void) {
         file = open(path, O_RDONLY)
         self.show = show
+        self.leave = leave
     }
 
     deinit { close(file) }
 
     func read(_ data: Data) {
         buffer.append(data)
-        guard let frame = splitLines(&buffer).compactMap({ try? JSONDecoder().decode(MirrorFrame.self, from: $0) }).last else { return }
-        let count = frame.rowBytes * frame.height
-        var pixels = Data(count: count)
-        guard pixels.withUnsafeMutableBytes({ pread(file, $0.baseAddress, count, frame.offset) }) == count,
-              let provider = CGDataProvider(data: pixels as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let image = CGImage(
-                width: frame.width, height: frame.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: frame.rowBytes, space: space,
-                bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue),
-                provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return }
+        let lines = splitLines(&buffer), leave = leave
+        for line in lines {
+            guard let left = try? JSONDecoder().decode(MirrorLeave.self, from: line) else { continue }
+            DispatchQueue.main.async { MainActor.assumeIsolated { leave(left.leave) } }
+        }
+        guard let frame = lines.compactMap({ try? JSONDecoder().decode(MirrorFrame.self, from: $0) }).last else { return }
+        guard let image = frame.image(from: file) else { return }
         let size = CGSize(width: Double(frame.width) / frame.scale, height: Double(frame.height) / frame.scale)
         let show = show
         DispatchQueue.main.async { MainActor.assumeIsolated { show(image, size) } }

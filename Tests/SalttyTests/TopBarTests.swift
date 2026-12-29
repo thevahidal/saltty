@@ -106,3 +106,41 @@ import Testing
     second.mouseExited(with: try mouse(.mouseMoved, x: 0, in: window))
     #expect(hit(second) === second)
 }
+
+@MainActor @Test func currentTabIsInViewHoweverManyThereAre() throws {
+    let (bar, window) = threeTabs()
+    withExtendedLifetime(window) {
+        for current in [21, 10, 0, 21] {
+            bar.show(tabs: (0..<22).map { ($0, "a folder", false, nil) }, current: current, branch: "main")
+            bar.layoutSubtreeIfNeeded()
+            let shown = bar.subviews.compactMap { $0 as? TabView }.filter { !$0.isHidden }
+            #expect(shown.contains { $0.id == current })
+            #expect(shown.allSatisfy { $0.frame.minX >= bar.leftInset - 1 && $0.frame.maxX <= bar.bounds.width })
+        }
+    }
+}
+
+@MainActor @Test func currentTabStaysInViewAsItGrows() throws {
+    let (bar, window) = threeTabs()
+    withExtendedLifetime(window) {
+        for (status, branch) in [(nil, "main"), (PaneStatus.running, "main"), (.running, "a-much-longer-branch-name")] {
+            bar.show(tabs: (0..<22).map { ($0, "a folder", false, $0 == 21 ? status : nil) }, current: 21, branch: branch)
+            bar.layoutSubtreeIfNeeded()
+            #expect(bar.subviews.contains { ($0 as? TabView)?.id == 21 && !$0.isHidden })
+        }
+    }
+}
+
+@MainActor @Test func dropsLandOnlyWhereTabsShow() throws {
+    let (bar, window) = threeTabs()
+    for current in [0, 10, 21] {
+        bar.show(tabs: (0..<22).map { ($0, "a folder", false, nil) }, current: current, branch: nil)
+        bar.layoutSubtreeIfNeeded()
+        let shown = bar.subviews.compactMap { $0 as? TabView }.filter { !$0.isHidden }.map(\.id).sorted()
+        let first = try #require(shown.first), last = try #require(shown.last)
+        #expect(bar.spot(at: screen(5, in: window)) == .newTab(first))
+        #expect(bar.spot(at: screen(595, in: window)) == .newTab(last + 1))
+        #expect(bar.index(at: screen(5, in: window)) == first)
+        #expect(bar.index(at: screen(595, in: window)) == last + 1)
+    }
+}

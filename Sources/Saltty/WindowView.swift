@@ -70,7 +70,10 @@ final class WindowView: NSView {
         ) { [weak self] event in
             // Not `self?.handle(event) ?? event`: that turns a swallowed nil back into the event.
             guard let self else { return event }
-            return self.handle(event)
+            guard let event = self.handle(event) else { return nil }
+            guard let guest = MirrorGuest.shared, event.window === self.window, [.keyDown, .keyUp, .flagsChanged].contains(event.type) else { return event }
+            guest.deliver(event)
+            return nil
         }
     }
 
@@ -553,6 +556,8 @@ final class WindowView: NSView {
                 return nil
             }
             // So do hints.
+            // A click on a minimized pane took them down.
+            if hintMode != nil, panes.hintViews.isEmpty { endHints() }
             if hintMode != nil, leader.waiting == .none, !mods.contains(.command) {
                 hintKey(event.shortcutCharacters(event.characters), code: event.keyCode)
                 refreshWaiting()
@@ -979,6 +984,13 @@ final class TopBar: NSView {
     private var gap: (index: Int, width: CGFloat)?
     // Tabs glide to their places only while a drag is rearranging them.
     private var gliding = false
+    // How far the tabs are scrolled, when even the narrowest don't fit.
+    private var scroll: CGFloat = 0
+    private var current: Int?
+    // The current tab has to be brought into view.
+    private var reveals = true
+    // Its width and the room for tabs, last time.
+    private var fitted = CGSize.zero
     // Where a dragged pane would land.
     // Into a tab, or a new one before the tab at an index.
     enum Spot: Equatable { case tab(Int), newTab(Int) }
@@ -1072,6 +1084,8 @@ final class TopBar: NSView {
         }
         // A gap marked before a tab came or went may be past the end.
         if tabs.count != old.count { (spot, gap) = (nil, nil) }
+        if tabs.count != old.count || current != self.current { reveals = true }
+        self.current = current
         // The dragged tab closed under the pointer.
         if let drag, !tabs.contains(drag.tab) { endDrag() }
         self.branch.stringValue = branch ?? ""
@@ -1157,8 +1171,8 @@ final class TopBar: NSView {
         let local = convert(window.convertPoint(fromScreen: point), from: nil)
         guard bounds.contains(local) else { return nil }
         // Where the tabs rest, so an opening gap can't change the answer under the pointer.
-        let frames = restFrames(gap: nil)
-        guard let i = frames.firstIndex(where: { local.x <= $0.maxX }) else { return .newTab(tabs.count) }
+        let frames = restFrames(gap: nil), inView = self.inView(frames)
+        guard let i = inView.first(where: { local.x <= frames[$0].maxX }) else { return .newTab(inView.upperBound) }
         let edge = frames[i].width * 0.2
         if local.x < frames[i].minX + edge { return .newTab(i) }
         return local.x > frames[i].maxX - edge ? .newTab(i + 1) : .tab(i)
@@ -1201,6 +1215,41 @@ final class TopBar: NSView {
 
     func width(ofTab index: Int) -> CGFloat { tabs[index].fittingSize.width }
 
+    override func setFrameSize(_ newSize: NSSize) {
+        if newSize != frame.size { reveals = true }
+        super.setFrameSize(newSize)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let delta = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY
+        // A wheel counts lines.
+        scroll -= event.hasPreciseScrollingDeltas ? delta : delta * 24
+        needsLayout = true
+    }
+
+    // Where tabs may be: up to the + and some of the branch.
+    private var tabsEdge: CGFloat {
+        let branchRoom = branch.isHidden ? 0 : min(branch.fittingSize.width, 120) + 36
+        return max(leftInset + TabView.minWidth, bounds.width - 32 - branchRoom)
+    }
+
+    // As wide as they like while they fit; then the widest give way first, but not the current one.
+    private var widths: [CGFloat] {
+        let wanted = tabs.map(\.fittingSize.width)
+        var room = tabsEdge - leftInset - 2 * CGFloat(tabs.count - 1)
+        guard wanted.reduce(0, +) > room else { return wanted }
+        let kept = current.flatMap { wanted.indices.contains($0) ? min(wanted[$0], room) : nil } ?? 0
+        room -= kept
+        let others = wanted.enumerated().filter { $0.offset != current }.map(\.element).sorted()
+        var cap = TabView.minWidth
+        for (i, width) in others.enumerated() {
+            cap = room / CGFloat(others.count - i)
+            if width > cap { break }
+            room -= width
+        }
+        return wanted.enumerated().map { $0.offset == current ? kept : min($0.element, max(cap, TabView.minWidth)) }
+    }
+
     private func glide() {
         gliding = true
         needsLayout = true
@@ -1212,39 +1261,56 @@ final class TopBar: NSView {
     func index(at point: NSPoint) -> Int? {
         guard let window else { return nil }
         let local = convert(window.convertPoint(fromScreen: point), from: nil)
-        return bounds.contains(local) ? midpoints.filter { $0 < local.x }.count : nil
+        guard bounds.contains(local) else { return nil }
+        let frames = restFrames(gap: nil), inView = self.inView(frames)
+        return inView.lowerBound + frames[inView].filter { $0.midX < local.x }.count
+    }
+
+    // The tabs that aren't scrolled away.
+    private func inView(_ frames: [NSRect]) -> Range<Int> {
+        let first = frames.firstIndex { $0.minX >= leftInset - 1 } ?? frames.count
+        return first..<max(first, (frames.lastIndex { $0.maxX <= tabsEdge + 1 } ?? -1) + 1)
     }
 
     // Where each tab's middle rests, ignoring any gap or glide under way.
     private var midpoints: [CGFloat] { restFrames(gap: nil).map(\.midX) }
 
-    private func restFrames(gap: (index: Int, width: CGFloat)?) -> [NSRect] {
-        var x = leftInset
-        return tabs.enumerated().map { i, tab in
+    private func restFrames(gap: (index: Int, width: CGFloat)?, without torn: TabView? = nil) -> [NSRect] {
+        var x = leftInset - scroll
+        return widths.enumerated().map { i, width in
             if let gap, gap.index == i { x += gap.width + 2 }
-            let size = tab.fittingSize
-            defer { x += size.width + 2 }
-            return NSRect(x: x, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
+            // A torn-off tab leaves no hole.
+            defer { if tabs[i] !== torn { x += width + 2 } }
+            return NSRect(x: x, y: (bounds.height - TabView.height) / 2, width: width, height: TabView.height)
         }
     }
 
     override func layout() {
         super.layout()
-        let height = bounds.height
-        var x = leftInset
-        for (i, tab) in tabs.enumerated() {
-            if let gap, gap.index == i { x += gap.width + 2 }
-            // A torn-off tab leaves no hole.
-            tab.isHidden = tab === drag?.tab && drag?.torn == true
-            if tab.isHidden { continue }
-            let size = tab.fittingSize
-            var frame = NSRect(x: x, y: (height - size.height) / 2, width: size.width, height: size.height)
-            x = frame.maxX + 2
+        let height = bounds.height, edge = tabsEdge
+        let torn = drag?.torn == true ? drag?.tab : nil
+        var frames = restFrames(gap: gap, without: torn)
+        let fits = CGSize(width: current.flatMap { frames.indices.contains($0) ? frames[$0].width : nil } ?? 0, height: edge)
+        if fits != fitted { reveals = true }
+        fitted = fits
+        let old = scroll
+        scroll = min(max(0, scroll), max(0, (frames.last?.maxX ?? 0) + scroll - edge))
+        if reveals, let current, frames.indices.contains(current) {
+            let frame = frames[current].offsetBy(dx: old - scroll, dy: 0)
+            if frame.minX < leftInset { scroll -= leftInset - frame.minX } else { scroll += max(0, frame.maxX - edge) }
+        }
+        reveals = false
+        if scroll != old { frames = restFrames(gap: gap, without: torn) }
+        for (tab, rest) in zip(tabs, frames) {
+            var frame = rest
             if let drag, drag.moved, tab === drag.tab {
                 // Follows the pointer.
-                frame.origin.x = min(max(drag.x - drag.grab, leftInset), bounds.width - size.width)
-                tab.frame = frame
-            } else if gliding, !tab.frame.isEmpty, tab.frame != frame {
+                frame.origin.x = min(max(drag.x - drag.grab, leftInset), bounds.width - frame.width)
+            }
+            // Cut in half it would run under the buttons, so a tab shows whole or not at all.
+            tab.isHidden = tab === torn || frame.minX < leftInset - 1 || (rest.maxX > edge + 1 && tab !== drag?.tab)
+            if tab === torn { continue }
+            if gliding, tab !== drag?.tab || drag?.moved == false, !tab.frame.isEmpty, tab.frame != frame {
                 let old = tab.shownFrame
                 tab.frame = frame
                 tab.spring(from: old, scaling: false)
@@ -1252,6 +1318,7 @@ final class TopBar: NSView {
                 tab.frame = frame
             }
         }
+        var x = min(edge, zip(tabs, frames).filter { $0.0 !== torn }.last?.1.maxX ?? leftInset) + 2
         if let gap, gap.index >= tabs.count { x += gap.width + 2 }
         add.frame = NSRect(x: x + 2, y: (height - 26) / 2, width: 26, height: 26)
         spotMark.isHidden = spot == nil
@@ -1287,7 +1354,12 @@ final class TabView: NSView {
     private let dot = NSView()
     private let close = NSButton()
     private var current = false
-    private var hovered = false { didSet { restyle() } }
+    private var hovered = false {
+        didSet {
+            restyle()
+            needsLayout = true
+        }
+    }
     // Held by the pointer.
     var lifted = false {
         didSet {
@@ -1312,6 +1384,7 @@ final class TabView: NSView {
         layer?.cornerRadius = 8
         layer?.borderWidth = 1
         name.font = .systemFont(ofSize: 12, weight: .medium)
+        name.lineBreakMode = .byTruncatingTail
         addSubview(number)
         addSubview(name)
         pin.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "pinned")?
@@ -1370,6 +1443,7 @@ final class TabView: NSView {
         pin.isHidden = !pinned
         dot.isHidden = status == nil
         dot.layer?.backgroundColor = status?.color.cgColor
+        toolTip = text
         pin.contentTintColor = current ? Theme.accent : Theme.faint
         number.font = .monospacedSystemFont(ofSize: 11, weight: current ? .bold : .regular)
         number.textColor = current ? Theme.accent : Theme.faint
@@ -1382,7 +1456,7 @@ final class TabView: NSView {
     override var fittingSize: NSSize {
         number.sizeToFit()
         name.sizeToFit()
-        return NSSize(width: 10 + number.frame.width + 8 + name.frame.width + dotWidth + pinWidth + Self.closeWidth + 6, height: 26)
+        return NSSize(width: 10 + number.frame.width + 8 + name.frame.width + dotWidth + pinWidth + Self.closeWidth + 6, height: Self.height)
     }
 
     override func layout() {
@@ -1390,13 +1464,18 @@ final class TabView: NSView {
         number.sizeToFit()
         name.sizeToFit()
         number.setFrameOrigin(NSPoint(x: 10, y: (bounds.height - number.frame.height) / 2))
-        name.setFrameOrigin(NSPoint(x: number.frame.maxX + 8, y: (bounds.height - name.frame.height) / 2))
+        // A narrow tab shows ✕ only when it's of use.
+        let room = bounds.width - number.frame.maxX - 14 - dotWidth - pinWidth - (close.alphaValue > 0 ? Self.closeWidth : 0)
+        name.frame = NSRect(x: number.frame.maxX + 8, y: (bounds.height - name.frame.height) / 2,
+                            width: max(0, min(name.frame.width, room)), height: name.frame.height)
         let icon = pin.image?.size ?? .zero
         dot.frame = NSRect(x: name.frame.maxX + 6, y: (bounds.height - 6) / 2, width: 6, height: 6)
         pin.frame = NSRect(x: name.frame.maxX + dotWidth + 6, y: (bounds.height - icon.height) / 2, width: icon.width, height: icon.height)
         close.frame = NSRect(x: bounds.width - 22, y: (bounds.height - 18) / 2, width: 18, height: 18)
     }
 
+    static let height: CGFloat = 26
+    static let minWidth: CGFloat = 64
     // Always there, so tabs don't change width under the pointer.
     private static let closeWidth: CGFloat = 20
     private var dotWidth: CGFloat { dot.isHidden ? 0 : 12 }

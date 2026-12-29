@@ -57,7 +57,7 @@ To build `Saltty.app` and install it in `~/Applications` (so Spotlight finds it)
 scripts/bundle.sh --install
 ```
 
-To work on saltty from inside saltty, run this in a pane. Your checkout runs live in a pane beside it, rebuilt on every change, with its own session in `~/.config/saltty-dev`. `⌘esc` leaves it.
+To work on saltty from inside saltty, run this in a pane. Your checkout runs live in a pane beside it, rebuilt on every change, with its own session in `~/.config/saltty-dev`. Moving past its last pane with `⌘h/j/k/l` leaves it, and so does `⌘esc`.
 
 ```
 scripts/dev.sh

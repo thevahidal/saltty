@@ -5,6 +5,7 @@ final class StatusBar: NSView {
     private let badge = NSView()
     private let badgeLabel = NSTextField.mono("TERM", weight: .bold)
     private let info = NSTextField.mono("")
+    private let clock = NSTextField.mono("", color: Theme.accent)
     private let waiting = NSTextField.mono("waiting for key")
     private let hints: [(KeyCap, NSTextField)] = [
         (KeyCap("⌘"), .mono("tap for keys")),
@@ -60,6 +61,7 @@ final class StatusBar: NSView {
         addSubview(badge)
         addSubview(info)
         addSubview(waiting)
+        addSubview(clock)
         for (cap, text) in hints + copyHints + hintHints + treeHints + rewindHints + missionHints {
             addSubview(cap)
             addSubview(text)
@@ -69,6 +71,18 @@ final class StatusBar: NSView {
         line.isHidden = Theme.look == .floating
         addSubview(line)
         show(mode: nil, tab: "", panes: 1)
+        tick()
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] timer in
+            guard let self else { return timer.invalidate() }
+            MainActor.assumeIsolated { self.tick() }
+        }
+    }
+
+    private func tick() {
+        let time = Date().formatted(date: .omitted, time: .shortened)
+        guard time != clock.stringValue else { return }
+        clock.stringValue = time
+        needsLayout = true
     }
 
     required init?(coder: NSCoder) { fatalError("not supported") }
@@ -116,7 +130,9 @@ final class StatusBar: NSView {
         info.sizeToFit()
         info.setFrameOrigin(NSPoint(x: badge.frame.maxX + 12, y: centerY(info)))
 
-        var right = bounds.width - 10
+        clock.sizeToFit()
+        clock.setFrameOrigin(NSPoint(x: bounds.width - 10 - clock.frame.width, y: centerY(clock)))
+        var right = clock.frame.minX - 16
         waiting.sizeToFit()
         waiting.setFrameOrigin(NSPoint(x: right - waiting.frame.width, y: centerY(waiting)))
         for (cap, text) in shown.reversed() {

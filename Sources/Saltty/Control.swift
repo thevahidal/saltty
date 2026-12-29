@@ -92,6 +92,20 @@ extension WindowView {
 
     func handleControl(_ request: Request) -> Response {
         if request.cmd == "ping" { return .success }
+        if request.cmd == "mirror-screenshot" {
+            guard let png = MirrorGuest.shared?.screenshot(), (try? png.write(to: URL(filePath: request.args["path"] ?? ""))) != nil else {
+                return .failure("no picture")
+            }
+            return .success
+        }
+        // Lets an agent use a mirrored saltty with real keys and clicks, while the user watches.
+        if request.cmd == "mirror-input" {
+            guard let guest = MirrorGuest.shared, let input = try? JSONDecoder().decode(MirrorInput.self, from: Data((request.args["input"] ?? "").utf8)) else {
+                return .failure("needs a mirrored saltty and a MirrorInput")
+            }
+            guest.act(input)
+            return .success
+        }
         guard let id = request.pane else { return .failure("no pane given") }
         if ["resize", "move", "even", "grid"].contains(request.cmd) { return arrange(id, request) }
         guard let (tab, pane) = pane(id: id) else { return .failure("no pane \(id)") }

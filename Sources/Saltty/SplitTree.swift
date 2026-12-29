@@ -8,7 +8,7 @@ enum Axis: String, Codable {
     func length(of rect: CGRect) -> CGFloat { length(of: rect.size) }
 }
 
-enum Direction {
+enum Direction: String, Codable {
     case left, down, up, right
 
     var opposite: Direction {

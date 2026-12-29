@@ -7,7 +7,7 @@ import WebKit
     let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".html")
     try Data("<title>t</title>\(body)".utf8).write(to: file)
     let pane = BrowserPane(url: file)
-    let window = NSWindow(contentRect: pane.frame, styleMask: [.titled], backing: .buffered, defer: false)
+    let window = NSWindow(contentRect: pane.frame, styleMask: [], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView?.addSubview(pane)
     try await until { !pane.page.webView.isLoading }
@@ -89,7 +89,7 @@ import WebKit
 
 @Test @MainActor func usersAnswerDialogsAndClosingThePageAnswersThem() async throws {
     let (pane, window) = try await show("")
-    window.orderFront(nil)
+    window.showOffScreen()
     defer { window.orderOut(nil) }
     _ = try await js(pane, "setTimeout(() => { document.title = confirm('sure?') }, 10)")
     try await until { window.attachedSheet != nil }
@@ -137,7 +137,7 @@ import WebKit
 
 @Test @MainActor func aCommandThatNeverEndsDoesntBlockDialogsForGood() async throws {
     let (pane, window) = try await show("")
-    window.orderFront(nil)
+    window.showOffScreen()
     defer { window.orderOut(nil) }
     _ = pane.page.beginCommand(limit: 0.5)
     _ = try await js(pane, "document.title = confirm('first?')")

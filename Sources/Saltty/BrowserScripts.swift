@@ -360,7 +360,7 @@ enum BrowserScripts {
       }
       const el = /^e\d+$/.test(t) ? document.querySelector(`[data-saltty-ref="${t}"]`) : document.querySelector(t);
       if (!el) throw new Error(`no element ${t}; take a new snapshot`);
-      if (scroll) el.scrollIntoView({ block: 'center' });
+      if (scroll) el.scrollIntoView({ block: 'center', behavior: 'instant' });
       const r = el.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     };
@@ -372,6 +372,11 @@ enum BrowserScripts {
       el.dispatchEvent(new MouseEvent('mouse' + type, init));
     };
     const wait = () => new Promise(r => setTimeout(r, 16));
+    """#
+
+    // Where the agent's cursor goes; the first target is scrolled to.
+    static let locate = pointer + #"""
+    return targets.map((t, i) => at(t, i === 0)).flatMap(p => [p.x, p.y]);
     """#
 
     // Presses at `from`, moves in small steps and releases at `to`, so pages that track the path see it.
