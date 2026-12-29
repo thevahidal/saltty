@@ -621,12 +621,21 @@ final class WindowView: NSView {
         return event
     }
 
-    // Every key goes to the mirrored saltty but ⌘esc, which leaves it.
+    // Every key goes to the mirrored saltty but ⌘esc, which leaves it, and ⌘⇧esc, which closes it. Once stopped, ⌘w does too.
     private func mirrorKey(_ event: NSEvent, _ mirror: MirrorPane) -> NSEvent? {
         leader.reset()
         refreshWaiting()
         if event.type == .keyUp, swallowed.remove(event.keyCode) != nil { return nil }
-        if event.type == .keyDown, event.keyCode == 53, event.modifierFlags.contains(.command) {
+        let mods = event.modifierFlags.intersection([.shift, .control, .option, .command])
+        let closes = event.keyCode == 53 && mods == [.command, .shift]
+            || mirror.stopped && mods == .command && event.shortcutCharacters(event.charactersIgnoringModifiers) == "w"
+        if event.type == .keyDown, closes {
+            swallowed.insert(event.keyCode)
+            // ⌘ is still down, and letting go of it isn't a tap.
+            leader.modifiersChanged(cmdOnly: true, cmd: true, at: event.timestamp)
+            leader.otherInput()
+            panes.closeFocused()
+        } else if event.type == .keyDown, event.keyCode == 53, mods.contains(.command) {
             swallowed.insert(event.keyCode)
             panes.focus(panes.mainPane)
         } else {

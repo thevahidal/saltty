@@ -108,6 +108,11 @@ extension WindowView {
         }
         guard let id = request.pane else { return .failure("no pane given") }
         if ["resize", "move", "even", "grid"].contains(request.cmd) { return arrange(id, request) }
+        if request.cmd == "close" {
+            guard let (tab, pane) = anyPane(id: id) else { return .failure("no pane \(id)") }
+            tab.close(pane, confirm: false, record: false)
+            return .success
+        }
         guard let (tab, pane) = pane(id: id) else { return .failure("no pane \(id)") }
         let args = request.args
         switch request.cmd {
@@ -153,9 +158,6 @@ extension WindowView {
             return Response(ok: true, panes: listed.panes.map(\.id))
         case "set-title":
             pane.title = args["title"]
-            return .success
-        case "close":
-            tab.close(pane, confirm: false, record: false)
             return .success
         case "panes":
             return Response(ok: true, tab: tab.id, text: tab.describe(caller: caller(args)))

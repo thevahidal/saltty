@@ -60,6 +60,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
     private var hovered = false {
         didSet {
             needsDisplay = true
+            needsLayout = true
             for tool in [split, close] { tool.animator().alphaValue = hovered && !isGrip ? 1 : 0 }
         }
     }
@@ -79,7 +80,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         branchIcon.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)
         branchIcon.contentTintColor = Theme.faint
         for label in [name, cwd, branch] { label.lineBreakMode = .byTruncatingTail }
-        cwd.lineBreakMode = .byTruncatingMiddle
+        cwd.lineBreakMode = pane is MirrorPane ? .byTruncatingTail : .byTruncatingMiddle
         address.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         address.textColor = Theme.text
         address.drawsBackground = false
@@ -116,7 +117,10 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         focusLine.startPoint = CGPoint(x: 0, y: 0.5)
         focusLine.endPoint = CGPoint(x: 0.7, y: 0.5)
         focusLine.zPosition = 1
-        strip.onSelect = { [weak self] in self?.tabs?.select($0) }
+        strip.onSelect = { [weak self] in
+            self?.tabs?.select($0)
+            self?.focusPane()
+        }
         strip.onClose = { [weak self] in self?.tabs?.close($0) }
         strip.onNew = { [weak self] in self?.newTab() }
         strip.onMove = { [weak self] from, to in self?.tabs?.move(from, to: to) }
@@ -154,6 +158,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         let hit = super.hitTest(point)
         if isGrip { return hit == nil ? nil : self }
         if hit === split || hit === close { return hovered ? hit : self }
+        if hit === addressBox { return address }
         return [number, dot, name, cwd, branchIcon, branch].contains { $0 === hit } ? self : hit
     }
 
@@ -176,9 +181,12 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         // A dialog can eat the mouse up of an earlier drag.
         cancelDrag()
         draggedPage = nil
+        focusPane()
         pressedAt = window?.convertPoint(toScreen: event.locationInWindow)
         tracking = pollPointer { [weak self] in self?.track($0, down: $1) }
     }
+
+    private func focusPane() { (superview as? PaneContainerView)?.focus(pane) }
 
     // Where the pointer is on screen, and whether the button is still held.
     func track(_ point: NSPoint, down: Bool) {
@@ -243,7 +251,7 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
             dot.layer?.backgroundColor = Theme.accent.cgColor
             name.stringValue = "saltty mirror"
             name.textColor = color
-            cwd.stringValue = focused ? "⌘esc leaves" : ""
+            cwd.stringValue = focused ? "⌘esc leaves · ⌘⇧esc closes" : ""
         } else if let tabs, let browser {
             strip.show(tabs.pages.map { ($0, $0.url?.absoluteString == "about:blank" ? "New tab" : $0.label) }, current: tabs.current)
             back.isEnabled = browser.webView.canGoBack
@@ -275,15 +283,19 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         // The row below a browser's tabs.
         let top = browser == nil ? 0 : BrowserTabStrip.height
         let h = bounds.height - top
-        strip.frame = NSRect(x: 0, y: 0, width: bounds.width, height: top)
+        // The pane's own controls go beside the tabs, not the address.
+        let first = browser == nil ? h : top
         number.sizeToFit()
-        number.frame = NSRect(x: 9, y: top + (h - number.frame.height) / 2, width: max(18, number.frame.width + 6), height: number.frame.height)
-        close.frame = NSRect(x: bounds.width - 27, y: top + (h - 20) / 2, width: 20, height: 20)
+        number.frame = NSRect(x: 9, y: (first - number.frame.height) / 2, width: max(18, number.frame.width + 6), height: number.frame.height)
+        close.frame = NSRect(x: bounds.width - 27, y: (first - 20) / 2, width: 20, height: 20)
         split.frame = close.frame.offsetBy(dx: -22, dy: 0)
         split.isHidden = bounds.width < 260
-        let toolsEdge = split.isHidden ? close.frame.minX : split.frame.minX
+        let controlsEdge = split.isHidden ? close.frame.minX : split.frame.minX
         var x = number.frame.maxX + 8
         if browser != nil {
+            strip.frame = NSRect(x: number.frame.maxX, y: 0, width: max(0, controlsEdge - number.frame.maxX), height: top)
+            x = 7
+            let toolsEdge = bounds.width - 7
             let minAddress: CGFloat = 60
             // With no room for the address, it takes the buttons' place while typing.
             let typing = address.currentEditor() != nil && toolsEdge - x - 100 < minAddress
@@ -297,7 +309,6 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
                 x += 22
             }
             toolsToggle.frame = NSRect(x: toolsEdge - 24, y: top + (h - 20) / 2, width: 20, height: 20)
-            close.isHidden = typing
             let edge = typing ? bounds.width : toolsToggle.isHidden ? toolsEdge : toolsToggle.frame.minX
             let room = edge - x - 10
             addressBox.isHidden = !typing && room < minAddress
@@ -308,7 +319,8 @@ final class PaneHeaderView: NSView, NSTextFieldDelegate {
         } else {
             dot.frame = NSRect(x: x, y: (h - 6) / 2, width: 6, height: 6)
             x = dot.frame.maxX + 8
-            var right = toolsEdge - 6
+            // The branch makes way for the buttons only while they show.
+            var right = hovered ? controlsEdge - 6 : bounds.width - 12
             let nameSize = fullWidth(name)
             let branchSize = min(fullWidth(branch), bounds.width / 4)
             // The name matters more than the branch.

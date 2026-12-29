@@ -272,6 +272,8 @@ private func splitLines(_ buffer: inout Data) -> [Data] {
     // The window server only tracks the real pointer, so views hear about this one from here.
     private func hover(_ event: NSEvent) {
         let hit = view(at: event.locationInWindow)
+        // AppKit doesn't ask for these off screen.
+        sequence(first: hit, next: { $0?.superview }).compactMap { $0 as? PaneHeaderView }.filter(\.trackingAreas.isEmpty).forEach { $0.updateTrackingAreas() }
         let under = sequence(first: hit, next: { $0?.superview }).compactMap { $0 }.filter { !$0.trackingAreas.isEmpty }
         func crossing(_ type: NSEvent.EventType) -> NSEvent? {
             NSEvent.enterExitEvent(with: type, location: event.locationInWindow, modifierFlags: event.modifierFlags, timestamp: event.timestamp,
@@ -334,7 +336,7 @@ final class MirrorPane: NSView {
     private var watch: Timer?
     // In the other window's points.
     private var shownSize = CGSize.zero
-    private var stopped = false
+    private(set) var stopped = false
     private let note = NSTextField.mono("starting…", color: Theme.muted)
 
     // Runs `binary` again each time it changes. Each has a home of its own for its session.
@@ -388,7 +390,10 @@ final class MirrorPane: NSView {
         process.terminationHandler = { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.ended(launched) } }
         }
-        do { try process.run() } catch { return say("can't start: \(error.localizedDescription)") }
+        do { try process.run() } catch {
+            stopped = true
+            return say("can't start: \(error.localizedDescription)")
+        }
         self.process = process
         input = stdin.fileHandleForWriting.fileDescriptor
         // A stuck or dead saltty must not take this one with it.

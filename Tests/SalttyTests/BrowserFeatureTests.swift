@@ -155,7 +155,7 @@ import WebKit
     header.frame = NSRect(x: 0, y: 0, width: 600, height: 56)
     window.contentView?.addSubview(header)
     header.layoutSubtreeIfNeeded()
-    let close = NSPoint(x: 583, y: header.isFlipped ? 41 : 15)
+    let close = NSPoint(x: 583, y: header.isFlipped ? 13 : 43)
     let hit = { header.hitTest(window.contentView!.convert(close, from: header)) }
     #expect(hit() === header)
     let move = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0,
