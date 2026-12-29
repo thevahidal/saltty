@@ -27,8 +27,10 @@ import Testing
     leader.modifiersChanged(cmdOnly: false, cmd: false, at: 0.1)
     _ = leader.key("r", cmdOnly: false)
     #expect(leader.waiting == .resize)
-    for key in ["l", "l", "h"] {
-        guard case .perform(.resize) = leader.key(key, cmdOnly: false) else { Issue.record("\(key) did not resize"); return }
+    for (key, direction, shift) in [("l", Direction.right, false), ("L", .right, true), ("H", .left, true), ("h", .left, false)] {
+        guard case .perform(.resize(let d, let big)) = leader.key(key, cmdOnly: false, shift: shift) else { Issue.record("\(key) did not resize"); return }
+        #expect(d == direction)
+        #expect(big == shift)
         #expect(leader.waiting == .resize)
     }
     _ = leader.key("\u{1b}", cmdOnly: false)

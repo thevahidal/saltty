@@ -3,7 +3,7 @@ import Foundation
 enum LeaderAction: Equatable {
     case focus(Direction)
     case split(Direction)
-    case resize(Direction)
+    case resize(Direction, big: Bool)
     case movePane(Direction)
     case moveTab(Int)
     // nil is a new window.
@@ -96,11 +96,11 @@ struct LeaderController {
             return Self.direction(key).map { .perform(.split($0)) } ?? .eat
         case .resize:
             // Stays in resize mode until a key that isn't h/j/k/l.
-            guard let direction = Self.direction(key) else {
+            guard let direction = Self.direction(key.lowercased()) else {
                 waiting = .none
                 return .eat
             }
-            return .perform(.resize(direction))
+            return .perform(.resize(direction, big: shift))
         case .move:
             // Plain keys move the pane, ⇧ moves the tab. h/j/k/l repeat.
             if shift {
@@ -234,6 +234,7 @@ struct LeaderController {
             Hint(key: "j", action: "edge down"),
             Hint(key: "k", action: "edge up"),
             Hint(key: "l", action: "edge right"),
+            Hint(key: "⇧hjkl", action: "bigger steps"),
         ]
         case .move: [
             Hint(key: "hjkl", action: "move pane"),

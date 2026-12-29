@@ -21,6 +21,7 @@ final class PaneContainerView: NSView {
     // Commands leave more than dragging does: about 30 columns.
     private let minCommandSize = CGSize(width: 240, height: 120)
     private let resizeStep: CGFloat = 30
+    private let bigResizeStep: CGFloat = 150
     private let gap: CGFloat = Theme.look == .floating ? 8 : 1
     // Where the panes go: floating ones keep off the window's edges.
     private var area: CGRect { Theme.look == .floating && bounds.width > 40 && bounds.height > 40 ? bounds.insetBy(dx: 8, dy: 4) : bounds }
@@ -354,9 +355,10 @@ final class PaneContainerView: NSView {
         isDraggingDivider = true
     }
 
-    func resize(_ direction: Direction) {
+    func resize(_ direction: Direction, big: Bool) {
         guard let pane = focusedPane, let path = tree.divider(of: pane, direction) else { return }
-        resize(path) { _, _, size in size + (direction.isForward ? resizeStep : -resizeStep) }
+        let step = big ? bigResizeStep : resizeStep
+        resize(path) { _, _, size in size + (direction.isForward ? step : -step) }
     }
 
     private func resize(_ path: SplitTree<NSView>.Path, firstSize: (CGRect, Axis, CGFloat) -> CGFloat) {

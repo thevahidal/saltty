@@ -670,7 +670,7 @@ final class WindowView: NSView {
             if let pane = panes.focused, pane.takesNavKeys { pane.sendNavKey(direction) }
             else if !settings.browserTabsAsPanes || (panes.focusedPane as? BrowserPane)?.step(direction) != true { panes.focus(direction, atEdge: settings.paneEdge) }
         case .split(let direction): panes.split(direction)
-        case .resize(let direction): panes.resize(direction)
+        case .resize(let direction, let big): panes.resize(direction, big: big)
         case .movePane(let direction): panes.movePane(direction)
         // A tab's only pane takes the tab with it, so no empty shell is left behind.
         case .movePaneToWindow(let number) where panes.allPanes.count == 1: run(.moveTabToWindow(number))
